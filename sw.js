@@ -1,7 +1,7 @@
 /* Service worker : app utilisable hors ligne (coquille + données), tuiles de carte mises en cache,
- * alerte du week-end (synchronisation périodique). */
+ * alerte du week-end et alerte « ça passe au vert » (synchronisation périodique). */
 importScripts('core.js');
-const VERSION = 'v4-2026-12-19';
+const VERSION = 'v5-2026-12-20';
 const SHELL = 'shell-' + VERSION;
 const TILES = 'tiles-v1';
 const DATA = 'data-v1';
@@ -13,7 +13,7 @@ const FILES = ['./', 'index.html', 'style.css', 'core.js', 'native.js', 'app.js'
   'vendor/leaflet/images/marker-icon-2x.png', 'vendor/leaflet/images/marker-shadow.png',
   'icons/icon-192.png', 'icons/icon-512.png',
   'data/spots.geojson', 'data/tides.json', 'data/currents.json', 'data/zones.geojson', 'data/epaves.geojson', 'data/cables.geojson',
-  'data/depth/index.json'];
+  'data/depth/index.json', 'data/navigation.geojson', 'data/webcams.json'];
 const TILE_HOSTS = ['data.geopf.fr', 'tile.openstreetmap.org', 'services.data.shom.fr', 'tiles.openseamap.org'];
 const MAX_TILES = 3000;
 const noCors = new Set();   // serveurs de tuiles sans CORS : directement en mode opaque
@@ -91,16 +91,15 @@ async function jsonData(u) {
   const hit = await caches.match(u, { ignoreSearch: true });
   return (hit || await fetch(u)).json();
 }
-async function weekendCheck(force) {
-  const C = self.Core, now = Date.now();
-  const settings = await kvGet('settings') || {};
-  if (!force && !settings.alert?.on) return;
-  const day = C.ymd(now), wd = new Date(C.midnight(day) + 12 * C.H).getUTCDay(), hour = (now - C.midnight(day)) / C.H;
-  if (!force && !((wd === 4 && hour >= 17) || wd === 5 || (wd === 6 && hour < 9))) return;
-  const key = C.weekendDays(now)[0];
-  if (!force && await kvGet('alertSent') === key) return;
+const CLARTE = 'https://raw.githubusercontent.com/sephirock-dev/spots-chasse/clarte/clarte.json';
+async function loadAll(settings) {
+  const C = self.Core;
   const [spots, tides, currents] = await Promise.all(['data/spots.geojson', 'data/tides.json', 'data/currents.json'].map(jsonData));
   C.Tides.init(tides); C.Cur.init(currents);
+  try { C.Sat.init(await (await fetch(CLARTE)).json()); } catch { }
+  const pairs = await kvGet('satPairs') || [];
+  const r = pairs.map(x => x.visi / x.zsd).filter(x => x > 0 && isFinite(x)).sort((a, b) => a - b);
+  if (r.length) { const n = r.length, med = n % 2 ? r[n >> 1] : (r[n / 2 - 1] + r[n / 2]) / 2; C.Sat.k = Math.max(0.2, Math.min(1.5, (1.2 + n * med) / (2 + n))); C.Sat.kN = n; }
   const byId = new Map(), all = [];
   for (const f of spots.features) { f.properties.sector = C.sectorOf(f.properties.lat, f.properties.lon); byId.set(f.properties.id, f); all.push(f.properties); }
   await C.Wx.load(true);
@@ -109,11 +108,44 @@ async function weekendCheck(force) {
   const favList = all.filter(p => favs.has(p.id));
   const cands = type === 'fav' && favList.length ? favList
     : all.filter(p => (type === 'fav' || p.type === type) && C.LV_ORDER.indexOf(p.level) <= C.LV_ORDER.indexOf(level));
-  const sum = C.weekendSummary(cands, level, { edits, byId }, now);
+  return { cands, level, ctx: { edits, byId } };
+}
+async function weekendCheck(force, data) {
+  const C = self.Core, now = Date.now();
+  const settings = await kvGet('settings') || {};
+  if (!force && !settings.alert?.on) return;
+  const day = C.ymd(now), wd = new Date(C.midnight(day) + 12 * C.H).getUTCDay(), hour = (now - C.midnight(day)) / C.H;
+  if (!force && !((wd === 4 && hour >= 17) || wd === 5 || (wd === 6 && hour < 9))) return;
+  const key = C.weekendDays(now)[0];
+  if (!force && await kvGet('alertSent') === key) return;
+  const d = data || await loadAll(settings);
+  const sum = C.weekendSummary(d.cands, d.level, d.ctx, now);
   await self.registration.showNotification('Ce week-end', { body: C.summaryText(sum), icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', tag: 'weekend', data: { go: 'v-conseil' } });
   if (!force) await kvSet('alertSent', key);
 }
-self.addEventListener('periodicsync', e => { if (e.tag === 'weekend') e.waitUntil(weekendCheck(false).catch(() => { })); });
+async function greenCheck(data) {
+  const C = self.Core, now = Date.now();
+  const settings = await kvGet('settings') || {};
+  if (!settings.green?.on) return;
+  const d = data || await loadAll(settings);
+  const list = C.greenSlots(d.cands, d.level, d.ctx, now, 4);
+  const sent = await kvGet('greenSent') || {};
+  for (const k of Object.keys(sent)) if (sent[k] < now - 6 * 24 * C.H) delete sent[k];
+  const fresh = list.filter(g => !sent[g.key]);
+  if (fresh.length) {
+    await self.registration.showNotification('Ça passe au vert', { body: C.greenText(fresh), icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', tag: 'green', data: { go: 'v-conseil' } });
+    for (const g of fresh) sent[g.key] = now;
+  }
+  await kvSet('greenSent', sent);
+}
+async function periodic() {
+  const settings = await kvGet('settings') || {};
+  if (!settings.alert?.on && !settings.green?.on) return;
+  const data = await loadAll(settings);
+  await weekendCheck(false, data).catch(() => { });
+  await greenCheck(data).catch(() => { });
+}
+self.addEventListener('periodicsync', e => { if (e.tag === 'weekend') e.waitUntil(periodic().catch(() => { })); });
 self.addEventListener('message', e => { if (e.data?.cmd === 'weekend') e.waitUntil(weekendCheck(true).catch(() => { })); });
 self.addEventListener('notificationclick', e => {
   e.notification.close();

@@ -70,7 +70,7 @@
 
     // ---------------------------------------------------------------- alerte du week-end (tâche de fond Background Runner)
     runnerConfig(details) { return P('BackgroundRunner').dispatchEvent({ label: RUNNER, event: 'config', details }); },
-    runnerTest() { return P('BackgroundRunner').dispatchEvent({ label: RUNNER, event: 'test', details: {} }); },
+    runnerTest(what = 'weekend') { return P('BackgroundRunner').dispatchEvent({ label: RUNNER, event: 'test', details: { what } }); },
 
     // ---------------------------------------------------------------- barres système : icônes claires sur l'en-tête bleu nuit, sombres sur les onglets blancs
     systemBars() {

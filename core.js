@@ -155,9 +155,8 @@
       const vm = this.vmax95[k];
       p._ck = p.vmax != null && vm > 0.3 ? clamp(p.vmax / vm, 0.1, 1.5) : 1;
     },
-    at(p, ms) {
+    when(ms) { // position dans l'atlas : écart à la pleine mer de Cherbourg la plus proche et coefficient
       if (!this.ready) return null;
-      this.link(p);
       const pm = this.pm(); if (!pm.length) return null;
       let lo = 0, hi = pm.length - 1;
       while (lo < hi) { const m = (lo + hi) >> 1; if (pm[m] < ms) lo = m + 1; else hi = m; }
@@ -165,12 +164,28 @@
       if (Math.abs(pm[i] - ms) > 8 * H) return null;
       const dt = clamp((ms - pm[i]) / 60000, this.min[0], this.min[this.nt - 1]);
       const coef = this._pc[i];
-      const f = (dt - this.min[0]) / this.step, i0 = Math.min(this.nt - 2, Math.floor(f)), fr = f - i0;
-      const w = (clamp(coef, 20, 120) - this.coefs[0]) / (this.coefs[1] - this.coefs[0]);
-      const k = p._cp, uv = this.uv, nc = this.nc, nt = this.nt;
+      const f = (dt - this.min[0]) / this.step, i0 = Math.min(this.nt - 2, Math.floor(f));
+      return { dt, coef, pmT: pm[i], i0, fr: f - i0, w: (clamp(coef, 20, 120) - this.coefs[0]) / (this.coefs[1] - this.coefs[0]) };
+    },
+    uvK(k, q) { // courant brut de l'atlas au point k (cm/s)
+      const uv = this.uv, nc = this.nc, nt = this.nt, i0 = q.i0, fr = q.fr;
       const g = (c, comp) => uv[((k * nc + c) * nt + i0) * 2 + comp] * (1 - fr) + uv[((k * nc + c) * nt + i0 + 1) * 2 + comp] * fr;
-      const u = g(0, 0) + (g(1, 0) - g(0, 0)) * w, v = g(0, 1) + (g(1, 1) - g(0, 1)) * w;
-      return { kn: Math.hypot(u, v) / 100 * 1.94384 * p._ck, dir: (Math.atan2(u, v) * 180 / Math.PI + 360) % 360, dt, coef };
+      return [g(0, 0) + (g(1, 0) - g(0, 0)) * q.w, g(0, 1) + (g(1, 1) - g(0, 1)) * q.w];
+    },
+    at(p, ms) {
+      const q = this.when(ms); if (!q) return null;
+      this.link(p);
+      const [u, v] = this.uvK(p._cp, q);
+      return { kn: Math.hypot(u, v) / 100 * 1.94384 * p._ck, dir: (Math.atan2(u, v) * 180 / Math.PI + 360) % 360, dt: q.dt, coef: q.coef };
+    },
+    frame(ms) { // tous les points de l'atlas à l'instant ms (animation) : vitesse en nœuds et direction (vers)
+      const q = this.when(ms); if (!q) return null;
+      const kn = new Float32Array(this.np), dir = new Float32Array(this.np);
+      for (let k = 0; k < this.np; k++) {
+        const [u, v] = this.uvK(k, q);
+        kn[k] = Math.hypot(u, v) / 100 * 1.94384; dir[k] = (Math.atan2(u, v) * 180 / Math.PI + 360) % 360;
+      }
+      return { kn, dir, dt: q.dt, coef: q.coef, pmT: q.pmT };
     },
     series(p, a, b, stepMin = 10) {
       const out = [];
@@ -208,6 +223,7 @@
     if (lon < -1.40) return 'levi';
     return lat >= 49.685 ? 'gatt' : 'vaast';
   }
+  const WX_MODELS = ['meteofrance_seamless', 'ecmwf_ifs025'], WX_DAYS = 7;
   const Wx = {
     data: null, at: 0,
     load(force) {
@@ -217,18 +233,26 @@
     },
     async _load() {
       const lat = SECTORS.map(s => s.lat).join(','), lon = SECTORS.map(s => s.lon).join(',');
-      const fu = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=wind_speed_10m,wind_direction_10m,wind_gusts_10m,precipitation,temperature_2m&daily=sunrise,sunset&models=meteofrance_seamless&timezone=GMT&timeformat=unixtime&past_days=2&forecast_days=5&wind_speed_unit=kmh`;
-      const mu = `https://marine-api.open-meteo.com/v1/marine?latitude=${lat}&longitude=${lon}&hourly=wave_height,wave_direction,wave_period,sea_surface_temperature&timezone=GMT&timeformat=unixtime&past_days=3&forecast_days=5`;
+      // Météo-France (AROME puis ARPEGE, environ 4 jours), complété par ECMWF au-delà : prévisions sur 7 jours
+      const fu = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=wind_speed_10m,wind_direction_10m,wind_gusts_10m,precipitation,temperature_2m&daily=sunrise,sunset&models=${WX_MODELS.join(',')}&timezone=GMT&timeformat=unixtime&past_days=6&forecast_days=${WX_DAYS}&wind_speed_unit=kmh`;
+      const mu = `https://marine-api.open-meteo.com/v1/marine?latitude=${lat}&longitude=${lon}&hourly=wave_height,wave_direction,wave_period,sea_surface_temperature&timezone=GMT&timeformat=unixtime&past_days=7&forecast_days=${WX_DAYS}`;
+      const pick = (h, k) => { // variable d'un modèle, ou fusion des modèles demandés (le premier qui a une valeur)
+        if (!h) return [];
+        if (h[k]) return h[k];
+        const arrs = WX_MODELS.map(m => h[k + '_' + m]).filter(Boolean);
+        if (!arrs.length) return [];
+        return arrs[0].map((v, i) => { for (const a of arrs) if (a[i] != null) return a[i]; return null; });
+      };
       try {
         const [fr, mr] = await Promise.all([getJSON(fu), getJSON(mu)]);
         const fa = Array.isArray(fr) ? fr : [fr], ma = Array.isArray(mr) ? mr : [mr];
         const data = {};
         SECTORS.forEach((s, i) => {
-          const f = fa[i] || {}, m = ma[i] || {};
+          const f = fa[i] || {}, m = ma[i] || {}, fh = f.hourly, fd = f.daily;
           data[s.id] = {
-            t: (f.hourly?.time || []).map(x => x * 1000), ws: f.hourly?.wind_speed_10m || [], wd: f.hourly?.wind_direction_10m || [], wg: f.hourly?.wind_gusts_10m || [],
-            pr: f.hourly?.precipitation || [], t2: f.hourly?.temperature_2m || [],
-            rise: (f.daily?.sunrise || []).map(x => x * 1000), set: (f.daily?.sunset || []).map(x => x * 1000),
+            t: (fh?.time || []).map(x => x * 1000), ws: pick(fh, 'wind_speed_10m'), wd: pick(fh, 'wind_direction_10m'), wg: pick(fh, 'wind_gusts_10m'),
+            pr: pick(fh, 'precipitation'), t2: pick(fh, 'temperature_2m'),
+            rise: pick(fd, 'sunrise').map(x => x * 1000), set: pick(fd, 'sunset').map(x => x * 1000),
             mt: (m.hourly?.time || []).map(x => x * 1000), hs: m.hourly?.wave_height || [], hd: m.hourly?.wave_direction || [], tp: m.hourly?.wave_period || [], sst: m.hourly?.sea_surface_temperature || [],
           };
         });
@@ -255,6 +279,12 @@
         ws: i >= 0 ? d.ws[i] : null, wd: i >= 0 ? d.wd[i] : null, wg: i >= 0 ? d.wg[i] : null, pr: i >= 0 ? d.pr[i] : null, t2: i >= 0 ? d.t2[i] : null,
         hs: j >= 0 ? d.hs[j] : null, hd: j >= 0 ? d.hd[j] : null, tp: j >= 0 ? d.tp[j] : null, sst: j >= 0 ? d.sst[j] : null,
       };
+    },
+    hasDay(dayStr) { // prévision de vent disponible pour ce jour (créneaux de jour)
+      const d = this.data && Object.values(this.data)[0]; if (!d || !d.t.length) return false;
+      const a = midnight(dayStr) + 9 * H; let n = 0;
+      for (let t = a; t <= a + 8 * H; t += H) { const i = this.idx(d.t, t); if (i >= 0 && d.ws[i] != null) n++; }
+      return n >= 6;
     },
     sun(sid, dayMs) {
       const d = this.data?.[sid]; if (!d) return null;
@@ -319,7 +349,7 @@
     }
     return best && best.w >= 0.08 ? best : null;
   }
-  function visiAt(p, ms, ctx) {
+  function visiModel(p, ms) { // estimation par la météo, la marée et la saison seules (indice 0-100)
     const d = Wx.data?.[p.sector], factors = [];
     const fine = ((p.bottom['sable fin'] || 0) + (p.bottom.vase || 0)) / 100, rock = (p.bottom.roche || 0) / 100;
     let swellPen = 0, rainPen = 0;
@@ -355,14 +385,58 @@
     if (bloom >= 0.2) factors.push('saison du plancton : eau souvent verte');
     if (fine >= 0.5) factors.push('fond de sable fin, vite remis en suspension');
     else if (rock >= 0.6) factors.push('fond rocheux, se trouble moins vite');
-    let idx = 100 * (1 - swellPen) * (1 - rainPen) * (1 - coefPen) * (1 - bloom);
+    return { idx: 100 * (1 - swellPen) * (1 - rainPen) * (1 - coefPen) * (1 - bloom), factors, wx: !!d };
+  }
+  function visiAt(p, ms, ctx) {
+    const m = visiModel(p, ms), factors = m.factors;
+    let idx = m.idx;
+    // clarté mesurée par satellite (profondeur de Secchi), prolongée jusqu'à l'heure dite par l'évolution du modèle
+    const sat = Sat.reading(p, ms);
+    if (sat) {
+      if (!p._sm || p._sm.t !== sat.t || p._sm.at !== Wx.at) p._sm = { t: sat.t, at: Wx.at, idx: visiModel(p, sat.t).idx };
+      const ageH = Math.max(0, (ms - sat.t) / H);
+      const w = 0.85 * Math.exp(-ageH / 96) * (sat.gapfree ? 0.6 : 1) * (sat.dist > 2000 ? 0.75 : 1);
+      sat.vis = sat.zsd * Sat.k;
+      const idxSat = clamp(visToIdx(sat.vis) + (m.idx - p._sm.idx), 0, 100);
+      idx = idx * (1 - w) + idxSat * w;
+      sat.w = w;
+      factors.unshift(`satellite : eau claire jusqu'à ${fr1(sat.zsd)} m (Secchi) ${ageText(sat.t, ms)}${sat.dist >= 500 ? `, à ${fr1(sat.dist / 1000)} km` : ''}${sat.gapfree ? ' (image comblée)' : ''}`);
+    }
     const obs = nearbyObs(p, ms, ctx);
     if (obs) {
       idx = idx * (1 - obs.w) + visToIdx(obs.visi) * obs.w;
       factors.unshift(`votre observation : ${fr1(obs.visi)} m ${ageText(obs.date, ms)}${obs.name !== p.name ? ` (${obs.name})` : ''}`);
     }
-    return { idx, cat: visCat(idx), factors, wx: !!d, obs };
+    return { idx, cat: visCat(idx), m: idxToVis(idx), factors, wx: m.wx, obs, sat };
   }
+  // ------------------------------------------------------------------ clarté satellite (Copernicus, calculée chaque jour par GitHub)
+  const Sat = {
+    data: null, days: [], layers: [], k: 0.6, kN: 0,
+    init(j) {
+      this.data = j && j.spots ? j : null;
+      this.days = (j?.days || []).map(d => Date.parse(d + 'T12:00:00Z'));
+      this.layers = j?.layers || [];
+    },
+    reading(p, ms) { // lecture la plus récente avant l'heure dite (6 jours au plus)
+      const r = this.data?.spots?.[p.id]; if (!r) return null;
+      for (const [di, z, dh, li] of r) {
+        const t = this.days[di];
+        if (t == null || t > ms + 6 * H) continue;
+        if (ms - t > 5 * 24 * H) return null;
+        const L = this.layers[li] || {};
+        return { t, zsd: z / 10, dist: dh * 100, gapfree: !!L.gapfree, res: L.res_km };
+      }
+      return null;
+    },
+  };
+  function idxToVis(idx) { // indice -> visibilité horizontale approchée (m), inverse de visToIdx
+    const X = [0, 1.5, 3, 5, 8], Y = [5, 28, 48, 70, 95];
+    if (idx <= Y[0]) return 0.5;
+    if (idx >= 95) return 8;
+    let k = 0; while (idx > Y[k + 1]) k++;
+    return Math.max(0.5, X[k] + (X[k + 1] - X[k]) * (idx - Y[k]) / (Y[k + 1] - Y[k]));
+  }
+  const visTxt = m => m >= 8 ? 'plus de 8 m' : `≈ ${fr1(Math.round(m * 2) / 2)} m`;
 
   const LV = { debutant: { lo: 1.5, hi: 6, hs: 0.5, cur: 1.0 }, intermediaire: { lo: 2, hi: 10, hs: 0.8, cur: 2.0 }, confirme: { lo: 2.5, hi: 15, hs: 1.2, cur: 3.5 } };
   function scoreAt(spot, ms, level, ctx) {
@@ -397,6 +471,7 @@
       const want = { sj: ['sj'], homard: ['homard', 'tourteau', 'araignee', 'etrille'], poisson: ['bar', 'lieu', 'vieille', 'poissons'] }[spot.type];
       if ((ed.vus || []).some(v => want.includes(v))) score = Math.min(100, score * 1.15);
     }
+    if (spot.chenal_m === 0) score *= 0.5; // dans un chenal ou une zone portuaire : passage de bateaux
     const bonus = ctx?.bonus ? ctx.bonus(spot) : 0;
     if (bonus) score = Math.min(100, score * (1 + bonus));
     return { score, tide, dmed, dlo, dhi, w, o, ow, hsEff, cur, curDir: cc?.dir, coef, vis, windPen, wavePen, curPen, offshore, bonus };
@@ -440,11 +515,54 @@
     if (!sum.length) return 'Rien de favorable ce week-end sur vos spots, pour votre niveau.';
     return sum.map(d => {
       const b = d.top[0];
-      return `${weekday(midnight(d.day) + 12 * H)} ${fmtTime(b.best.t)} : ${b.p.name} (${Math.round(b.best.score)}/100, visibilité ${b.best.vis.cat.label})`;
+      return `${weekday(midnight(d.day) + 12 * H)} ${fmtTime(b.best.t)} : ${b.p.name} (${Math.round(b.best.score)}/100, visibilité ${visTxt(b.best.vis.m)})`;
     }).join(' · ');
+  }
+
+  // ------------------------------------------------------------------ bande des 300 m (comptée depuis le bord de l'eau)
+  const EDGE_H = [0, 1.5, 3, 4.5, 6];
+  function edgeAt(p, ms) { // distance (m) du spot au bord de l'eau à l'heure dite
+    if (!p.edge) return p.shore_m ?? null;
+    const h = Tides.height(p.port, ms); if (h == null) return null;
+    const E = p.edge;
+    if (h <= 0) return E[0];
+    for (let i = 1; i < EDGE_H.length; i++) if (h <= EDGE_H[i]) return Math.round(E[i - 1] + (E[i] - E[i - 1]) * (h - EDGE_H[i - 1]) / (EDGE_H[i] - EDGE_H[i - 1]));
+    return Math.round(E[4] + (Math.max(E[4], p.shore_m) - E[4]) * clamp((h - 6) / 1.2, 0, 1));
+  }
+
+  // ------------------------------------------------------------------ verdict du jour, bandeau 7 jours, « ça passe au vert »
+  const GREEN = 50, ORANGE = 30;
+  function verdict(score) {
+    if (score == null) return { key: 'na', label: 'pas de prévision', color: '#adb5bd' };
+    if (score >= GREEN) return { key: 'vert', label: 'favorable', color: '#2b8a3e' };
+    if (score >= ORANGE) return { key: 'orange', label: 'moyen', color: '#f59f00' };
+    return { key: 'rouge', label: 'défavorable', color: '#e03131' };
+  }
+  function daysStrip(spots, level, ctx, now = Date.now(), n = WX_DAYS) {
+    const out = [];
+    for (let k = 0; k < n; k++) {
+      const d = ymd(now + k * 24 * H), wx = Wx.hasDay(d);
+      const top = wx ? dayBest(spots, d, level, ctx, { min: 0, from: k === 0 ? now : 0 })[0] || null : null;
+      out.push({ day: d, top, wx, v: wx ? verdict(top ? top.best.score : 0) : verdict(null) });
+    }
+    return out;
+  }
+  function greenSlots(spots, level, ctx, now = Date.now(), days = 4) { // créneaux favorables à venir, jour par jour
+    const out = [];
+    for (let k = 0; k < days; k++) {
+      const d = ymd(now + k * 24 * H);
+      if (!Wx.hasDay(d)) continue;
+      for (const r of dayBest(spots, d, level, ctx, { min: GREEN, from: now })) out.push({ day: d, p: r.p, best: r.best, key: r.p.id + '@' + d });
+    }
+    return out.sort((a, b) => a.best.t - b.best.t);
+  }
+  const dayLabel = t => `${weekday(t)} ${+ymd(t).slice(8)}`;
+  function greenText(list) {
+    return list.slice(0, 3).map(g => `${g.p.name} : ${dayLabel(g.best.t)} à ${fmtTime(g.best.t)} (${Math.round(g.best.score)}/100, visibilité ${visTxt(g.best.vis.m)})`).join(' · ')
+      + (list.length > 3 ? ` · et ${list.length - 3} autre${list.length > 4 ? 's' : ''}` : '');
   }
 
   G.Core = { getJSON, clamp, TZ, H, fr1, tzOffset, ymd, midnight, mmdd, fmtTime, haversine, DIRS16, DIRS8, dirName, LEVEL, LV_ORDER, TYPE_LABEL,
     Tides, Cur, SECTORS, sectorOf, Wx, openness, exposureText, currentText, VIS_CAT, visCat, visToIdx, ageText, nearbyObs, visiAt, LV, scoreAt,
-    dayBest, weekendDays, weekendSummary, summaryText };
+    dayBest, weekendDays, weekendSummary, summaryText, visiModel, Sat, idxToVis, visTxt, edgeAt, GREEN, ORANGE, verdict, daysStrip, greenSlots, greenText, dayLabel, weekday, WX_DAYS };
 })();

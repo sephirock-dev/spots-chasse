@@ -76,7 +76,7 @@
       return dbp;
     }
     const req = r => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
-    const NOISE = /^(acc:|alertSent|backup|autoBackup|offline|depart|contact|filters)/;
+    const NOISE = /^(acc:|alertSent|backup|autoBackup|offline|depart|contact|filters|satPairs|greenSent)/;
     function changed(store, key) { if (store !== 'kv' || !NOISE.test(String(key))) setTimeout(() => window.dispatchEvent(new CustomEvent('spots-data', { detail: { store, key } })), 0); }
     async function run(store, mode, fn) {
       const d = await open();
@@ -141,7 +141,7 @@
   const dirName = deg => DIRS16[Math.round((((deg % 360) + 360) % 360) / 22.5) % 16];
 
   // ------------------------------------------------------------------ cœur de calcul (core.js)
-  const { Tides, Cur, SECTORS, sectorOf, Wx, openness, exposureText, currentText, VIS_CAT, visCat, visToIdx, ageText, LV } = Core;
+  const { Tides, Cur, SECTORS, sectorOf, Wx, openness, exposureText, currentText, VIS_CAT, visCat, visToIdx, ageText, LV, Sat, visTxt, edgeAt, verdict, dayLabel, GREEN, WX_DAYS } = Core;
   const CTX = { get edits() { return S.edits; }, get byId() { return S.byId; }, bonus: p => catchBonus(p) };
   const nearbyObs = (p, ms) => Core.nearbyObs(p, ms, CTX);
   const visiAt = (p, ms) => Core.visiAt(p, ms, CTX);
@@ -194,12 +194,14 @@
     spots: { name: 'Spots', layer: () => spotsLayer },
     myspots: { name: 'Mes spots', layer: () => mySpotsLayer },
     zones: { name: 'Zones réglementées', layer: () => zonesLayer },
+    nav: { name: 'Bande des 300 m et chenaux', layer: () => navLayer() },
+    courants: { name: 'Courants (animation)', layer: () => curAnimLayer() },
     epaves: { name: 'Épaves et obstructions', layer: () => epavesLayer },
     cables: { name: 'Câbles sous-marins', layer: () => cablesLayer },
     tracks: { name: 'Mes sorties', layer: () => tracksLayer },
     catches: { name: 'Mes prises', layer: () => catchesLayer },
   };
-  const SECCHI = 'OCEANCOLOUR_ATL_BGC_L3_NRT_009_111/cmems_obs-oc_atl_bgc-transp_nrt_l3-multi-1km_P1D_202311/ZSD';
+  let SECCHI = 'OCEANCOLOUR_ATL_BGC_L3_NRT_009_111/cmems_obs-oc_atl_bgc-transp_nrt_l3-multi-1km_P1D_202311/ZSD'; // remplacé par la couche trouvée par la tâche GitHub
   const WMTS_CMEMS = 'https://wmts.marine.copernicus.eu/teroWmts';
   function secchiLayer() {
     const url = st => `${WMTS_CMEMS}?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=${encodeURIComponent(SECCHI)}&STYLE=${encodeURIComponent(st)}&TILEMATRIXSET=EPSG:3857&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&FORMAT=image/png`;
@@ -207,37 +209,6 @@
     let fallback = false;
     l.on('tileerror', () => { if (!fallback) { fallback = true; l.setUrl(url('cmap:viridis')); } });
     return l;
-  }
-  async function secchiAt(p) { // dernière mesure satellite (≤ 7 j) près du spot, si le service le permet
-    const z = 10, pts = [[p.lat, p.lon]];
-    const f = p.fetch; if (f) { const k = f.indexOf(Math.max(...f)), b = k * 22.5 * Math.PI / 180; pts.push([p.lat + 1500 * Math.cos(b) / 111320, p.lon + 1500 * Math.sin(b) / (111320 * Math.cos(p.lat * Math.PI / 180))]); }
-    const SKIP = /^(geometry|coordinates|bbox|crs|time|date|lat|lon|latitude|longitude|x|y|i|j|depth|elevation)$/i;
-    const find = (o, key) => { // valeur numérique sous une clé « value » ou « ZSD », sans prendre les coordonnées
-      if (o == null) return null;
-      if (typeof o === 'number') return key && !SKIP.test(key) && isFinite(o) ? o : null;
-      if (typeof o === 'string') { const n = key && /^(value|zsd)$/i.test(key) ? parseFloat(o) : NaN; return isFinite(n) ? n : null; }
-      if (Array.isArray(o)) { for (const v of o) { const r = find(v, key); if (r != null) return r; } return null; }
-      if (typeof o === 'object') {
-        for (const k of Object.keys(o)) if (/^(value|zsd)$/i.test(k)) { const r = find(o[k], k); if (r != null) return r; }
-        for (const k of Object.keys(o)) if (!SKIP.test(k) && o[k] && typeof o[k] === 'object') { const r = find(o[k], null); if (r != null) return r; }
-      }
-      return null; };
-    let answered = false;
-    for (let dd = 1; dd <= 5; dd++) {
-      const day = ymd(Date.now() - dd * 24 * H);
-      for (const [la, lo] of pts) {
-        const n = 2 ** z * 256, x = (lo + 180) / 360 * n, lr = la * Math.PI / 180;
-        const y = (1 - Math.log(Math.tan(lr) + 1 / Math.cos(lr)) / Math.PI) / 2 * n;
-        const u = `${WMTS_CMEMS}?SERVICE=WMTS&REQUEST=GetFeatureInfo&VERSION=1.0.0&LAYER=${encodeURIComponent(SECCHI)}&STYLE=cmap:viridis&TILEMATRIXSET=EPSG:3857&TILEMATRIX=${z}&TILEROW=${Math.floor(y / 256)}&TILECOL=${Math.floor(x / 256)}&I=${Math.floor(x % 256)}&J=${Math.floor(y % 256)}&INFOFORMAT=application/json&TIME=${day}`;
-        const r = await fetch(u); if (!r.ok) continue;
-        let j; try { j = await r.json(); } catch { continue; }
-        answered = true;
-        const v = find(j, null);
-        if (v != null && v > 0 && v < 60) return { zsd: v, day, offshore: la !== p.lat };
-      }
-    }
-    if (!answered) throw new Error('satellite indisponible');
-    return null;
   }
   const live = {};
   function layerOf(key, def) { if (!live[key]) live[key] = def.layer(); return live[key]; }
@@ -404,6 +375,8 @@
     const lvl = `<span class="tag">${LEVEL[p.level]}</span>`;
     const conf = ed ? `<span class="tag ok">Vérifié le ${fmtDate(ed.last.date)}</span>` : p.bottom_conf === 'relief' ? '<span class="tag warn">Fond déduit du relief, à vérifier</span>' : '<span class="tag">Fond d\'après la carte Shom</span>';
     const cur = p.vmax >= 3 ? '<span class="tag bad">Courant fort</span>' : p.vmax >= 2 ? '<span class="tag warn">Courant marqué</span>' : '';
+    const navTag = p.chenal_m === 0 ? '<span class="tag bad">Chenal / port</span>' : p.chenal_m < 300 ? '<span class="tag warn">Près d\'un chenal</span>'
+      : p.edge && p.edge[0] > 300 ? '<span class="tag warn">Hors bande des 300 m</span>' : '';
     const why = { sj: 'Fond meuble (sable, gravier) peu accidenté : habitat de la coquille Saint-Jacques.', homard: 'Fond rocheux et accidenté : failles et trous à crustacés.', poisson: 'Roche avec relief marqué (tombants, têtes) : poste à poissons.' }[p.type];
     const edHtml = ed ? `<div class="card"><b>Mes observations</b> (${fmtDate(ed.last.date)})<br>
         ${ed.last.fond ? `Fond observé : <b>${esc(ed.last.fond)}</b><br>` : ''}
@@ -412,19 +385,21 @@
         ${ed.last.courant ? `Courant ressenti : ${esc(ed.last.courant)}<br>` : ''}${ed.last.note ? esc(ed.last.note) : ''}
         ${ed.history.length > 1 ? `<div class="small muted">${ed.history.length} observations enregistrées</div>` : ''}</div>` : '';
     openSheet(`<h2>${esc(p.name)}</h2>
-      <div>${typeTag}${lvl}${conf}${cur}</div>
+      <div>${typeTag}${lvl}${conf}${cur}${navTag}</div>
       <p class="small">${why}</p>
       ${depthNowHtml(p)}
       <div class="card" id="cur-card"></div>
       <div class="card" id="visi-card"><b>Visibilité estimée</b> : calcul…</div>
+      ${navHtml(p)}
       <div class="card" id="acc-card"><b>Accès depuis la terre</b> : recherche…</div>
+      ${webcamHtml(p)}
       <dl class="kv">
         <dt>Sonde</dt><dd>médiane ${fr1(p.sond_med)} m, de ${fr1(p.sond_min)} à ${fr1(p.sond_max)} m sous le zéro</dd>
         <dt>Fond</dt><dd>${bottomBar(p.bottom)}</dd>
         <dt>Relief</dt><dd>${Math.round(p.rough * 100)} % de zones rugueuses, pente ${fr1(p.slope)}°</dd>
         <dt>Courant max</dt><dd>${currentText(p.vmax)}</dd>
         <dt>Exposition</dt><dd>${exposureText(p)}</dd>
-        <dt>Rivage</dt><dd>à ≈ ${p.shore_m} m</dd>
+        <dt>Rivage</dt><dd>à ≈ ${p.shore_m} m à pleine mer${p.edge ? `, ${p.edge[0]} m à basse mer` : ''}</dd>
         <dt>Surface</dt><dd>${(p.area / 10000).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} ha</dd>
       </dl>
       ${edHtml}
@@ -462,22 +437,323 @@
     try { await Wx.load(); } catch { wxErr = true; }
     const el = $('#visi-card'); if (!el || token !== visiToken) return;
     const now = Date.now(), v = visiAt(p, now);
-    const later = [1, 2].map(k => { const v2 = visiAt(p, midnight(ymd(now + k * 24 * H)) + 10 * H); return `${k === 1 ? 'demain' : 'après-demain'} <span style="color:${v2.cat.color}">●</span> ${v2.cat.label}`; });
-    el.innerHTML = `<b>Visibilité estimée : <span style="color:${v.cat.color}">${v.cat.label}</span></b> <span class="small muted">(maintenant, ${v.cat.hint})</span>
+    const later = [1, 2].map(k => { const v2 = visiAt(p, midnight(ymd(now + k * 24 * H)) + 10 * H); return `${k === 1 ? 'demain' : 'après-demain'} <span style="color:${v2.cat.color}">●</span> ${v2.cat.label} (${visTxt(v2.m)})`; });
+    el.innerHTML = `<b>Visibilité estimée : <span style="color:${v.cat.color}">${v.cat.label}</span>, ${visTxt(v.m)}</b> <span class="small muted">(maintenant)</span>
       <br><span class="small">À 10h : ${later.join(' · ')}</span>
       ${v.factors.length ? `<ul class="small" style="margin:6px 0 0;padding-left:18px">${v.factors.map(f => `<li>${esc(f)}</li>`).join('')}</ul>` : ''}
       ${wxErr && !Wx.data ? '<div class="small muted">Météo indisponible : estimation à partir de la marée, de la saison et de vos observations seulement.</div>' : ''}
-      <div class="small" id="secchi-line"></div>
-      <div class="small muted">Estimation, pas une mesure. Notez la visibilité après chaque plongée : elle sert aussi aux spots voisins pendant quelques jours.</div>`;
-    if (!navigator.onLine) return;
-    try {
-      const s = await secchiAt(p);
-      const line = $('#secchi-line'); if (!line || token !== visiToken) return;
-      line.innerHTML = s ? `Satellite (Copernicus, maille 1 km) : profondeur de Secchi ≈ <b>${fr1(s.zsd)} m</b> le ${s.day.split('-').reverse().slice(0, 2).join('/')}${s.offshore ? ', mesurée un peu au large' : ''}. Près du bord, l'eau est souvent plus trouble.`
-        : 'Satellite : pas de mesure exploitable ces 5 derniers jours (nuages).';
-    } catch { }
+      <div class="small" id="secchi-line">${satLine(p, now)}</div>
+      <div class="small muted">Estimation, pas une mesure. Notez la visibilité après chaque plongée : elle corrige l'estimation (spots voisins compris) et cale la valeur satellite sur ce que vous voyez vraiment.</div>`;
+  }
+  function satLine(p, ms) {
+    if (!Sat.data) return 'Satellite : données pas encore reçues (réseau).';
+    const r = Sat.reading(p, ms);
+    if (!r) return 'Satellite : pas de mesure exploitable ces derniers jours (nuages).';
+    return `Satellite (Copernicus, maille ${r.res >= 4 ? '4 km' : '1 km'}) : eau claire jusqu'à <b>${fr1(r.zsd)} m</b> de profondeur (disque de Secchi) le ${fmtDate(r.t).slice(0, 5)}${r.dist >= 500 ? `, mesure à ${fr1(r.dist / 1000)} km du spot` : ''}.
+      À l'horizontale, un plongeur voit en général moins loin : l'app compte ${fr1(Sat.k)} × cette valeur${Sat.kN ? `, d'après ${Sat.kN} de vos relevés` : ' (valeur par défaut, calée ensuite sur vos relevés)'}. Dans les petits fonds, le fond peut fausser la mesure.`;
   }
 
+  // ------------------------------------------------------------------ clarté satellite (clarte.json publié chaque jour par GitHub)
+  const CLARTE_URL = 'https://raw.githubusercontent.com/sephirock-dev/spots-chasse/clarte/clarte.json';
+  async function loadClarte() {
+    let j = null;
+    try {
+      const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 15000);
+      const r = await fetch(CLARTE_URL, { cache: 'no-cache', signal: ctl.signal }); clearTimeout(tm);
+      if (r.ok) { j = await r.json(); try { localStorage.setItem('clarte', JSON.stringify(j)); } catch { } }
+    } catch { }
+    if (!j) { try { j = JSON.parse(localStorage.getItem('clarte') || 'null'); } catch { } }
+    if (!j) return;
+    Sat.init(j);
+    if (j.overlay && j.overlay !== SECCHI) {
+      SECCHI = j.overlay;
+      if (live.secchi) { map.removeLayer(live.secchi); delete live.secchi; applyLayers(); }
+    }
+    await updateSatPairs();
+    if (S.filters.visi) refreshSpots();
+  }
+  async function updateSatPairs() { // couples (visibilité notée, valeur satellite du jour) : calent le rapport visibilité / Secchi
+    if (!Sat.data) return;
+    const pairs = await kvGet('satPairs', []), seen = new Set(pairs.map(x => x.id + '@' + x.date));
+    let add = 0;
+    for (const [id, e] of S.edits) {
+      const f = S.byId.get(id); if (!f) continue;
+      for (const o of e.history || []) {
+        if (o.visi == null || seen.has(id + '@' + o.date)) continue;
+        const r = Sat.reading(f.properties, o.date);
+        if (!r || r.gapfree || Math.abs(o.date - r.t) > 30 * H) continue;
+        pairs.push({ id, date: o.date, visi: o.visi, zsd: r.zsd }); seen.add(id + '@' + o.date); add++;
+      }
+    }
+    if (add) await kvSet('satPairs', pairs.slice(-200));
+    satCalib(pairs);
+  }
+  function satCalib(pairs) {
+    const r = pairs.map(x => x.visi / x.zsd).filter(x => x > 0 && isFinite(x)).sort((a, b) => a - b), n = r.length;
+    if (!n) { Sat.k = 0.6; Sat.kN = 0; return; }
+    const med = n % 2 ? r[n >> 1] : (r[n / 2 - 1] + r[n / 2]) / 2;
+    Sat.k = clamp((2 * 0.6 + n * med) / (2 + n), 0.2, 1.5); Sat.kN = n;
+  }
+
+  // ------------------------------------------------------------------ bande des 300 m et chenaux
+  function navHtml(p) {
+    const e = edgeAt(p, Date.now()), lines = [];
+    if (p.chenal_m === 0) lines.push('<b style="color:#c92a2a">Dans un chenal ou une zone portuaire</b> : passage de bateaux. La plongée y est en général interdite : renseignez-vous auprès de la capitainerie.');
+    else if (p.chenal_m < 300) lines.push(`<b>Chenal ou entrée de port à ≈ ${p.chenal_m} m</b> : passage de bateaux, soyez bien visible.`);
+    if (e != null) lines.push(e > 300 ? `<b>Hors de la bande des 300 m</b> en ce moment (≈ ${e} m du bord de l'eau) : les bateaux n'ont pas à y ralentir. Bouée bien visible avec pavillon, restez près d'elle.`
+      : `Dans la bande des 300 m en ce moment (≈ ${e} m du bord de l'eau) : vitesse des bateaux limitée à 5 nœuds.`);
+    if (p.edge) lines.push(`<span class="small muted">La bande se compte depuis le bord de l'eau : ici ≈ ${p.edge[0]} m à basse mer de vives-eaux, ${p.shore_m} m à pleine mer.</span>`);
+    return `<div class="card" id="nav-card"><b>Navigation</b><br>${lines.join('<br>')}</div>`;
+  }
+  function navLayer() {
+    const g = L.layerGroup();
+    g.on('add', async () => {
+      if (g._loaded) return; g._loaded = true;
+      try {
+        const j = await fetch('data/navigation.geojson').then(r => r.json());
+        const ST = { b300pm: { color: '#d6336c', weight: 3, opacity: 0.95 }, b300bm: { color: '#0ca678', weight: 3, opacity: 0.95, dashArray: '9 7' },
+          chenal: { color: '#5f3dc4', weight: 1.5, fillColor: '#5f3dc4', fillOpacity: 0.28 }, port: { color: '#343a40', weight: 1, fillColor: '#868e96', fillOpacity: 0.22 } };
+        L.geoJSON(j, {
+          style: f => ST[f.properties.kind] || {},
+          pointToLayer: (f, ll) => L.circleMarker(ll, { radius: 4, color: '#fff', weight: 1, fillColor: f.properties.side === 'rouge' ? '#e03131' : '#2b8a3e', fillOpacity: 1 }),
+          onEachFeature: (f, l) => l.bindPopup(navPopup(f.properties)),
+        }).addTo(g);
+      } catch { g._loaded = false; toast('Bande des 300 m : données indisponibles'); }
+    });
+    return g;
+  }
+  function navPopup(pr) {
+    if (pr.kind === 'b300pm') return '<b>Limite des 300 m à pleine mer</b><br>La bande des 300 m se compte depuis le bord de l\'eau : à marée basse, elle s\'étend jusqu\'au trait vert en tirets. Dans la bande, les bateaux sont limités à 5 nœuds ; au-delà, rien ne les oblige à ralentir.';
+    if (pr.kind === 'b300bm') return '<b>Limite des 300 m à basse mer de vives-eaux</b><br>Mesurée depuis le bord de l\'eau quand la mer est à 1 m au-dessus du zéro des cartes (estran Litto3D). Au-delà de ce trait, vous êtes hors de la bande, quelle que soit la marée.';
+    if (pr.kind === 'chenal') return '<b>Chenal ou entrée de port</b><br>Repéré par le balisage latéral du Shom. Passage de bateaux : n\'y plongez pas, la plongée et la pêche y sont souvent interdites (capitainerie).';
+    if (pr.kind === 'port') return '<b>Zone portuaire de Cherbourg</b><br>Navigation réglementée (Instructions nautiques). Plongée interdite sans autorisation.';
+    if (pr.kind === 'marque') return `<b>${pr.type === 'bouée' ? 'Bouée' : 'Balise'} latérale ${pr.side === 'rouge' ? 'bâbord (rouge)' : 'tribord (verte)'}</b>${pr.name ? '<br>' + esc(pr.name) : ''}`;
+    return '';
+  }
+
+  // ------------------------------------------------------------------ webcams
+  function webcamHtml(p) {
+    const list = (S.webcams || []).map(w => ({ ...w, d: haversine([p.lat, p.lon], [w.lat, w.lon]) })).filter(w => w.d < 25000).sort((a, b) => a.d - b.d).slice(0, 3);
+    if (!list.length) return '';
+    return `<div class="card"><b>Webcams proches</b> <span class="small muted">(sites externes)</span><br>${list.map(w => `<a href="${esc(w.url)}" target="_blank" rel="noopener">${esc(w.name)}</a> <span class="small muted">· ${fr1(w.d / 1000)} km${w.note ? ' · ' + esc(w.note) : ''}</span>`).join('<br>')}
+      <div class="small muted">Pour juger l'état de la mer (houle, vent, couleur de l'eau) avant de partir.</div></div>`;
+  }
+
+  // ------------------------------------------------------------------ courants animés (atlas Shom)
+  const CurAnim = { t: null, playing: false, timer: null, layer: null };
+  const curColor = kn => kn < 0.5 ? '#3bc9db' : kn < 1.5 ? '#1c7ed6' : kn < 3 ? '#f59f00' : '#e03131';
+  function curAnimLayer() {
+    const Lyr = L.Layer.extend({
+      onAdd(m) {
+        this._c = L.DomUtil.create('canvas', 'cur-canvas leaflet-zoom-hide');
+        m.getPanes().overlayPane.appendChild(this._c);
+        m.on('moveend zoomend resize', this._reset, this);
+        CurAnim.layer = this;
+        if (CurAnim.t == null) CurAnim.t = Math.floor(Date.now() / (15 * 60000)) * 15 * 60000;
+        this._reset(); curPanel(true);
+      },
+      onRemove(m) { this._c.remove(); m.off('moveend zoomend resize', this._reset, this); curPanel(false); CurAnim.layer = null; },
+      _reset() {
+        const m = this._map, sz = m.getSize(), dpr = window.devicePixelRatio || 1;
+        L.DomUtil.setPosition(this._c, m.containerPointToLayerPoint([0, 0]));
+        this._c.width = sz.x * dpr; this._c.height = sz.y * dpr; this._c.style.width = sz.x + 'px'; this._c.style.height = sz.y + 'px';
+        this.draw();
+      },
+      draw() {
+        const c = this._c, m = this._map; if (!c || !m) return;
+        const g = c.getContext('2d'), dpr = window.devicePixelRatio || 1, W = c.width / dpr, Hh = c.height / dpr;
+        g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, Hh);
+        const fr = Cur.ready ? Cur.frame(CurAnim.t) : null;
+        curLabel(fr);
+        if (!fr) return;
+        const scale = clamp(10 * Math.pow(2, (m.getZoom() - 10) * 0.6), 6, 40); // pixels par nœud (racine)
+        g.lineCap = 'round'; g.lineJoin = 'round';
+        for (let k = 0; k < Cur.np; k++) {
+          const kn = fr.kn[k]; if (kn < 0.05) continue;
+          const pt = m.latLngToContainerPoint(Cur.pts[k]);
+          if (pt.x < -30 || pt.y < -30 || pt.x > W + 30 || pt.y > Hh + 30) continue;
+          const a = fr.dir[k] * Math.PI / 180, len = clamp(scale * Math.sqrt(kn) * 1.6, 6, 70);
+          const dx = Math.sin(a) * len, dy = -Math.cos(a) * len, x0 = pt.x - dx / 2, y0 = pt.y - dy / 2, x1 = pt.x + dx / 2, y1 = pt.y + dy / 2;
+          const col = curColor(kn), hw = Math.max(4, len * 0.28);
+          g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = 5; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke();
+          g.strokeStyle = col; g.lineWidth = 2.6; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke();
+          g.fillStyle = col; g.beginPath(); g.moveTo(x1, y1);
+          g.lineTo(x1 - hw * Math.sin(a - 0.45), y1 + hw * Math.cos(a - 0.45));
+          g.lineTo(x1 - hw * Math.sin(a + 0.45), y1 + hw * Math.cos(a + 0.45)); g.closePath(); g.fill();
+          if (m.getZoom() >= 12) { g.font = '600 11px system-ui, sans-serif'; g.fillStyle = '#212529'; g.fillText(fr1(kn), pt.x + 6, pt.y - 6); }
+        }
+      },
+    });
+    return new Lyr();
+  }
+  function curLabel(fr) {
+    const el = $('#cp-label'); if (!el) return;
+    if (!fr) { el.textContent = Cur.ready ? 'Hors de la période de l\'atlas' : 'Chargement…'; return; }
+    const d = Math.round(fr.dt), sg = d < 0 ? '−' : '+', a = Math.abs(d);
+    el.innerHTML = `${esc(dayLabel(CurAnim.t))} · ${fmtTime(CurAnim.t)} <span class="small muted">· PM Cherbourg ${sg}${Math.floor(a / 60)}h${String(a % 60).padStart(2, '0')} · coef. ${fr.coef}</span>`;
+    const sl = $('#cp-slider'); if (sl) sl.value = Math.round((CurAnim.t - curT0()) / (15 * 60000));
+  }
+  const curT0 = () => Math.floor(Date.now() / (15 * 60000)) * 15 * 60000 - 2 * H;
+  function curPanel(on) {
+    const el = $('#cur-panel'); if (!el) return;
+    el.classList.toggle('hidden', !on);
+    if (!on) { curPlay(false); return; }
+    const sl = $('#cp-slider');
+    sl.oninput = () => { CurAnim.t = curT0() + sl.value * 15 * 60000; curPlay(false); CurAnim.layer?.draw(); };
+    $('#cp-play').onclick = () => curPlay(!CurAnim.playing);
+    $('#cp-now').onclick = () => { curPlay(false); CurAnim.t = Math.floor(Date.now() / (15 * 60000)) * 15 * 60000; CurAnim.layer?.draw(); };
+    $('#cp-close').onclick = () => { S.settings.overlays = S.settings.overlays.filter(k => k !== 'courants'); applyLayers(); kvSet('settings', S.settings); };
+  }
+  function curPlay(on) {
+    CurAnim.playing = on; clearInterval(CurAnim.timer);
+    const b = $('#cp-play'); if (b) b.textContent = on ? '❚❚ Pause' : '▶ Lecture';
+    if (!on) return;
+    CurAnim.timer = setInterval(() => {
+      const t0 = curT0(), max = t0 + 50 * H;
+      CurAnim.t += 15 * 60000; if (CurAnim.t > max) CurAnim.t = t0;
+      CurAnim.layer?.draw();
+    }, 350);
+  }
+
+  // ------------------------------------------------------------------ compte-rendu de sortie
+  const VIS_CHIPS = [{ label: '< 1,5 m', v: 1 }, { label: '1,5 à 3 m', v: 2.2 }, { label: '3 à 5 m', v: 4 }, { label: '> 5 m', v: 6 }];
+  function spotTimes(o) { // temps passé dans chaque spot traversé par la trace
+    const tr = o.track || [], ids = o.spots || [], acc = new Map();
+    if (tr.length < 2 || !ids.length) return [];
+    const feats = ids.map(id => S.byId.get(id)).filter(Boolean);
+    const step = Math.max(1, Math.floor(tr.length / 600)), timed = tr.every(p => p[2]);
+    for (let i = step; i < tr.length; i += step) {
+      const [la, lo, t] = tr[i];
+      const dt = timed ? clamp(t - tr[i - step][2], 0, 5 * 60000) : 60000;
+      for (const f of feats) {
+        const p = f.properties;
+        if (Math.abs(p.lat - la) > 0.006 || Math.abs(p.lon - lo) > 0.009 || !pointInFeature([lo, la], f.geometry)) continue;
+        const a = acc.get(p.id) || { id: p.id, ms: 0, t0: t || o.start, t1: t || o.start }; a.ms += dt; if (t) a.t1 = t; acc.set(p.id, a);
+        break;
+      }
+    }
+    return [...acc.values()].sort((a, b) => b.ms - a.ms);
+  }
+  function reportDialog(o) {
+    const times = spotTimes(o).slice(0, 4);
+    const n = S.catches.filter(c => c.outing === o.id || (c.date >= o.start && c.date <= (o.end || o.start) + 2 * H)).reduce((a, c) => a + (c.count || 1), 0);
+    const chips = (k, arr) => `<div class="chipset" data-k="${k}">${arr.map(c => `<button type="button" class="chip" aria-pressed="false" data-v="${esc(c.v)}">${esc(c.label)}</button>`).join('')}</div>`;
+    openModal(`<h2>Compte-rendu de sortie</h2>
+      <p class="small">${esc(fmtDay(o.start))} · ${fmtTime(o.start)}–${fmtTime(o.end || o.start)} (${fmtDur((o.end || o.start) - o.start)}) · ${fr1((o.dist || 0) / 1000)} km · ${n} prise${n > 1 ? 's' : ''}</p>
+      ${times.length ? `<p class="small muted">Deux touches par spot suffisent : vos réponses corrigent la visibilité estimée, marquent le spot comme vérifié et calent la mesure satellite.</p>` + times.map(t => `<div class="card rep" data-id="${esc(t.id)}">
+        <b>${esc(spotName(t.id))}</b> <span class="small muted">· ${fmtDur(t.ms)} sur le spot</span>
+        <div class="small">Visibilité</div>${chips('visi', VIS_CHIPS)}
+        <div class="small">Fond</div>${chips('fond', FONDS.map(f => ({ label: f, v: f })))}
+        <div class="small">Courant</div>${chips('courant', ['faible', 'moyen', 'fort'].map(c => ({ label: c, v: c })))}</div>`).join('')
+      : '<p class="small">La trace ne traverse aucun spot de l\'app : notez vos impressions ci-dessous.</p>'}
+      <label class="field">Note de la sortie <textarea id="rp-note" rows="2" style="font-family:inherit;font-size:16px;min-height:60px">${esc(o.note || '')}</textarea></label>
+      <div class="actions"><button class="btn primary" id="rp-save" type="button">Enregistrer</button><button class="btn" data-close type="button">Plus tard</button></div>`, box => {
+      box.addEventListener('click', e => {
+        const b = e.target.closest('.chipset .chip'); if (!b) return;
+        const on = b.getAttribute('aria-pressed') !== 'true';
+        b.parentElement.querySelectorAll('.chip').forEach(x => x.setAttribute('aria-pressed', 'false'));
+        b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+      $('#rp-save', box).onclick = async () => {
+        let k = 0;
+        for (const el of $$('.rep', box)) {
+          const get = key => el.querySelector(`.chipset[data-k=${key}] .chip[aria-pressed=true]`)?.dataset.v;
+          const visi = get('visi'), fond = get('fond'), cour = get('courant');
+          if (!visi && !fond && !cour) continue;
+          const t = times.find(x => x.id === el.dataset.id);
+          const ob = { date: Math.round((t.t0 + t.t1) / 2), fond: fond || null, vus: [], visi: visi ? +visi : null, prof: null, courant: cour || null, note: 'Compte-rendu de sortie', outing: o.id };
+          const prev = S.edits.get(t.id) || { id: t.id, history: [] };
+          prev.history = prev.history.filter(h => h.outing !== o.id);
+          prev.history.push(ob); prev.history.sort((a, b) => a.date - b.date); prev.last = prev.history[prev.history.length - 1];
+          await DB.put('edits', prev); S.edits.set(t.id, prev); k++;
+        }
+        o.note = $('#rp-note', box).value.trim(); o.report = Date.now();
+        await DB.put('outings', o);
+        closeModal(); refreshSpots(); renderSorties(); updateSatPairs().catch(() => { });
+        toast(k ? `Compte-rendu enregistré : ${k} spot${k > 1 ? 's' : ''} mis à jour` : 'Compte-rendu enregistré');
+      };
+    });
+  }
+
+  // ------------------------------------------------------------------ quoi chasser ce mois-ci
+  const MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+  // présence près des côtes du nord Cotentin, de janvier à décembre : 0 rare, 1 possible, 2 bonne période, 3 pleine saison
+  const CAL = {
+    sj: [3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3], homard: [1, 1, 1, 2, 2, 3, 3, 3, 3, 2, 2, 1], tourteau: [1, 1, 1, 2, 2, 3, 3, 3, 3, 3, 2, 1],
+    araignee: [0, 0, 1, 2, 3, 3, 3, 3, 2, 1, 1, 0], etrille: [2, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 2], bar: [1, 1, 1, 2, 3, 3, 3, 3, 3, 3, 2, 1],
+    lieu: [1, 1, 1, 2, 2, 3, 3, 3, 3, 2, 2, 1], vieille: [1, 1, 1, 2, 3, 3, 3, 3, 3, 2, 2, 1], dorade: [0, 0, 0, 1, 2, 3, 3, 3, 3, 2, 1, 0],
+    mulet: [1, 1, 1, 2, 2, 3, 3, 3, 3, 3, 2, 1], seiche: [0, 0, 1, 3, 3, 3, 2, 1, 1, 1, 0, 0],
+  };
+  const CAL_NOTE = {
+    sj: 'Sédentaire : présente toute l\'année, pêche limitée à la saison d\'ouverture.',
+    homard: 'Plus actif et plus près du bord quand l\'eau se réchauffe ; l\'hiver, plus profond et terré.',
+    tourteau: 'Se rapproche des côtes en été et en automne.',
+    araignee: 'Arrive près des côtes au printemps (mue, reproduction), repart vers le large à l\'automne.',
+    etrille: 'Toute l\'année dans les roches et les algues ; belle saison de la fin de l\'été à l\'automne.',
+    bar: 'Remonte le long des côtes au printemps, très présent de mai à octobre.',
+    lieu: 'Sur les roches et les épaves, de la fin du printemps à l\'automne.',
+    vieille: 'Poisson de roche sédentaire, facile à approcher l\'été.',
+    dorade: 'Arrive au printemps (nids sur le gravier), repart à l\'automne.',
+    mulet: 'Près des côtes et des ports de la fin du printemps à l\'automne.',
+    seiche: 'Vient pondre près des côtes d\'avril à juin.',
+  };
+  const CAL_TARGET = { sj: ['sj'], homard: ['homard', 'tourteau', 'araignee', 'etrille'], poisson: ['bar', 'lieu', 'vieille', 'dorade', 'mulet', 'seiche'] };
+  const LV_TXT = ['rare', 'possible', 'bonne période', 'pleine saison'];
+  function myCatchMonth(id, mo) { return S.catches.filter(c => c.species === id && +ymd(c.date).slice(5, 7) - 1 === mo).reduce((a, c) => a + (c.count || 1), 0); }
+  function seasonHtml(type, dayStr) {
+    const ms = midnight(dayStr) + 12 * H, mo = +dayStr.slice(5, 7) - 1;
+    const rows = (CAL_TARGET[type] || []).map(id => ({ id, r: ruleOf(id), lv: CAL[id]?.[mo] ?? 0, closed: seasonState(ruleOf(id), ms), mine: myCatchMonth(id, mo) }))
+      .sort((a, b) => (!!a.closed - !!b.closed) || b.lv - a.lv);
+    return `<b>À chercher en ${MOIS[mo]}</b> · <a href="#" data-act="cal" class="small">calendrier de l'année</a>
+      <ul class="season">${rows.map(x => `<li><span class="lv lv${x.closed ? 'x' : x.lv}"></span><b>${esc(x.r.nom)}</b>
+        ${x.closed ? `<span class="tag bad">Pêche ${esc(x.closed)}</span>` : `<span class="small">${LV_TXT[x.lv]}</span>`}
+        ${x.r.taille_min_cm ? `<span class="small muted"> · maille ${fr1(x.r.taille_min_cm)} cm${x.r.mesure ? ' (' + esc(x.r.mesure) + ')' : ''}</span>` : ''}${x.r.quota_jour ? `<span class="small muted"> · ${x.r.quota_jour} par jour</span>` : ''}
+        ${x.mine ? `<span class="small" style="color:#2b8a3e"> · vos prises en ${MOIS[mo]} : ${x.mine}</span>` : ''}
+        <br><span class="small muted">${esc(CAL_NOTE[x.id] || '')}</span></li>`).join('')}</ul>
+      <div class="small muted">Tendances générales pour le nord Cotentin, à confirmer par vos sorties. Tailles, quotas et périodes : réglages (à vérifier auprès de la DDTM).</div>`;
+  }
+  function calendarDialog() {
+    const year = +ymd(Date.now()).slice(0, 4);
+    const ids = [...new Set([...Object.values(CAL_TARGET).flat(), ...S.rules.map(r => r.id)])].filter(id => CAL[id]);
+    openModal(`<h2>Calendrier de l'année</h2>
+      <div class="calwrap"><table class="cal"><thead><tr><th></th>${MOIS.map(m => `<th>${m[0].toUpperCase()}</th>`).join('')}</tr></thead><tbody>
+      ${ids.map(id => `<tr><th>${esc(ruleOf(id).nom)}</th>${CAL[id].map((lv, mo) => {
+        const closed = seasonState(ruleOf(id), Date.UTC(year, mo, 15, 12));
+        return `<td class="lv${closed ? 'x' : lv}" title="${esc(closed ? 'fermée' : LV_TXT[lv])}"></td>`;
+      }).join('')}</tr>`).join('')}</tbody></table></div>
+      <p class="small"><span class="lv lv3"></span> pleine saison <span class="lv lv2"></span> bonne période <span class="lv lv1"></span> possible <span class="lv lv0"></span> rare <span class="lv lvx"></span> pêche fermée (d'après vos règles)</p>
+      <p class="small muted">Présence près des côtes du nord Cotentin : tendances générales, variables selon l'année et la température de l'eau.</p>
+      <div class="actions"><button class="btn primary" data-close type="button">Fermer</button></div>`);
+  }
+
+  // ------------------------------------------------------------------ bandeau 7 jours et alerte « ça passe au vert »
+  function stripCands() {
+    const lvl = S.settings.level, type = $('#c-type')?.value || 'sj';
+    const favs = S.spots.map(f => f.properties).filter(p => S.favs.has(p.id));
+    if (favs.length) return { cands: favs, favs: true };
+    return { cands: S.spots.map(f => f.properties).filter(p => p.type === type && LV_ORDER.indexOf(p.level) <= LV_ORDER.indexOf(lvl)), favs: false };
+  }
+  function renderStrip() {
+    const el = $('#c-strip'); if (!el) return;
+    if (!Wx.data) { el.classList.add('hidden'); return; }
+    const { cands, favs } = stripCands(), lvl = S.settings.level;
+    const days = Core.daysStrip(cands, lvl, CTX, Date.now(), WX_DAYS);
+    const next = days.find(d => d.v.key === 'vert');
+    el.classList.remove('hidden');
+    el.innerHTML = `<b>7 jours ${favs ? 'sur vos favoris' : `· ${esc($('#c-type').selectedOptions[0]?.textContent || '')}`}</b>
+      <div class="strip">${days.map(d => `<button type="button" class="sday ${d.v.key}" data-day="${d.day}" title="${esc(d.v.label)}">
+        <span class="d">${esc(Core.weekday(midnight(d.day) + 12 * H).slice(0, 3))} ${+d.day.slice(8)}</span>
+        <span class="v" style="background:${d.v.color}">${d.top && d.wx ? Math.round(d.top.best.score) : '–'}</span></button>`).join('')}</div>
+      <div class="small">${next ? `Prochain bon créneau : <b>${esc(dayLabel(next.top.best.t))} à ${fmtTime(next.top.best.t)}</b>, ${esc(next.top.p.name)} (visibilité ${visTxt(next.top.best.vis.m)})`
+        : 'Pas de créneau favorable dans les 7 jours pour votre niveau.'}</div>`;
+    el.onclick = e => { const b = e.target.closest('.sday'); if (!b) return; $('#c-day').value = b.dataset.day; runConseil(); };
+  }
+  function greenCompute() {
+    const { cands } = stripCands();
+    return Core.greenSlots(cands, S.settings.level, CTX, Date.now(), 4);
+  }
+
+  // ------------------------------------------------------------------ observations après plongée
   // ------------------------------------------------------------------ observations après plongée
   const VUS = { sj: 'Saint-Jacques', homard: 'homard', tourteau: 'tourteau', araignee: 'araignée', etrille: 'étrille', bar: 'bar', lieu: 'lieu', vieille: 'vieille', poissons: 'autres poissons' };
   const FONDS = ['roche', 'sable', 'gravier', 'roche et sable', 'vase', 'herbier / algues'];
@@ -503,7 +779,7 @@
         const prev = S.edits.get(id) || { id, history: [] };
         prev.history.push(o); prev.history.sort((a, b) => a.date - b.date); prev.last = prev.history[prev.history.length - 1];
         await DB.put('edits', prev); S.edits.set(id, prev);
-        closeModal(); refreshSpots(); openSpot(id); toast('Observation enregistrée');
+        closeModal(); refreshSpots(); openSpot(id); toast('Observation enregistrée'); updateSatPairs().catch(() => { });
       };
     });
   }
@@ -768,6 +1044,7 @@
     S.current = null; if (liveTrack) { map.removeLayer(liveTrack); liveTrack = null; }
     await placeCatches(o);
     renderSorties(); renderTracks(); toast('Sortie enregistrée');
+    if ((o.spots || []).length || o.end - o.start >= 10 * 60000) reportDialog(o);
   }
   function renderCurrent() {
     const el = $('#o-current');
@@ -799,10 +1076,11 @@
     openModal(`<h2>Sortie du ${fmtDate(o.start)}</h2>
       <label class="field">Nom <input type="text" id="ou-name" value="${esc(o.name || '')}" placeholder="ex. Nacqueville, eau claire"></label>
       <label class="field">Notes (visibilité, température, conditions…) <textarea id="ou-note" rows="3" style="font-family:inherit;font-size:16px;min-height:80px">${esc(o.note || '')}</textarea></label>
-      <div class="actions"><button class="btn primary" id="ou-save" type="button">Enregistrer</button><button class="btn" id="ou-map" type="button">Voir sur la carte</button>
+      <div class="actions"><button class="btn primary" id="ou-save" type="button">Enregistrer</button><button class="btn" id="ou-rep" type="button">Compte-rendu${o.report ? ' ✓' : ''}</button><button class="btn" id="ou-map" type="button">Voir sur la carte</button>
       <button class="btn danger" id="ou-del" type="button">Supprimer</button><button class="btn" data-close type="button">Fermer</button></div>`, box => {
       $('#ou-save', box).onclick = async () => { o.name = $('#ou-name', box).value.trim(); o.note = $('#ou-note', box).value.trim(); await DB.put('outings', o); closeModal(); renderSorties(); };
       $('#ou-map', box).onclick = () => { closeModal(); showOuting(o); };
+      $('#ou-rep', box).onclick = () => { closeModal(); reportDialog(o); };
       $('#ou-del', box).onclick = async () => { if (!confirm('Supprimer cette sortie ?')) return; await DB.del('outings', o.id); S.outings = S.outings.filter(x => x.id !== o.id); closeModal(); renderSorties(); renderTracks(); };
     });
   }
@@ -829,12 +1107,13 @@
     await DB.put('outings', o); S.outings.push(o);
     const placed = await placeCatches(o);
     renderSorties(); renderTracks(); toast(`Sortie importée : ${fr1(o.dist / 1000)} km, ${o.spots.length} spot(s) traversé(s)${placed ? `, ${placed} prise(s) placée(s) sur la trace` : ''}`);
+    if (o.spots.length) reportDialog(o);
   }
 
   // ------------------------------------------------------------------ conseil
   function fillDays() {
     const sel = $('#c-day'); const now = Date.now();
-    sel.innerHTML = [0, 1, 2, 3, 4].map(k => { const d = ymd(now + k * 24 * H); const label = k === 0 ? "Aujourd'hui" : k === 1 ? 'Demain' : fmtDay(midnight(d) + 12 * H); return `<option value="${d}">${label}</option>`; }).join('');
+    sel.innerHTML = [...Array(WX_DAYS).keys()].map(k => { const d = ymd(now + k * 24 * H); const label = k === 0 ? "Aujourd'hui" : k === 1 ? 'Demain' : fmtDay(midnight(d) + 12 * H); return `<option value="${d}">${label}</option>`; }).join('');
   }
   function drawTide(canvas, port, day) {
     const a = midnight(day), b = a + 24 * H;
@@ -859,9 +1138,11 @@
     $('#c-results').innerHTML = '';
     let wxOk = true;
     try { await Wx.load(); } catch (e) { wxOk = false; }
-    st.textContent = (wxOk ? (Wx.stale ? `Météo hors ligne (données du ${fmtDT(Wx.at)}).` : `Météo Météo-France via Open-Meteo, mise à jour ${fmtTime(Wx.at)}.`) : 'Météo indisponible : classement sur la marée et le relief seulement.')
-      + (midnight(day) - midnight(ymd(Date.now())) >= 3 * 24 * H ? ' Prévision à plus de 2 jours : moins fiable.' : '');
-    renderWeekend();
+    st.textContent = (wxOk ? (Wx.stale ? `Météo hors ligne (données du ${fmtDT(Wx.at)}).` : `Météo Météo-France, puis ECMWF au-delà de 4 jours (Open-Meteo), mise à jour ${fmtTime(Wx.at)}.`) : 'Météo indisponible : classement sur la marée et le relief seulement.')
+      + (midnight(day) - midnight(ymd(Date.now())) >= 4 * 24 * H ? ' Au-delà de 4 jours : modèle ECMWF, prévision moins fiable.' : midnight(day) - midnight(ymd(Date.now())) >= 2 * 24 * H ? ' Prévision à plus de 2 jours : moins fiable.' : '');
+    renderStrip(); renderWeekend();
+    const se = $('#c-season'); se.classList.remove('hidden'); se.innerHTML = seasonHtml(type, day);
+    se.onclick = e => { if (e.target.closest('[data-act=cal]')) { e.preventDefault(); calendarDialog(); } };
     const a = midnight(day);
     const rule = ruleOf(type === 'sj' ? 'sj' : type === 'homard' ? 'homard' : 'bar');
     const closed = type === 'sj' ? seasonState(ruleOf('sj'), a + 12 * H) : null;
@@ -914,7 +1195,11 @@
       const sl = Cur.ready ? Cur.slacks(Cur.series(p, r.w0 - 3 * H, r.w1 + 3 * H, 10)).filter(x => x.t >= r.w0 - 1.5 * H && x.t <= r.w1 + 1.5 * H) : [];
       chips.push(`<span class="tag ${b.curPen > 0.3 ? 'warn' : ''}">${b.cur < 0.15 ? 'Courant faible' : `Courant ≈ ${fr1(b.cur)} nd${b.curDir != null && b.cur >= 0.3 ? ' ' + versDir(b.curDir) : ''}`}${sl.length ? ` · étale vers ${fmtTime(sl[0].t)}` : ''}</span>`);
       if (b.bonus) chips.push(`<span class="tag ok">Déjà des prises ici (${S.catchIdx.get(p.id)} jour${S.catchIdx.get(p.id) > 1 ? 's' : ''})</span>`);
-      chips.push(`<span class="tag ${b.vis.cat.cls}">Visibilité estimée : ${b.vis.cat.label}</span>`);
+      chips.push(`<span class="tag ${b.vis.cat.cls}">Visibilité ${visTxt(b.vis.m)} (${b.vis.cat.label})${b.vis.sat ? ' · satellite' : ''}</span>`);
+      const eg = edgeAt(p, b.t);
+      if (p.chenal_m === 0) chips.push('<span class="tag bad">Dans un chenal ou un port</span>');
+      else if (p.chenal_m < 300) chips.push(`<span class="tag warn">Chenal à ${p.chenal_m} m</span>`);
+      if (eg != null && eg > 300) chips.push(`<span class="tag warn">Hors bande des 300 m (≈ ${eg} m du bord) : bouée bien visible</span>`);
       const ed = S.edits.get(p.id); if (ed) chips.push(`<span class="tag ok">Vérifié${ed.last.visi ? ` · visi ${fr1(ed.last.visi)} m` : ''}</span>`);
       return `<li data-id="${esc(p.id)}"><div class="head"><span class="score">${Math.round(b.score)}</span><div><b>${esc(p.name)}</b><br>
         <span class="small">Meilleur créneau <b>${fmtTime(r.w0)}–${fmtTime(r.w1)}</b> · ${LEVEL[p.level]}</span></div></div>
@@ -937,17 +1222,21 @@
   function renderSettings() {
     $('#s-level').value = S.settings.level;
     $('#s-alert').checked = !!S.settings.alert?.on; $('#s-alert-type').value = S.settings.alert?.type || 'fav';
+    $('#s-green').checked = !!S.settings.green?.on;
     renderBackupStatus(); renderOfflineList();
     $('#s-rules').value = JSON.stringify(S.rules, null, 1);
     $('#s-about').innerHTML = `
       <p><b>Spots</b> : générés automatiquement en croisant la carte des natures de fond au 1/50 000 et le relief Litto3D Normandie (lidar 2016-2018, maille 5 m) du Shom. Saint-Jacques = fond meuble peu accidenté de 0,5 à 14 m sous le zéro ; homard = roche accidentée de 0 à 10 m ; poisson = roche avec relief de 1 à 15 m. Les zones de cultures marines (+150 m), la rade de Cherbourg, les passes et les zones où la pêche ou la plongée sont interdites sont exclues. Un trait pointillé signale un fond déduit seulement du relief, à vérifier en plongée.</p>
       <p><b>Marée</b> : prédictions calculées à partir de trois ans d'observations des marégraphes de Cherbourg, Diélette et Brest (Shom, réseau REFMAR), et des corrections de ports rattachés pour Omonville, Barfleur et Saint-Vaast. Écart typique de quelques minutes et ±15 cm avec l'annuaire officiel ; Goury est approximatif. Valable jusqu'à fin 2029. ${esc(Tides.note)}</p>
-      <p><b>Météo</b> : modèles de Météo-France (AROME à 2 jours, puis ARPEGE) et modèles de vagues, via Open-Meteo.</p>
+      <p><b>Météo</b> : modèles de Météo-France (AROME à 2 jours, puis ARPEGE jusqu'à 4 jours), complétés par le modèle européen ECMWF jusqu'à 7 jours, et modèles de vagues, via Open-Meteo. Au-delà de 2 à 3 jours, la prévision devient nettement moins sûre.</p>
       <p><b>Courants</b> : atlas de courants de marée 2D du Shom (Manche, maille 2 km, pleine mer de Cherbourg ± 6 h, coefficients 45 et 95 interpolés), ramené sur chaque spot à la vitesse maximale Shom de l'endroit. Près de la côte, la renverse arrive souvent un peu plus tôt qu'au large.</p>
       <p><b>Profondeur au doigt</b> : relevé laser Litto3D (2016-2018) en priorité ; ailleurs, sondes des levés bathymétriques du Shom (1900-2019), recalées sur Litto3D et indiquées comme moins précises. Comparées aux levés récents du Shom, les profondeurs de l'app s'écartent typiquement de 20 à 40 cm (jusqu'à 0,7 m vers Barfleur).</p>
       <p><b>Accès</b> : plages, cales, parkings, toilettes, douches et points d'eau d'OpenStreetMap (© contributeurs OpenStreetMap, ODbL).</p>
-      <p><b>Visibilité estimée</b> : aucune prévision de visibilité n'existe. L'app l'estime à partir de la houle des 72 h passées sur le spot (selon son exposition, sa profondeur et son fond), de la pluie des 48 h, du coefficient et de la saison du plancton, puis la corrige avec vos observations récentes (même spot ou spots à moins de quelques km, sur 4 jours). La couche « Transparence de l'eau (satellite) » montre la profondeur de Secchi mesurée par satellite (Copernicus Marine, maille 1 km, image de la veille, souvent masquée par les nuages) : jaune = eau claire, violet = eau trouble.</p>
-      <p><b>Licences</b> : natures de fond, Litto3D, limite terre-mer, références altimétriques, réglementation © Shom, Licence Ouverte 2.0 ; épaves et câbles © Shom, CC BY-SA 4.0 ; atlas de courants et levés bathymétriques © Shom, Licence Ouverte 2.0 ; transparence satellite : E.U. Copernicus Marine Service Information ; accès © contributeurs OpenStreetMap (ODbL) ; fonds de carte © IGN, © contributeurs OpenStreetMap ; balisage © OpenSeaMap ; Leaflet (BSD-2).</p>
+      <p><b>Visibilité estimée</b> : la base est la profondeur de Secchi mesurée par satellite (Copernicus Marine, couleur de l'eau, maille 1 km, sinon 4 km ; image de la veille, souvent masquée par les nuages), relevée pour chaque spot trois fois par jour par une tâche GitHub. Entre deux images, l'app la fait évoluer avec la houle des 72 h passées sur le spot (selon son exposition, sa profondeur et son fond), la pluie des 48 h, le coefficient et la saison du plancton. Un plongeur voit en général moins loin à l'horizontale que la profondeur de Secchi : l'app en compte ${fr1(Sat.k)} fois la valeur${Sat.kN ? `, d'après ${Sat.kN} de vos relevés` : ' par défaut, puis cale ce rapport sur vos relevés'}. Vos observations récentes (même spot ou spots voisins, sur 4 jours) corrigent ensuite l'estimation. Les mètres affichés restent une estimation. La couche « Transparence de l'eau (satellite) » montre l'image : jaune = eau claire, violet = eau trouble.</p>
+      <p><b>Bande des 300 m</b> : la bande littorale se compte depuis le bord de l'eau ; les bateaux y sont limités à 5 nœuds. L'app calcule pour chaque spot la distance au bord de l'eau selon la hauteur de marée (trait de côte Shom et estran Litto3D) et la signale dans la fiche et le Conseil. Chenaux : balisage latéral et zones portuaires du Shom. Vérifiez les arrêtés du préfet maritime et les règlements de port.</p>
+      <p><b>Quoi chasser</b> : tendances générales de présence près des côtes du nord Cotentin, croisées avec vos règles (tailles, périodes) et vos prises passées.</p>
+      <p><b>Webcams</b> : liens vers des webcams publiques (Windy, Windfinder et autres sites), qui peuvent changer ou disparaître.</p>
+      <p><b>Licences</b> : natures de fond, Litto3D, limite terre-mer, références altimétriques, réglementation © Shom, Licence Ouverte 2.0 ; épaves et câbles © Shom, CC BY-SA 4.0 ; atlas de courants et levés bathymétriques © Shom, Licence Ouverte 2.0 ; transparence satellite : E.U. Copernicus Marine Service Information ; balisage et zones portuaires © Shom (Licence Ouverte 2.0) ; accès © contributeurs OpenStreetMap (ODbL) ; fonds de carte © IGN, © contributeurs OpenStreetMap ; balisage © OpenSeaMap ; Leaflet (BSD-2).</p>
       <p class="muted">Ne pas utiliser pour la navigation. La réglementation (tailles, quotas, périodes, zones) évolue : vérifiez-la auprès de la DDTM de la Manche.</p>`;
   }
   async function exportAll() {
@@ -1172,7 +1461,27 @@
       const h = (e.history || []).filter(o => o.visi != null && o.date >= since).map(o => ({ date: o.date, visi: o.visi }));
       if (h.length) obs.push({ id, history: h });
     }
-    Native.runnerConfig({ on: !!S.settings.alert?.on, type: S.settings.alert?.type || 'fav', level: S.settings.level, favs: [...S.favs], obs }).catch(() => { });
+    Native.runnerConfig({ on: !!S.settings.alert?.on, green: !!S.settings.green?.on, type: S.settings.alert?.type || 'fav', level: S.settings.level, favs: [...S.favs], obs, k: Sat.k, kN: Sat.kN }).catch(() => { });
+  }
+  async function greenToggle(on) {
+    S.settings.green = { on };
+    await kvSet('settings', S.settings);
+    const st = $('#s-green-status');
+    const who = S.favs.size ? `vos ${S.favs.size} favori${S.favs.size > 1 ? 's' : ''}` : 'les spots choisis pour l\'alerte du week-end (vous n\'avez pas encore de favori)';
+    if (Native.isNative) {
+      if (on && !(await Native.notifPermission().catch(() => false))) { st.textContent = 'Notifications refusées : autorisez-les dans les réglages Android de Spots chasse.'; return; }
+      runnerSync();
+      st.textContent = on ? `Alerte activée sur ${who} : vérification en arrière-plan toutes les 6 h environ, une notification par spot et par jour.` : 'Alerte désactivée.';
+      return;
+    }
+    if (!on) { if (!S.settings.alert?.on) { try { const r = await navigator.serviceWorker?.ready; await r?.periodicSync?.unregister('weekend'); } catch { } } st.textContent = 'Alerte désactivée.'; return; }
+    if (!('Notification' in window) || (await Notification.requestPermission()) !== 'granted') { st.textContent = 'Notifications refusées ou indisponibles dans ce navigateur.'; return; }
+    try {
+      const r = await navigator.serviceWorker.ready;
+      if (!r.periodicSync) throw new Error('periodicSync');
+      await r.periodicSync.register('weekend', { minInterval: 12 * H });
+      st.textContent = `Alerte activée sur ${who}.`;
+    } catch { st.textContent = 'Ce navigateur ne permet pas les réveils en arrière-plan : le bandeau des 7 jours, en haut du Conseil, donne la même information.'; }
   }
   async function alertToggle(on) {
     S.settings.alert = { ...(S.settings.alert || {}), on, type: $('#s-alert-type').value };
@@ -1184,7 +1493,7 @@
       st.textContent = on ? 'Alerte activée : l\'app vérifie en arrière-plan toutes les 6 h environ (Android choisit le moment exact) et vous prévient entre jeudi 17h et samedi matin. Si rien n\'arrive, mettez la batterie de Spots chasse sur « Non restreinte ».' : 'Alerte désactivée.';
       return;
     }
-    if (!on) { try { const r = await navigator.serviceWorker?.ready; await r?.periodicSync?.unregister('weekend'); } catch { } st.textContent = 'Alerte désactivée.'; return; }
+    if (!on) { if (!S.settings.green?.on) { try { const r = await navigator.serviceWorker?.ready; await r?.periodicSync?.unregister('weekend'); } catch { } } st.textContent = 'Alerte désactivée.'; return; }
     if (!('Notification' in window)) { st.textContent = 'Ce navigateur ne gère pas les notifications.'; return; }
     const perm = await Notification.requestPermission();
     if (perm !== 'granted') { st.textContent = 'Notifications refusées : autorisez-les dans les réglages de Chrome pour ce site.'; return; }
@@ -1575,6 +1884,17 @@
       if ('Notification' in window && Notification.permission === 'granted') { const r = await navigator.serviceWorker?.ready; if (r) return r.showNotification('Ce week-end', { body, icon: 'icons/icon-192.png', tag: 'weekend' }); }
       toast(body, 7000);
     };
+    $('#s-green').onchange = e => greenToggle(e.target.checked);
+    $('#s-green-test').onclick = async () => {
+      if (Native.isNative) {
+        runnerSync(); toast('Calcul en arrière-plan…');
+        try { const r = await Native.runnerTest('green'); toast(r?.body || 'Rien de favorable', 7000); } catch (e) { toast('Tâche de fond : ' + (e?.message || e), 6000); }
+        return;
+      }
+      try { await Wx.load(); } catch { }
+      const g = greenCompute();
+      toast(g.length ? 'Ça passe au vert : ' + Core.greenText(g) : 'Aucun créneau favorable dans les 4 prochains jours sur ces spots.', 8000);
+    };
     $('#s-offline-clear').onclick = async () => { if (!confirm('Supprimer les zones téléchargées pour le hors ligne ?')) return; await caches.delete('offline-v1'); await kvSet('offline', []); renderOfflineList(); toast('Zones hors ligne supprimées'); };
     $('#rt-undo').onclick = () => Route.undo();
     $('#rt-close').onclick = () => Route.stop();
@@ -1655,13 +1975,15 @@
     applyLayers();
     const [spots, tides, zones, epaves, cables, currents] = await Promise.all(['data/spots.geojson', 'data/tides.json', 'data/zones.geojson', 'data/epaves.geojson', 'data/cables.geojson', 'data/currents.json'].map(u => fetch(u).then(r => r.json())));
     Tides.init(tides);
-    try { Cur.init(currents); } catch (e) { console.warn('courants', e); }
+    try { Cur.init(currents); CurAnim.layer?.draw(); } catch (e) { console.warn('courants', e); }
+    fetch('data/webcams.json').then(r => r.json()).then(j => { S.webcams = j.webcams || []; }).catch(() => { });
     Depth.init();
     S.spots = spots.features;
     for (const f of S.spots) { f.properties.sector = sectorOf(f.properties.lat, f.properties.lon); S.byId.set(f.properties.id, f); }
     zonesLayer.addData(zones); epavesLayer.addData(epaves); cablesLayer.addData(cables);
     buildFilters(); refreshSpots(); renderMySpots(); renderTracks(); fillDays(); renderCurrent();
     indexCatches(); renderCatches(); initExtras();
+    loadClarte().catch(e => console.warn('clarté satellite', e));
     $('#c-go').onclick = runConseil;
     $('#c-level').onchange = () => { S.settings.level = $('#c-level').value; kvSet('settings', S.settings); };
     $('#k-add').onclick = () => catchDialog();
@@ -1695,6 +2017,7 @@
   else if ('serviceWorker' in navigator && (location.protocol === 'https:' || /^(localhost|127\.0\.0\.1)$/.test(location.hostname))) navigator.serviceWorker.register('sw.js').catch(() => { });
 
   // exposé pour les tests
-  window.__app = { S, Tides, Wx, Cur, Depth, Route, Access, scoreAt, visiAt, sectorOf, seasonState, catchWarnings, runConseil, openSpot, showView, depthPopup, conditionsAt, placeCatches, positionAt, backupNow, weekendNow: () => weekendCompute() };
+  window.__app = { S, Tides, Wx, Cur, Sat, Depth, Route, Access, scoreAt, visiAt, sectorOf, seasonState, catchWarnings, runConseil, openSpot, showView, depthPopup, conditionsAt, placeCatches, positionAt, backupNow,
+    get map() { return map; }, live, weekendNow: () => weekendCompute(), greenNow: () => greenCompute(), loadClarte, updateSatPairs, reportDialog, spotTimes, calendarDialog, seasonHtml, edgeAt, CurAnim, applyLayers };
   boot().catch(e => { console.error(e); toast('Erreur au démarrage : ' + e.message, 8000); });
 })();

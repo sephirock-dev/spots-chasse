@@ -8,7 +8,9 @@ Sur Android, ouvrez l'adresse dans Chrome puis menu ⋮ → « Installer l'appli
 ## Fonctions
 
 - **Carte des spots** : 1 254 zones classées Saint-Jacques, homard ou poisson, et par niveau (débutant, intermédiaire, confirmé). Filtres par type, « faible profondeur » et « vérifiés ». Fond photo aérienne IGN ou OpenStreetMap, couches Shom (relief Litto3D, natures de fond), balisage OpenSeaMap, zones réglementées, épaves, câbles.
-- **Fiche spot** : profondeur réelle maintenant et à la prochaine basse mer (sonde + marée), courant heure par heure avec les étales du jour, visibilité estimée, accès depuis la terre, composition du fond, relief, courant maximal, exposition au vent. Boutons « Je pars ici », « Favori », « Préparer hors ligne ».
+- **Fiche spot** : profondeur réelle maintenant et à la prochaine basse mer (sonde + marée), courant heure par heure avec les étales du jour, visibilité estimée en mètres, navigation (bande des 300 m, chenal proche), accès depuis la terre, webcams proches, composition du fond, relief, courant maximal, exposition au vent. Boutons « Je pars ici », « Favori », « Préparer hors ligne ».
+- **Bande des 300 m et chenaux** : la bande littorale se compte depuis le bord de l'eau. Pour chaque spot, distance au bord de l'eau selon la hauteur de marée (trait de côte Shom à pleine mer, estran Litto3D relié à la côte jusqu'à 0, 1,5, 3, 4,5 et 6 m au-dessus du zéro) ; la fiche et le Conseil signalent un spot hors de la bande à l'heure dite (bateaux non tenus de ralentir). Couche « Bande des 300 m et chenaux » : limites à pleine mer et à basse mer de vives-eaux, chenaux d'accès aux ports (marques latérales Shom reliées entre elles, passes de Cherbourg) et zones portuaires. Un spot situé dans un chenal ou un port est signalé et pénalisé dans le Conseil.
+- **Courants animés** : couche « Courants (animation) » : flèches de l'atlas Shom (vers où va le courant, couleur selon la force) avec curseur sur 50 h, lecture et bouton « Maintenant ».
 - **Courants** : atlas de courants de marée 2D du Shom (Manche, maille 2 km, pleine mer de Cherbourg ± 6 h, coefficients 45 et 95 interpolés), ramené sur chaque spot à la vitesse maximale Shom de l'endroit. Graphique de 6 h à 22 h, sens du courant et étales ; le Conseil en tient compte à l'heure du créneau.
 - **Profondeur au doigt** : toucher la carte donne la profondeur maintenant, à la prochaine basse mer et à la prochaine pleine mer. « Tracer un trajet » donne la distance, le temps de palmes et le profil du fond. Données : Litto3D (laser, 5 m) et, dans les trous ou plus au large, sondes des levés bathymétriques du Shom (1900-2019) recalées sur Litto3D.
 - **Accès depuis la terre** : plage ou cale la plus proche du spot, parking, toilettes, douche et point d'eau (OpenStreetMap, interrogé en ligne et gardé 60 jours) ; l'itinéraire mène au parking.
@@ -16,10 +18,14 @@ Sur Android, ouvrez l'adresse dans Chrome puis menu ⋮ → « Installer l'appli
 - **Hors ligne** : marées, courants, profondeurs et spots marchent sans réseau ; « Préparer hors ligne » télécharge la photo aérienne IGN sur 2,5 km autour, la météo et les accès.
 - **Favoris et alerte du week-end** : étoile dans la fiche, filtre « ★ Favoris », résumé du week-end en haut du Conseil du jeudi au dimanche, notification le jeudi soir (synchronisation périodique, app installée).
 - **Après plongée** : on note le fond observé, ce qu'on a vu, la visibilité ; le spot passe en « vérifié » et le conseil en tient compte.
-- **Visibilité estimée** (fiche, conseil, bouton « Visibilité » de la carte) : aucune prévision de visibilité sous-marine n'existe, l'app l'estime à partir de la houle des 72 h passées sur le spot (selon son exposition, sa profondeur et son fond), de la pluie des 48 h, du coefficient de marée et de la saison du plancton, puis la corrige avec les visibilités notées après plongée (même spot ou spots voisins, pendant 4 jours). Catégories : bonne (> 5 m), moyenne (3 à 5 m), médiocre (1,5 à 3 m), mauvaise (< 1,5 m).
-- **Transparence satellite** : couche « Transparence de l'eau (satellite) » et valeur dans la fiche, d'après la profondeur de Secchi Copernicus Marine (OCEANCOLOUR_ATL_BGC_L3_NRT_009_111, maille 1 km, image quotidienne, trous sous les nuages).
+- **Compte-rendu de sortie** : à la fin d'une sortie GPS (ou après l'import d'un GPX), résumé (durée, distance, prises) et, pour chaque spot traversé (temps passé d'après la trace), visibilité, fond et courant en deux touches. Les réponses deviennent des observations du spot (vérifié, visibilité, calage satellite). Aussi accessible depuis la sortie dans l'onglet Sorties.
+- **Visibilité estimée en mètres** (fiche, conseil, bouton « Visibilité » de la carte) : base satellite (profondeur de Secchi, voir ci-dessous) multipliée par un rapport visibilité horizontale / Secchi (0,6 par défaut, calé ensuite sur vos relevés), prolongée jusqu'à l'heure dite par le modèle de l'app : houle des 72 h passées sur le spot (selon son exposition, sa profondeur et son fond), pluie des 48 h, coefficient de marée et saison du plancton. Le poids du satellite baisse avec l'âge de l'image. Les visibilités notées après plongée (même spot ou spots voisins, pendant 4 jours) corrigent ensuite l'estimation. Catégories : bonne (> 5 m), moyenne (3 à 5 m), médiocre (1,5 à 3 m), mauvaise (< 1,5 m).
+- **Clarté satellite** : la tâche GitHub `.github/workflows/clarte.yml` (`satellite/clarte.py`) tourne trois fois par jour. Elle lit la profondeur de Secchi (ZSD) de Copernicus Marine par son service WMTS public (sans compte) : produit Atlantique 1 km (OCEANCOLOUR_ATL_BGC_L3_NRT_009_111), sinon mondial 4 km, sinon mondial 4 km « sans trous » (L4). Les tuiles de la zone sont décodées (niveaux de gris étalonnés à chaque passage par GetFeatureInfo, écart type de quelques cm), puis chaque spot reçoit la valeur du pixel le plus proche (3 km au plus) pour les derniers jours. Résultat : `clarte.json` sur la branche `clarte`, lu par l'app et par la tâche de fond. Couche « Transparence de l'eau (satellite) » pour voir l'image.
 - **Mes spots** : appui long sur la carte pour créer un spot perso.
-- **Conseil** : classement des spots sur 5 jours selon la cible et le niveau, avec le meilleur créneau. Combine profondeur réelle, vent et houle (Open-Meteo, modèles Météo-France), exposition du spot, courant à l'heure dite, visibilité estimée et vos prises passées. Créneaux de jour uniquement.
+- **Conseil** : classement des spots sur 7 jours selon la cible et le niveau, avec le meilleur créneau. Combine profondeur réelle, vent et houle (Open-Meteo : Météo-France jusqu'à 4 jours, puis ECMWF), exposition du spot, courant à l'heure dite, visibilité estimée et vos prises passées. Créneaux de jour uniquement. En haut, bandeau des 7 jours (vert = score de 50 ou plus, orange 30 à 50, rouge en dessous) sur vos favoris, ou sur la cible et le niveau choisis, avec le prochain bon créneau ; un appui sur un jour l'affiche.
+- **Quoi chasser ce mois-ci** : sous les résultats du Conseil, les espèces de la cible pour le mois du jour choisi (présence près des côtes : rare, possible, bonne période, pleine saison), avec maille, quota, période de fermeture (d'après les règles des réglages) et vos prises du même mois ; calendrier de l'année pour toutes les espèces.
+- **Alerte « ça passe au vert »** : dès qu'un créneau favorable apparaît sur un favori dans les 4 jours, n'importe quel jour, une notification (une seule par spot et par jour).
+- **Webcams** : les webcams publiques les plus proches du spot (Windy, Windfinder…), listées dans `data/webcams.json`.
 - **Carnet de prises** : espèce, nombre, taille, photo, spot ; alertes taille minimale, quota du jour et période de fermeture. Règles modifiables dans les réglages. Chaque prise est placée sur la trace GPS de la sortie (ou du GPX importé ensuite) et garde les conditions du moment (coefficient, marée, vent, houle, courant, visibilité) ; couche « Mes prises » et statistiques (espèces, meilleurs spots, conditions de réussite à partir de 5 prises).
 - **Sorties** : trace GPS du téléphone (écran allumé) ou import d'un GPX (montre Garmin, mode nage en eau libre) ; spots traversés et prises associées.
 - **Sauvegarde** : stockage protégé contre le nettoyage automatique de Chrome, rappel quand des données ne sont pas sauvegardées, « Sauvegarder » vers Drive ou une messagerie (fichier .txt au format JSON), export/import JSON complet, export CSV des prises.
@@ -31,7 +37,7 @@ Les données personnelles (prises, photos, sorties, observations) restent dans l
 Le même code (`index.html`, `core.js`, `native.js`, `app.js`, données) tourne aussi dans une app Android native. Une modification du site passe dans l'app à la compilation suivante. Ce que l'app ajoute par rapport au site :
 
 - **Sortie GPS écran éteint** : service au premier plan, notification « Sortie en cours » ; le téléphone peut rester dans une pochette sur la bouée.
-- **Alerte du week-end fiable** : tâche de fond (Background Runner) lancée par Android toutes les 6 h environ ; notification entre jeudi 17h et samedi 9h. Elle télécharge les spots, marées et courants depuis le site GitHub Pages et la météo depuis Open-Meteo.
+- **Alertes fiables** : tâche de fond (Background Runner) lancée par Android toutes les 6 h environ : alerte du week-end (entre jeudi 17h et samedi 9h) et alerte « ça passe au vert ». Elle télécharge les spots, marées et courants depuis le site GitHub Pages, la clarté satellite depuis la branche `clarte` et la météo depuis Open-Meteo.
 - **Rappel « heure de retour dépassée »** : notification programmée 10 min après l'heure de retour indiquée dans « Je pars ».
 - **Sauvegarde automatique** dans `Documents/SpotsChasse` du téléphone (`sauvegarde-auto.json` et une copie datée par jour), conservée même si l'app est désinstallée.
 - Bouton retour d'Android, itinéraires ouverts dans Maps, partage natif, fonds de carte gardés en cache sans service worker.
@@ -97,6 +103,8 @@ python3 pipeline/mosaic.py       # grille Litto3D 5 m en cache
 python3 pipeline/soundings.py    # levés bathymétriques Shom de la zone (paquets LEVES_BATHY_*) -> grille 5 m
 python3 pipeline/crosscheck.py   # comparaison levés / Litto3D
 python3 pipeline/depth_tiles.py  # data/depth/*.png (profondeur au doigt)
+# + couches WFS du Shom : balisage latéral (BALISAGE_BDD_WFS boylat/bcnlat), zones portuaires (INFORMATIONS_PORTUAIRES_BDD_WFS:hrbare_polygon)
+python3 pipeline/navigation.py   # bande des 300 m, chenaux -> data/navigation.geojson, champs edge et chenal_m des spots
 ```
 
 ### Contrôle des profondeurs
@@ -112,7 +120,10 @@ python3 pipeline/depth_tiles.py  # data/depth/*.png (profondeur au doigt)
 - Atlas de courants de marée 2D au format netcdf : Shom, 2026, https://dx.doi.org/10.17183/ATLASCOURANTS2D_NETCDF, Licence Ouverte 2.0.
 - Levés bathymétriques : © Shom, Licence Ouverte 2.0 (DOI http://dx.doi.org/10.17183/S + numéro du levé).
 - Accès (plages, cales, parkings, sanitaires) : © contributeurs OpenStreetMap, ODbL, interrogés en ligne via l'API Overpass.
-- Météo et vagues : Open-Meteo (Météo-France AROME et modèles de vagues), CC BY 4.0.
+- Balisage et zones portuaires : © Shom, Licence Ouverte 2.0.
+- Clarté de l'eau (profondeur de Secchi) : E.U. Copernicus Marine Service Information.
+- Météo et vagues : Open-Meteo (Météo-France AROME et ARPEGE, ECMWF IFS, modèles de vagues), CC BY 4.0.
+- Webcams : sites externes (Windy, Windfinder et autres), simples liens.
 - Fonds de carte : © IGN, © contributeurs OpenStreetMap ; balisage © OpenSeaMap.
 - Leaflet 1.9.4 (BSD-2-Clause).
 
