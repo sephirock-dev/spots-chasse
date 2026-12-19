@@ -46,6 +46,7 @@ main { position: fixed; top: calc(var(--top) + env(safe-area-inset-top, 0px)); b
 .chip[aria-pressed="true"] { background: var(--sea); border-color: var(--sea); color: #fff; }
 .chip .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: 0; }
 .count { position: absolute; left: 50%; transform: translateX(-50%); bottom: 12px; white-space: nowrap; z-index: 500; background: rgba(255,255,255,.92); border-radius: 8px; padding: 3px 9px; font-size: 13px; color: var(--muted); }
+.count.two { white-space: normal; text-align: center; line-height: 1.35; width: max-content; max-width: calc(100% - 150px); }
 .sheet-open .fabs, .sheet-open .count { display: none; }
 .fabs { position: absolute; right: 10px; bottom: 16px; z-index: 600; display: grid; gap: 10px; }
 .fab { width: 50px; height: 50px; border-radius: 50%; border: 0; background: #fff; color: var(--sea); box-shadow: 0 2px 8px rgba(0,0,0,.25); display: grid; place-items: center; }

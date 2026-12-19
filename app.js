@@ -212,11 +212,15 @@
   }
   const Wx = {
     data: null, at: 0,
-    async load(force) {
-      if (!force && this.data && Date.now() - this.at < 45 * 60000) return this.data;
+    load(force) {
+      if (!force && this.data && Date.now() - this.at < 45 * 60000) return Promise.resolve(this.data);
+      if (!this.pending) this.pending = this._load().finally(() => { this.pending = null; });
+      return this.pending;
+    },
+    async _load() {
       const lat = SECTORS.map(s => s.lat).join(','), lon = SECTORS.map(s => s.lon).join(',');
-      const fu = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=wind_speed_10m,wind_direction_10m,wind_gusts_10m,precipitation,temperature_2m&daily=sunrise,sunset&models=meteofrance_seamless&timezone=GMT&timeformat=unixtime&forecast_days=3&wind_speed_unit=kmh`;
-      const mu = `https://marine-api.open-meteo.com/v1/marine?latitude=${lat}&longitude=${lon}&hourly=wave_height,wave_direction,wave_period,sea_surface_temperature&timezone=GMT&timeformat=unixtime&past_days=2&forecast_days=3`;
+      const fu = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=wind_speed_10m,wind_direction_10m,wind_gusts_10m,precipitation,temperature_2m&daily=sunrise,sunset&models=meteofrance_seamless&timezone=GMT&timeformat=unixtime&past_days=2&forecast_days=3&wind_speed_unit=kmh`;
+      const mu = `https://marine-api.open-meteo.com/v1/marine?latitude=${lat}&longitude=${lon}&hourly=wave_height,wave_direction,wave_period,sea_surface_temperature&timezone=GMT&timeformat=unixtime&past_days=3&forecast_days=3`;
       try {
         const [fr, mr] = await Promise.all([fetch(fu).then(r => { if (!r.ok) throw new Error('météo ' + r.status); return r.json(); }),
           fetch(mu).then(r => { if (!r.ok) throw new Error('mer ' + r.status); return r.json(); })]);
@@ -255,12 +259,6 @@
         hs: j >= 0 ? d.hs[j] : null, hd: j >= 0 ? d.hd[j] : null, tp: j >= 0 ? d.tp[j] : null, sst: j >= 0 ? d.sst[j] : null,
       };
     },
-    past48(sid, ms) { // houle max des 48 h précédentes (indicateur de turbidité)
-      const d = this.data?.[sid]; if (!d || !d.mt.length) return null;
-      let m = null;
-      for (let k = 0; k < d.mt.length; k++) if (d.mt[k] <= ms && d.mt[k] > ms - 48 * H && d.hs[k] != null) m = Math.max(m ?? 0, d.hs[k]);
-      return m;
-    },
     sun(sid, dayMs) {
       const d = this.data?.[sid]; if (!d) return null;
       for (let k = 0; k < d.rise.length; k++) if (d.rise[k] >= dayMs && d.rise[k] < dayMs + 24 * H) return { rise: d.rise[k], set: d.set[k] };
@@ -287,6 +285,87 @@
     if (v >= 1) return `modéré (jusqu'à ${fr1(v)} nd)`;
     return 'faible';
   }
+  // ------------------------------------------------------------------ visibilité estimée
+  const VIS_CAT = [
+    { min: 70, key: 'bonne', label: 'bonne', hint: 'souvent plus de 5 m', color: '#2b8a3e', cls: 'ok' },
+    { min: 48, key: 'moyenne', label: 'moyenne', hint: 'de l\'ordre de 3 à 5 m', color: '#f2b300', cls: 'warn' },
+    { min: 28, key: 'mediocre', label: 'médiocre', hint: 'de l\'ordre de 1,5 à 3 m', color: '#f76707', cls: 'warn' },
+    { min: -1, key: 'mauvaise', label: 'mauvaise', hint: 'souvent moins de 1,5 m', color: '#e03131', cls: 'bad' },
+  ];
+  const visCat = idx => VIS_CAT.find(c => idx >= c.min);
+  function visToIdx(v) { // visibilité observée (m) -> indice : 1,5 m = 28, 3 m = 48, 5 m = 70
+    const X = [0, 1.5, 3, 5, 8], Y = [5, 28, 48, 70, 95];
+    if (v >= 8) return 95;
+    let k = 0; while (v > X[k + 1]) k++;
+    return Y[k] + (Y[k + 1] - Y[k]) * (v - X[k]) / (X[k + 1] - X[k]);
+  }
+  function ageText(t, ms) {
+    const h = (ms - t) / H;
+    if (h < 1) return 'à l\'instant';
+    if (h < 20) return `il y a ${Math.round(h)} h`;
+    if (h < 40) return 'hier';
+    return `il y a ${Math.round(h / 24)} j`;
+  }
+  function nearbyObs(p, ms) { // dernière visibilité notée sur ce spot ou un spot voisin (< 4 j)
+    let best = null;
+    for (const [id, e] of S.edits) {
+      const f = S.byId.get(id); if (!f) continue;
+      const q = f.properties;
+      const dist = id === p.id ? 0 : haversine([p.lat, p.lon], [q.lat, q.lon]);
+      if (dist > 8000) continue;
+      for (const o of e.history) {
+        if (o.visi == null || o.date > ms + H || o.date < ms - 96 * H) continue;
+        const w = 0.85 * Math.exp(-Math.max(0, ms - o.date) / (36 * H)) * Math.exp(-dist / 3000);
+        if (!best || w > best.w) best = { w, visi: o.visi, date: o.date, name: q.name };
+      }
+    }
+    return best && best.w >= 0.08 ? best : null;
+  }
+  function visiAt(p, ms) {
+    const d = Wx.data?.[p.sector], factors = [];
+    const fine = ((p.bottom['sable fin'] || 0) + (p.bottom.vase || 0)) / 100, rock = (p.bottom.roche || 0) / 100;
+    let swellPen = 0, rainPen = 0;
+    if (d && d.mt.length) { // houle des 72 h passées sur le spot, pondérée par l'ancienneté
+      let num = 0, den = 0, peak = 0, peakT = null;
+      for (let k = 0; k < d.mt.length; k++) {
+        const t = d.mt[k];
+        if (t > ms || t < ms - 72 * H || d.hs[k] == null) continue;
+        const w = Math.exp(-(ms - t) / (24 * H)), he = d.hs[k] * (0.3 + 0.7 * openness(p, d.hd[k]));
+        num += w * he * he; den += w;
+        if (he > peak) { peak = he; peakT = t; }
+      }
+      if (den) {
+        const e = Math.sqrt(num / den);
+        const sed = 0.75 + 0.5 * fine - 0.25 * rock, shallow = clamp(1.3 - p.sond_med / 10, 0.7, 1.3);
+        swellPen = clamp(clamp((e - 0.3) / 1.1, 0, 1) * sed * shallow, 0, 0.95);
+        if (peak >= 0.5) factors.push(`houle jusqu'à ${fr1(peak)} m sur le spot (${ageText(peakT, ms)})`);
+        else factors.push('mer peu agitée ces trois derniers jours');
+      }
+    }
+    if (d && d.t.length) { // pluie des 48 h (ruissellement)
+      let r = 0;
+      for (let k = 0; k < d.t.length; k++) if (d.t[k] <= ms && d.t[k] > ms - 48 * H && d.pr[k] != null) r += d.pr[k];
+      rainPen = clamp((r - 8) / 40, 0, 0.4) * (p.shore_m < 300 ? 1 : 0.5);
+      if (r >= 5) factors.push(`${Math.round(r)} mm de pluie en 48 h`);
+    }
+    const coef = Tides.coefAt(ms) ?? 70;
+    const coefPen = clamp((coef - 65) / 45, 0, 1) * 0.35 * (0.7 + 0.6 * fine - 0.2 * rock);
+    if (coef >= 80) factors.push(`vives-eaux (coef. ${coef}) : courant qui remet le fond en suspension`);
+    else if (coef <= 50) factors.push(`mortes-eaux (coef. ${coef})`);
+    const month = +mmdd(ms).slice(0, 2);
+    const bloom = { 3: 0.08, 4: 0.25, 5: 0.25, 6: 0.2, 7: 0.08 }[month] || 0;
+    if (bloom >= 0.2) factors.push('saison du plancton : eau souvent verte');
+    if (fine >= 0.5) factors.push('fond de sable fin, vite remis en suspension');
+    else if (rock >= 0.6) factors.push('fond rocheux, se trouble moins vite');
+    let idx = 100 * (1 - swellPen) * (1 - rainPen) * (1 - coefPen) * (1 - bloom);
+    const obs = nearbyObs(p, ms);
+    if (obs) {
+      idx = idx * (1 - obs.w) + visToIdx(obs.visi) * obs.w;
+      factors.unshift(`votre observation : ${fr1(obs.visi)} m ${ageText(obs.date, ms)}${obs.name !== p.name ? ` (${obs.name})` : ''}`);
+    }
+    return { idx, cat: visCat(idx), factors, wx: !!d, obs };
+  }
+
   const LV = { debutant: { lo: 1.5, hi: 6, hs: 0.5, cur: 1.0 }, intermediaire: { lo: 2, hi: 10, hs: 0.8, cur: 2.0 }, confirme: { lo: 2.5, hi: 15, hs: 1.2, cur: 3.5 } };
   function scoreAt(spot, ms, level) {
     const L = LV[level];
@@ -309,9 +388,8 @@
     const coef = Tides.coefAt(ms) ?? 70;
     const cur = spot.vmax * clamp(coef / 95, 0.35, 1.25);
     const curPen = clamp((cur - L.cur) / L.cur, 0, 1);
-    const p48 = Wx.past48(sid, ms);
-    const visPen = p48 == null ? 0 : clamp((p48 * (0.3 + 0.7 * o) - 0.7) / 1.5, 0, 0.6);
-    let score = 100 * depthS * (1 - windPen) * (1 - wavePen) * (1 - curPen) * (1 - visPen)
+    const vis = visiAt(spot, ms);
+    let score = 100 * depthS * (1 - windPen) * (1 - wavePen) * (1 - curPen) * (0.5 + 0.5 * vis.idx / 100)
       * (1 - 0.12 * o * clamp((w.ws ?? 10) / 20, 0, 1)) * (1 - 0.04 * clamp(cur, 0, 3));
     const ed = S.edits.get(spot.id)?.last;
     if (ed) {
@@ -320,7 +398,7 @@
       const want = { sj: ['sj'], homard: ['homard', 'tourteau', 'araignee', 'etrille'], poisson: ['bar', 'lieu', 'vieille', 'poissons'] }[spot.type];
       if ((ed.vus || []).some(v => want.includes(v))) score = Math.min(100, score * 1.15);
     }
-    return { score, tide, dmed, dlo, dhi, w, o, ow, hsEff, cur, coef, p48, windPen, wavePen, curPen, visPen, offshore };
+    return { score, tide, dmed, dlo, dhi, w, o, ow, hsEff, cur, coef, vis, windPen, wavePen, curPen, offshore };
   }
 
   // ------------------------------------------------------------------ carte
@@ -332,6 +410,7 @@
   const OVERLAYS = {
     relief: { name: 'Relief du fond (Litto3D)', layer: () => L.tileLayer.wms('https://services.data.shom.fr/INSPIRE/wms/r', { layers: 'L3D_MAR_NHDF_2016_2018_PYR_3857_WMSR', format: 'image/png', transparent: true, version: '1.3.0', opacity: 0.85, maxZoom: 19, attribution: 'Litto3D © Shom' }) },
     ndf: { name: 'Natures de fond (Shom)', layer: () => L.tileLayer.wms('https://services.data.shom.fr/INSPIRE/wms/v', { layers: 'NDF_BDD_WLD_WGS84G_WMS', format: 'image/png', transparent: true, version: '1.3.0', opacity: 0.6, maxZoom: 19, attribution: 'Natures de fond © Shom' }) },
+    secchi: { name: 'Transparence de l\'eau (satellite)', layer: () => secchiLayer() },
     seamark: { name: 'Balisage (OpenSeaMap)', layer: () => L.tileLayer('https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '© OpenSeaMap' }) },
     spots: { name: 'Spots', layer: () => spotsLayer },
     myspots: { name: 'Mes spots', layer: () => mySpotsLayer },
@@ -340,11 +419,55 @@
     cables: { name: 'Câbles sous-marins', layer: () => cablesLayer },
     tracks: { name: 'Mes sorties', layer: () => tracksLayer },
   };
+  const SECCHI = 'OCEANCOLOUR_ATL_BGC_L3_NRT_009_111/cmems_obs-oc_atl_bgc-transp_nrt_l3-multi-1km_P1D_202311/ZSD';
+  const WMTS_CMEMS = 'https://wmts.marine.copernicus.eu/teroWmts';
+  function secchiLayer() {
+    const url = st => `${WMTS_CMEMS}?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=${encodeURIComponent(SECCHI)}&STYLE=${encodeURIComponent(st)}&TILEMATRIXSET=EPSG:3857&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&FORMAT=image/png`;
+    const l = L.tileLayer(url('cmap:viridis,range:0/10'), { maxNativeZoom: 10, maxZoom: 19, opacity: 0.75, attribution: 'E.U. Copernicus Marine Service' });
+    let fallback = false;
+    l.on('tileerror', () => { if (!fallback) { fallback = true; l.setUrl(url('cmap:viridis')); } });
+    return l;
+  }
+  async function secchiAt(p) { // dernière mesure satellite (≤ 7 j) près du spot, si le service le permet
+    const z = 10, pts = [[p.lat, p.lon]];
+    const f = p.fetch; if (f) { const k = f.indexOf(Math.max(...f)), b = k * 22.5 * Math.PI / 180; pts.push([p.lat + 1500 * Math.cos(b) / 111320, p.lon + 1500 * Math.sin(b) / (111320 * Math.cos(p.lat * Math.PI / 180))]); }
+    const SKIP = /^(geometry|coordinates|bbox|crs|time|date|lat|lon|latitude|longitude|x|y|i|j|depth|elevation)$/i;
+    const find = (o, key) => { // valeur numérique sous une clé « value » ou « ZSD », sans prendre les coordonnées
+      if (o == null) return null;
+      if (typeof o === 'number') return key && !SKIP.test(key) && isFinite(o) ? o : null;
+      if (typeof o === 'string') { const n = key && /^(value|zsd)$/i.test(key) ? parseFloat(o) : NaN; return isFinite(n) ? n : null; }
+      if (Array.isArray(o)) { for (const v of o) { const r = find(v, key); if (r != null) return r; } return null; }
+      if (typeof o === 'object') {
+        for (const k of Object.keys(o)) if (/^(value|zsd)$/i.test(k)) { const r = find(o[k], k); if (r != null) return r; }
+        for (const k of Object.keys(o)) if (!SKIP.test(k) && o[k] && typeof o[k] === 'object') { const r = find(o[k], null); if (r != null) return r; }
+      }
+      return null; };
+    let answered = false;
+    for (let dd = 1; dd <= 5; dd++) {
+      const day = ymd(Date.now() - dd * 24 * H);
+      for (const [la, lo] of pts) {
+        const n = 2 ** z * 256, x = (lo + 180) / 360 * n, lr = la * Math.PI / 180;
+        const y = (1 - Math.log(Math.tan(lr) + 1 / Math.cos(lr)) / Math.PI) / 2 * n;
+        const u = `${WMTS_CMEMS}?SERVICE=WMTS&REQUEST=GetFeatureInfo&VERSION=1.0.0&LAYER=${encodeURIComponent(SECCHI)}&STYLE=cmap:viridis&TILEMATRIXSET=EPSG:3857&TILEMATRIX=${z}&TILEROW=${Math.floor(y / 256)}&TILECOL=${Math.floor(x / 256)}&I=${Math.floor(x % 256)}&J=${Math.floor(y % 256)}&INFOFORMAT=application/json&TIME=${day}`;
+        const r = await fetch(u); if (!r.ok) continue;
+        let j; try { j = await r.json(); } catch { continue; }
+        answered = true;
+        const v = find(j, null);
+        if (v != null && v > 0 && v < 60) return { zsd: v, day, offshore: la !== p.lat };
+      }
+    }
+    if (!answered) throw new Error('satellite indisponible');
+    return null;
+  }
   const live = {};
   function layerOf(key, def) { if (!live[key]) live[key] = def.layer(); return live[key]; }
 
   function spotStyle(f) {
     const p = f.properties, ed = S.edits.get(p.id);
+    if (S.filters.visi && p._vis) {
+      const c = p._vis.cat.color;
+      return { color: c, weight: ed ? 3 : 1.6, opacity: 0.95, fillColor: c, fillOpacity: 0.45 };
+    }
     const op = { debutant: 0.38, intermediaire: 0.26, confirme: 0.14 }[p.level];
     return {
       color: TYPE[p.type].color, weight: ed ? 3 : 1.6, opacity: 0.95, fillColor: TYPE[p.type].color, fillOpacity: op,
@@ -361,20 +484,33 @@
   }
   function refreshSpots() {
     const feats = S.spots.filter(f => spotVisible(f.properties));
+    if (S.filters.visi) { const now = Date.now(); for (const f of feats) f.properties._vis = visiAt(f.properties, now); }
     spotsLayer.clearLayers();
     spotsLayer.addData({ type: 'FeatureCollection', features: feats });
-    $('#legend-count').textContent = `${feats.length} spots affichés`;
+    const lg = $('#legend-count');
+    if (S.filters.visi) {
+      lg.innerHTML = `Visibilité estimée maintenant${Wx.data ? '' : ' (sans météo)'}<br>${VIS_CAT.map(c => `<span style="color:${c.color}">●</span>&nbsp;${c.label}`).join(' ')}`;
+      lg.classList.add('two');
+    } else { lg.textContent = `${feats.length} spots affichés`; lg.classList.remove('two'); }
+  }
+  async function toggleVisi() {
+    S.filters.visi = !S.filters.visi;
+    buildFilters();
+    if (S.filters.visi) { try { await Wx.load(); } catch { toast('Météo indisponible : estimation à partir de la marée et de vos observations seulement'); } }
+    refreshSpots();
   }
   function buildFilters() {
     const t = $('#f-type');
     t.innerHTML = Object.entries(TYPE).map(([k, v]) => `<button class="chip" data-type="${k}" aria-pressed="${S.filters.types.has(k)}" type="button"><span class="dot" style="background:${v.color}"></span>${v.label}</button>`).join('')
       + `<button class="chip" data-shallow="1" aria-pressed="${S.filters.shallow}" type="button">Faible profondeur</button>`
-      + `<button class="chip" data-verified="1" aria-pressed="${S.filters.verified}" type="button">Vérifiés</button>`;
+      + `<button class="chip" data-verified="1" aria-pressed="${S.filters.verified}" type="button">Vérifiés</button>`
+      + `<button class="chip" data-visi="1" aria-pressed="${!!S.filters.visi}" type="button">Visibilité</button>`;
     const l = $('#f-level');
     l.innerHTML = LV_ORDER.map(k => `<button class="chip" data-level="${k}" aria-pressed="${S.filters.levels.has(k)}" type="button">${LEVEL[k]}</button>`).join('');
     t.onclick = l.onclick = e => {
       const b = e.target.closest('.chip'); if (!b) return;
       const F = S.filters;
+      if (b.dataset.visi) return toggleVisi();
       if (b.dataset.type) { F.types.has(b.dataset.type) ? F.types.delete(b.dataset.type) : F.types.add(b.dataset.type); }
       if (b.dataset.shallow) F.shallow = !F.shallow;
       if (b.dataset.verified) F.verified = !F.verified;
@@ -431,7 +567,7 @@
       <div class="checks">${Object.entries(BASES).map(([k, d]) => `<label><input type="radio" name="base" value="${k}" ${S.settings.base === k ? 'checked' : ''}> ${d.name}</label>`).join('')}</div>
       <h3>Couches</h3>
       <div class="checks">${Object.entries(OVERLAYS).map(([k, d]) => `<label><input type="checkbox" name="ov" value="${k}" ${S.settings.overlays.includes(k) ? 'checked' : ''}> ${d.name}</label>`).join('')}</div>
-      <p class="muted small">Le relief Litto3D (Shom, lidar 2016-2018) montre très bien la roche (texture rugueuse) et le sable (lisse). Couches en ligne seulement.</p>
+      <p class="muted small">Le relief Litto3D (Shom, lidar 2016-2018) montre très bien la roche (texture rugueuse) et le sable (lisse). La transparence satellite (Copernicus, maille 1 km) est l'image de la veille, souvent masquée par les nuages : jaune = eau claire, violet = eau trouble. Couches en ligne seulement.</p>
       <div class="actions"><button class="btn primary" data-close type="button">OK</button></div>`, box => {
       box.addEventListener('change', () => {
         S.settings.base = $('input[name=base]:checked', box).value;
@@ -490,6 +626,7 @@
       <div>${typeTag}${lvl}${conf}${cur}</div>
       <p class="small">${why}</p>
       ${depthNowHtml(p)}
+      <div class="card" id="visi-card"><b>Visibilité estimée</b> : calcul…</div>
       <dl class="kv">
         <dt>Sonde (carte)</dt><dd>médiane ${fr1(p.sond_med)} m, de ${fr1(p.sond_min)} à ${fr1(p.sond_max)} m sous le zéro</dd>
         <dt>Fond</dt><dd>${bottomBar(p.bottom)}</dd>
@@ -506,11 +643,35 @@
         <a class="btn" href="https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lon}" target="_blank" rel="noopener">Itinéraire</a>
       </div>
       <p class="small muted">Zones générées automatiquement à partir des données Shom : à confirmer sur place. Respectez la réglementation locale.</p>`);
+    fillVisiCard(p);
     $('#sheet').onclick = e => {
       const a = e.target.closest('[data-act]'); if (!a) return;
       if (a.dataset.act === 'obs') obsDialog(id);
       if (a.dataset.act === 'catch') catchDialog({ spot: id });
     };
+  }
+
+  let visiToken = 0;
+  async function fillVisiCard(p) {
+    const token = ++visiToken;
+    let wxErr = false;
+    try { await Wx.load(); } catch { wxErr = true; }
+    const el = $('#visi-card'); if (!el || token !== visiToken) return;
+    const now = Date.now(), v = visiAt(p, now);
+    const later = [1, 2].map(k => { const v2 = visiAt(p, midnight(ymd(now + k * 24 * H)) + 10 * H); return `${k === 1 ? 'demain' : 'après-demain'} <span style="color:${v2.cat.color}">●</span> ${v2.cat.label}`; });
+    el.innerHTML = `<b>Visibilité estimée : <span style="color:${v.cat.color}">${v.cat.label}</span></b> <span class="small muted">(maintenant, ${v.cat.hint})</span>
+      <br><span class="small">À 10h : ${later.join(' · ')}</span>
+      ${v.factors.length ? `<ul class="small" style="margin:6px 0 0;padding-left:18px">${v.factors.map(f => `<li>${esc(f)}</li>`).join('')}</ul>` : ''}
+      ${wxErr && !Wx.data ? '<div class="small muted">Météo indisponible : estimation à partir de la marée, de la saison et de vos observations seulement.</div>' : ''}
+      <div class="small" id="secchi-line"></div>
+      <div class="small muted">Estimation, pas une mesure. Notez la visibilité après chaque plongée : elle sert aussi aux spots voisins pendant quelques jours.</div>`;
+    if (!navigator.onLine) return;
+    try {
+      const s = await secchiAt(p);
+      const line = $('#secchi-line'); if (!line || token !== visiToken) return;
+      line.innerHTML = s ? `Satellite (Copernicus, maille 1 km) : profondeur de Secchi ≈ <b>${fr1(s.zsd)} m</b> le ${s.day.split('-').reverse().slice(0, 2).join('/')}${s.offshore ? ', mesurée un peu au large' : ''}. Près du bord, l'eau est souvent plus trouble.`
+        : 'Satellite : pas de mesure exploitable ces 5 derniers jours (nuages).';
+    } catch { }
   }
 
   // ------------------------------------------------------------------ observations après plongée
@@ -922,7 +1083,7 @@
       if (b.offshore) chips.push('<span class="tag bad">Vent de terre fort : risque de dérive</span>');
       if (w.hs != null) chips.push(`<span class="tag ${b.wavePen > 0.4 ? 'warn' : 'ok'}">Houle ${fr1(b.hsEff)} m sur le spot</span>`);
       chips.push(`<span class="tag ${b.curPen > 0.3 ? 'warn' : ''}">Courant ≈ ${fr1(b.cur)} nd</span>`);
-      if (b.p48 != null && b.visPen > 0.2) chips.push(`<span class="tag warn">Houle ${fr1(b.p48)} m les 48 h passées : eau peut-être trouble</span>`);
+      chips.push(`<span class="tag ${b.vis.cat.cls}">Visibilité estimée : ${b.vis.cat.label}</span>`);
       const ed = S.edits.get(p.id); if (ed) chips.push(`<span class="tag ok">Vérifié${ed.last.visi ? ` · visi ${fr1(ed.last.visi)} m` : ''}</span>`);
       return `<li data-id="${esc(p.id)}"><div class="head"><span class="score">${Math.round(b.score)}</span><div><b>${esc(p.name)}</b><br>
         <span class="small">Meilleur créneau <b>${fmtTime(r.w0)}–${fmtTime(r.w1)}</b> · ${LEVEL[p.level]}</span></div></div>
@@ -948,8 +1109,9 @@
     $('#s-about').innerHTML = `
       <p><b>Spots</b> : générés automatiquement en croisant la carte des natures de fond au 1/50 000 et le relief Litto3D Normandie (lidar 2016-2018, maille 5 m) du Shom. Saint-Jacques = fond meuble peu accidenté de 0,5 à 14 m sous le zéro ; homard = roche accidentée de 0 à 10 m ; poisson = roche avec relief de 1 à 15 m. Les zones de cultures marines (+150 m), la rade de Cherbourg, les passes et les zones où la pêche ou la plongée sont interdites sont exclues. Un trait pointillé signale un fond déduit seulement du relief, à vérifier en plongée.</p>
       <p><b>Marée</b> : prédictions calculées à partir de trois ans d'observations des marégraphes de Cherbourg, Diélette et Brest (Shom, réseau REFMAR), et des corrections de ports rattachés pour Omonville, Barfleur et Saint-Vaast. Écart typique de quelques minutes et ±15 cm avec l'annuaire officiel ; Goury est approximatif. Valable jusqu'à fin 2029. ${esc(Tides.note)}</p>
-      <p><b>Météo</b> : modèle AROME de Météo-France et modèles de vagues, via Open-Meteo. La visibilité de l'eau n'est pas prévue : notez-la à chaque plongée.</p>
-      <p><b>Licences</b> : natures de fond, Litto3D, limite terre-mer, références altimétriques, réglementation © Shom, Licence Ouverte 2.0 ; épaves et câbles © Shom, CC BY-SA 4.0 ; fonds de carte © IGN, © contributeurs OpenStreetMap ; balisage © OpenSeaMap ; Leaflet (BSD-2).</p>
+      <p><b>Météo</b> : modèle AROME de Météo-France et modèles de vagues, via Open-Meteo.</p>
+      <p><b>Visibilité estimée</b> : aucune prévision de visibilité n'existe. L'app l'estime à partir de la houle des 72 h passées sur le spot (selon son exposition, sa profondeur et son fond), de la pluie des 48 h, du coefficient et de la saison du plancton, puis la corrige avec vos observations récentes (même spot ou spots à moins de quelques km, sur 4 jours). La couche « Transparence de l'eau (satellite) » montre la profondeur de Secchi mesurée par satellite (Copernicus Marine, maille 1 km, image de la veille, souvent masquée par les nuages) : jaune = eau claire, violet = eau trouble.</p>
+      <p><b>Licences</b> : natures de fond, Litto3D, limite terre-mer, références altimétriques, réglementation © Shom, Licence Ouverte 2.0 ; épaves et câbles © Shom, CC BY-SA 4.0 ; transparence satellite : E.U. Copernicus Marine Service Information ; fonds de carte © IGN, © contributeurs OpenStreetMap ; balisage © OpenSeaMap ; Leaflet (BSD-2).</p>
       <p class="muted">Ne pas utiliser pour la navigation. La réglementation (tailles, quotas, périodes, zones) évolue : vérifiez-la auprès de la DDTM de la Manche.</p>`;
   }
   async function exportAll() {
@@ -1042,6 +1204,6 @@
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 
   // exposé pour les tests
-  window.__app = { S, Tides, Wx, scoreAt, sectorOf, seasonState, catchWarnings, runConseil, openSpot, showView };
+  window.__app = { S, Tides, Wx, scoreAt, visiAt, sectorOf, seasonState, catchWarnings, runConseil, openSpot, showView };
   boot().catch(e => { console.error(e); toast('Erreur au démarrage : ' + e.message, 8000); });
 })();

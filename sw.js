@@ -1,5 +1,5 @@
 /* Service worker : app utilisable hors ligne (coquille + données), tuiles de carte mises en cache. */
-const VERSION = 'v1-2026-12-19';
+const VERSION = 'v2-2026-12-19';
 const SHELL = 'shell-' + VERSION;
 const TILES = 'tiles-v1';
 const DATA = 'data-v1';
@@ -43,6 +43,11 @@ self.addEventListener('fetch', e => {
       try { const r = await fetch(req); if (r.ok || r.type === 'opaque') { c.put(req, r.clone()); trim(c); } return r; }
       catch { return hit || Response.error(); }
     }));
+    return;
+  }
+  if (url.hostname === 'wmts.marine.copernicus.eu') {   // image satellite du jour : réseau d'abord
+    e.respondWith(fetch(req).then(r => { const cl = r.clone(); caches.open(DATA).then(c => c.put(req, cl)); return r; })
+      .catch(() => caches.open(DATA).then(c => c.match(req)).then(r => r || Response.error())));
     return;
   }
   if (url.hostname.endsWith('open-meteo.com')) {
