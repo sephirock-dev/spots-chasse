@@ -46,7 +46,8 @@ jobs:
         run: |
           chmod +x gradlew
           set -o pipefail
-          ./gradlew --no-daemon assembleDebug 2>&1 | tee ../build.log
+          # module :app seulement (comme « Run » dans Android Studio) : les modules des plugins ne sont pas empaquetés en AAR
+          ./gradlew --no-daemon :app:assembleDebug 2>&1 | tee ../build.log
       - name: Publier sur la branche apk
         if: always()
         run: |
