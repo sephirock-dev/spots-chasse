@@ -127,17 +127,40 @@ def mosaic(layer, day, style):
                 continue
             im = np.asarray(Image.open(io.BytesIO(r.content)).convert('RGBA')).astype(np.float32)
             a = im[..., 3]; gray = im[..., 0]
-            t = np.where(a > 0, gray / 255.0, np.nan)
+            t = np.where(a > 0, gray, np.nan)  # niveau de gris brut 0-255, converti en mètres par calibrate()
             g[i * 256:(i + 1) * 256, j * 256:(j + 1) * 256] = t
             got += 1
     return g, got
 
-def decode(t, leg):
+def decode(t, cal):
+    a, b = cal
+    return np.maximum(a * t + b, 0.1)
+
+def calibrate(lid, day, g, leg, n=24):
+    """Relation niveau de gris -> mètres, mesurée avec GetFeatureInfo sur des pixels de niveaux variés.
+    La palette « gray » du service n'est pas tout à fait linéaire sur l'échelle annoncée : on l'étalonne à chaque passage."""
     lo, hi = float(leg.get('valueMin', RANGE[0])), float(leg.get('valueMax', RANGE[1]))
-    if leg.get('logScale'):
-        lo = max(lo, 1e-3)
-        return np.exp(np.log(lo) + t * (np.log(hi) - np.log(lo)))
-    return lo + t * (hi - lo)
+    yy, xx = np.nonzero(np.isfinite(g))
+    vals = g[yy, xx]
+    levels = np.unique(np.quantile(vals, np.linspace(0.01, 0.99, n)).round())
+    pairs = []
+    for lv in levels:
+        k = np.nonzero(vals == lv)[0]
+        if not len(k): k = [int(np.argmin(np.abs(vals - lv)))]
+        k = k[len(k) // 2]
+        v, raw = feature_info(lid, day, xx[k] + OX + 0.5, yy[k] + OY + 0.5)
+        if v is None:
+            if not pairs: log('    GetFeatureInfo :', raw.replace('\n', ' ')[:300])
+            continue
+        pairs.append((float(vals[k]), v))
+    if len(pairs) >= 4:
+        x = np.array([p[0] for p in pairs]); y = np.array([p[1] for p in pairs])
+        a, b = np.polyfit(x, y, 1)
+        r = y - (a * x + b)
+        log(f'    étalonnage sur {len(pairs)} pixels (gris {x.min():.0f}-{x.max():.0f}, {y.min():.1f}-{y.max():.1f} m) : écart type {np.sqrt((r ** 2).mean()):.2f} m, max {np.abs(r).max():.2f} m')
+        return (float(a), float(b)), round(float(np.sqrt((r ** 2).mean())), 2)
+    log('    étalonnage impossible : relation déduite de la légende, corrigée (mesures du 19/12/2026)')
+    return ((hi - lo) / 255 * 1.068, lo + 0.648), None
 
 def feature_info(layer, day, px, py):
     tx, ty = int(px // 256), int(py // 256)
@@ -181,13 +204,14 @@ def lookup(grid, lon, lat, max_km):
 t_start = time.time()
 cands = []
 for p in PRODUCTS: cands += layers_of(p)
+cands = [c for c in cands if '_P1D' in c['id']]  # produits journaliers seulement (pas les moyennes mensuelles)
 cands.sort(key=lambda c: rank(c['id']))
 if not cands:
     log('Aucune couche ZSD trouvée.')
 STYLES = [f'cmap:gray,range:{RANGE[0]}/{RANGE[1]}', f'cmap:gray,range={RANGE[0]}/{RANGE[1]}', 'cmap:gray']
 layers_out, grids = [], {}   # grids[(li, day)] = grille en m
 all_days = set()
-for c in cands[:4]:
+for c in cands[:3]:
     lid = c['id']; days = last_days(c['times'], NDAYS)
     log('Couche', lid, '| jours :', ', '.join(days) or '(aucun dans les capacités)')
     if not days:
@@ -200,27 +224,18 @@ for c in cands[:4]:
     log('  style', style, '| légende', {k: leg.get(k) for k in ('valueMin', 'valueMax', 'logScale', 'units', 'cmapName', 'clamp')})
     li = len(layers_out)
     layers_out.append({'id': lid, 'res_km': resol_km(lid), 'gapfree': 'l4' in lid.split('/')[1]})
-    checked = 0
+    cal = None
     for day in days:
         t, got = mosaic(lid, day, style)
         if not got: log('  ', day, ': aucune tuile'); continue
-        g = decode(t, leg)
-        n = int(np.isfinite(g).sum())
-        log('  ', day, ':', got, 'tuiles,', n, 'pixels valides', f'(médiane {np.nanmedian(g):.1f} m)' if n else '')
-        if not n: continue
+        n = int(np.isfinite(t).sum())
+        if not n: log('  ', day, ':', got, 'tuiles, aucun pixel valide (nuages)'); continue
+        if cal is None:
+            cal, rms = calibrate(lid, day, t, leg)
+            layers_out[li]['etalonnage'] = [round(cal[0], 5), round(cal[1], 3), rms]
+        g = decode(t, cal)
+        log('  ', day, ':', got, 'tuiles,', n, 'pixels valides', f'(médiane {np.nanmedian(g):.1f} m)')
         grids[(li, day)] = g; all_days.add(day)
-        # contrôle par GetFeatureInfo sur quelques pixels valides
-        if checked < 2:
-            yy, xx = np.nonzero(np.isfinite(g))
-            sel = np.linspace(0, len(yy) - 1, 4).astype(int)
-            diffs = []
-            for k in sel:
-                v, raw = feature_info(lid, day, xx[k] + OX + 0.5, yy[k] + OY + 0.5)
-                if v is None: log('    GetFeatureInfo :', raw.replace('\n', ' ')[:300]); continue
-                diffs.append(abs(v - float(g[yy[k], xx[k]])))
-                log(f'    contrôle : tuile {g[yy[k], xx[k]]:.2f} m / GetFeatureInfo {v:.2f} m')
-            if diffs: log('    écart moyen', round(float(np.mean(diffs)), 2), 'm'); checked += 1
-            layers_out[li]['ecart_controle_m'] = round(float(np.mean(diffs)), 2) if diffs else None
 
 days_sorted = sorted(all_days, reverse=True)
 res = {}
