@@ -26,6 +26,41 @@ Sur Android, ouvrez l'adresse dans Chrome puis menu ⋮ → « Installer l'appli
 
 Les données personnelles (prises, photos, sorties, observations) restent dans le téléphone (IndexedDB). Le dépôt et le site sont publics : ils ne contiennent que le code et des données publiques.
 
+## App Android (Capacitor)
+
+Le même code (`index.html`, `core.js`, `native.js`, `app.js`, données) tourne aussi dans une app Android native. Une modification du site passe dans l'app à la compilation suivante. Ce que l'app ajoute par rapport au site :
+
+- **Sortie GPS écran éteint** : service au premier plan, notification « Sortie en cours » ; le téléphone peut rester dans une pochette sur la bouée.
+- **Alerte du week-end fiable** : tâche de fond (Background Runner) lancée par Android toutes les 6 h environ ; notification entre jeudi 17h et samedi 9h. Elle télécharge les spots, marées et courants depuis le site GitHub Pages et la météo depuis Open-Meteo.
+- **Rappel « heure de retour dépassée »** : notification programmée 10 min après l'heure de retour indiquée dans « Je pars ».
+- **Sauvegarde automatique** dans `Documents/SpotsChasse` du téléphone (`sauvegarde-auto.json` et une copie datée par jour), conservée même si l'app est désinstallée.
+- Bouton retour d'Android, itinéraires ouverts dans Maps, partage natif, fonds de carte gardés en cache sans service worker.
+
+### Compiler et installer depuis le PC
+
+1. Installer **Node.js 24** (LTS) et **Android Studio**.
+2. `git clone https://github.com/sephirock-dev/spots-chasse.git`, puis dans le dossier : `npm ci`.
+3. Sur le téléphone : Paramètres → À propos du téléphone → appuyer 7 fois sur « Numéro de build » ; puis Options pour les développeurs → « Débogage USB ». Brancher le téléphone en USB et accepter l'empreinte du PC.
+4. `npm run android` : prépare `www/`, synchronise le projet Android et ouvre Android Studio. Choisir le téléphone puis ▶ Run.
+5. Au premier lancement : autoriser la position (« Pendant l'utilisation de l'appli » suffit, le suivi écran éteint passe par la notification) et les notifications. Dans Paramètres → Applications → Spots chasse → Batterie : « Non restreinte », sinon certains téléphones arrêtent le suivi et la tâche de fond.
+
+Mise à jour : `git pull`, `npm ci`, `npm run android`, ▶ Run. Les données de l'app sont conservées : toutes les compilations de test portent la même signature (clé `android/app/debug.keystore`, mot de passe public « android » ; pour une diffusion sur le Play Store, créer une clé privée gardée hors du dépôt).
+
+### APK compilé par GitHub
+
+À chaque modification, `.github/workflows/android.yml` compile l'APK de test et le publie sur la branche `apk` (`spots-chasse-debug.apk`, avec `STATUT.txt` et le journal `build-log.txt`). Lien direct : https://github.com/sephirock-dev/spots-chasse/raw/apk/spots-chasse-debug.apk — pour l'installer sans PC, autoriser le navigateur ou l'appli Fichiers à installer des applis inconnues.
+
+### Passer du site à l'app
+
+Le site et l'app ont chacun leur stockage. Sur le site : Réglages → Sauvegarder ; dans l'app : Réglages → Importer, puis n'utiliser que l'app.
+
+### Organisation du code
+
+- Racine : le site (GitHub Pages). `native.js` regroupe les appels aux modules Android ; `app.js` ne s'en sert que si `Native.isNative`.
+- `runners/weekend.js` : tâche de fond. Moteur QuickJS, sans DOM, Intl ni atob : `core.js` a des solutions de repli (heure d'été de Paris, décodage base64) testées dans QuickJS.
+- `scripts/build-www.mjs` copie le site dans `www/` et assemble `core.js` + la tâche de fond ; `npx cap sync android` copie `www/` dans le projet `android/`.
+- Modules : `@capacitor-community/background-geolocation`, `@capacitor/background-runner`, `@capacitor/local-notifications`, `@capacitor/filesystem`, `@capacitor/share`, `@capacitor/app`, `@capacitor/app-launcher` (Capacitor 9).
+
 ## Comment les spots sont calculés
 
 Script `pipeline/spots.py`, à partir des données ouvertes du Shom :

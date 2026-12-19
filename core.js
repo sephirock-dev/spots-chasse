@@ -1,13 +1,33 @@
-/* Spots chasse – cœur de calcul commun à l'app et au service worker :
+/* Spots chasse – cœur de calcul commun à l'app, au service worker et à la tâche de fond Android :
  * marée, courants (atlas Shom), météo, visibilité estimée, score des spots, meilleurs créneaux du week-end.
- * Aucune dépendance au DOM. */
+ * Aucune dépendance au DOM ; fonctionne aussi sans Intl ni atob (moteur JavaScript de la tâche de fond). */
 'use strict';
 (() => {
+  const G = typeof self !== 'undefined' ? self : globalThis;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const TZ = 'Europe/Paris';
   const H = 3600000;
-  const fr1 = v => (v == null || isNaN(v)) ? '–' : (Math.round(v * 10) / 10).toLocaleString('fr-FR');
+  const HAS_INTL = (() => { try { return typeof Intl !== 'undefined' && new Intl.DateTimeFormat('en-US', { timeZone: TZ, hour: '2-digit' }).format(0).length > 0; } catch { return false; } })();
+  const pad2 = n => String(n).padStart(2, '0');
+  const fr1 = v => (v == null || isNaN(v)) ? '–' : String(Math.round(v * 10) / 10).replace('.', ',');
+  function parisOffset(ms) { // sans Intl : heure d'été européenne, du dernier dimanche de mars au dernier dimanche d'octobre à 01:00 UTC
+    const y = new Date(ms).getUTCFullYear();
+    const lastSunday = m => { const d = new Date(Date.UTC(y, m + 1, 0)); return Date.UTC(y, m, d.getUTCDate() - d.getUTCDay(), 1); };
+    return ms >= lastSunday(2) && ms < lastSunday(9) ? 120 : 60;
+  }
+  function b64bytes(s) { // base64 -> Uint8Array (avec ou sans atob)
+    if (typeof atob === 'function') { const bin = atob(s), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i); return u8; }
+    const T = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/', L = new Uint8Array(256);
+    for (let i = 0; i < 64; i++) L[T.charCodeAt(i)] = i;
+    const n = s.replace(/=+$/, '').length, out = new Uint8Array(Math.floor(n * 3 / 4));
+    for (let i = 0, o = 0; i < n; i += 4) {
+      const v = (L[s.charCodeAt(i)] << 18) | (L[s.charCodeAt(i + 1)] << 12) | ((L[s.charCodeAt(i + 2)] || 0) << 6) | (L[s.charCodeAt(i + 3)] || 0);
+      if (o < out.length) out[o++] = (v >> 16) & 255; if (o < out.length) out[o++] = (v >> 8) & 255; if (o < out.length) out[o++] = v & 255;
+    }
+    return out;
+  }
   function tzOffset(ms) {
+    if (!HAS_INTL) return parisOffset(ms);
     const p = {};
     for (const x of new Intl.DateTimeFormat('en-US', { timeZone: TZ, hour12: false, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }).formatToParts(new Date(ms))) p[x.type] = x.value;
     return Math.round((Date.UTC(+p.year, p.month - 1, +p.day, p.hour % 24, +p.minute, +p.second) - ms) / 60000);
@@ -22,8 +42,10 @@
     return guess - tzOffset(guess - 2 * H) * 60000;
   }
   const mmdd = ms => ymd(ms).slice(5);
-  const fmtTime = ms => new Intl.DateTimeFormat('fr-FR', { timeZone: TZ, hour: '2-digit', minute: '2-digit' }).format(ms).replace(':', 'h');
-  const weekday = ms => new Intl.DateTimeFormat('fr-FR', { timeZone: TZ, weekday: 'long' }).format(ms);
+  const JOURS = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
+  const local = ms => new Date(ms + tzOffset(ms) * 60000);
+  const fmtTime = ms => { const d = local(ms); return pad2(d.getUTCHours()) + 'h' + pad2(d.getUTCMinutes()); };
+  const weekday = ms => JOURS[local(ms).getUTCDay()];
   function haversine(a, b) { // [lat, lon] -> m
     const R = 6371000, r = Math.PI / 180;
     const dLa = (b[0] - a[0]) * r, dLo = (b[1] - a[1]) * r;
@@ -37,14 +59,18 @@
   const LV_ORDER = ['debutant', 'intermediaire', 'confirme'];
   const TYPE_LABEL = { sj: 'Saint-Jacques', homard: 'homard', poisson: 'poisson' };
 
+  async function getJSON(url) { // fetch du navigateur ou de la tâche de fond Android (Response réduite)
+    const r = await fetch(url);
+    if (r.ok === false || (typeof r.status === 'number' && r.status >= 400)) throw new Error('HTTP ' + r.status + ' ' + url.split('?')[0]);
+    return typeof r.json === 'function' ? r.json() : JSON.parse(await r.text());
+  }
+
   // ------------------------------------------------------------------ marée
   const Tides = {
     init(t) {
       this.t0 = Date.parse(t.start); this.step = t.step_min * 60000; this.note = t.note; this.ports = {};
       for (const [k, p] of Object.entries(t.ports)) {
-        const bin = atob(p.data); const u8 = new Uint8Array(bin.length);
-        for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
-        this.ports[k] = { ...p, data: undefined, h: new Int16Array(u8.buffer) };
+        this.ports[k] = { ...p, data: undefined, h: new Int16Array(b64bytes(p.data).buffer) };
       }
       this.coef = t.coef; this.c0 = Date.parse(t.coef_start);
       this.end = this.t0 + (this.ports.cherbourg.h.length - 3) * this.step;
@@ -97,9 +123,7 @@
   const Cur = {
     ready: false,
     init(c) {
-      const bin = atob(c.uv_cms); const u8 = new Uint8Array(bin.length);
-      for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
-      this.uv = new Int16Array(u8.buffer);
+      this.uv = new Int16Array(b64bytes(c.uv_cms).buffer);
       [this.np, this.nc, this.nt] = c.shape;
       this.pts = c.pts; this.min = c.minutes; this.coefs = c.coefs; this.step = c.minutes[1] - c.minutes[0];
       this.vmax95 = new Float32Array(this.np);
@@ -196,8 +220,7 @@
       const fu = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=wind_speed_10m,wind_direction_10m,wind_gusts_10m,precipitation,temperature_2m&daily=sunrise,sunset&models=meteofrance_seamless&timezone=GMT&timeformat=unixtime&past_days=2&forecast_days=5&wind_speed_unit=kmh`;
       const mu = `https://marine-api.open-meteo.com/v1/marine?latitude=${lat}&longitude=${lon}&hourly=wave_height,wave_direction,wave_period,sea_surface_temperature&timezone=GMT&timeformat=unixtime&past_days=3&forecast_days=5`;
       try {
-        const [fr, mr] = await Promise.all([fetch(fu).then(r => { if (!r.ok) throw new Error('météo ' + r.status); return r.json(); }),
-          fetch(mu).then(r => { if (!r.ok) throw new Error('mer ' + r.status); return r.json(); })]);
+        const [fr, mr] = await Promise.all([getJSON(fu), getJSON(mu)]);
         const fa = Array.isArray(fr) ? fr : [fr], ma = Array.isArray(mr) ? mr : [mr];
         const data = {};
         SECTORS.forEach((s, i) => {
@@ -421,7 +444,7 @@
     }).join(' · ');
   }
 
-  self.Core = { clamp, TZ, H, fr1, tzOffset, ymd, midnight, mmdd, fmtTime, haversine, DIRS16, DIRS8, dirName, LEVEL, LV_ORDER, TYPE_LABEL,
+  G.Core = { getJSON, clamp, TZ, H, fr1, tzOffset, ymd, midnight, mmdd, fmtTime, haversine, DIRS16, DIRS8, dirName, LEVEL, LV_ORDER, TYPE_LABEL,
     Tides, Cur, SECTORS, sectorOf, Wx, openness, exposureText, currentText, VIS_CAT, visCat, visToIdx, ageText, nearbyObs, visiAt, LV, scoreAt,
     dayBest, weekendDays, weekendSummary, summaryText };
 })();

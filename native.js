@@ -1,0 +1,87 @@
+/* Spots chasse – fonctions propres à l'app Android (Capacitor).
+ * Dans le navigateur, Native.isNative vaut false et rien ici n'est utilisé : app.js garde alors son fonctionnement web.
+ * Les modules natifs sont appelés par le pont Capacitor (window.Capacitor), sans outil de compilation. */
+'use strict';
+(() => {
+  const C = window.Capacitor;
+  const isNative = !!(C && typeof C.isNativePlatform === 'function' && C.isNativePlatform());
+  const cache = {};
+  const P = name => {
+    if (!isNative) return null;
+    if (!cache[name]) cache[name] = (C.Plugins && C.Plugins[name]) || (C.registerPlugin && C.registerPlugin(name));
+    return cache[name];
+  };
+  const RUNNER = 'io.github.sephirockdev.spotschasse.weekend';
+  const DIR = 'SpotsChasse/';
+
+  const Native = {
+    isNative,
+    RUNNER,
+
+    // ---------------------------------------------------------------- GPS en arrière-plan (service au premier plan)
+    async startTrack(onPos, onErr) {
+      return P('BackgroundGeolocation').addWatcher({
+        backgroundTitle: 'Sortie en cours',
+        backgroundMessage: 'Enregistrement de la trace GPS. Touchez pour ouvrir Spots chasse.',
+        requestPermissions: true,
+        stale: false,
+        distanceFilter: 3,
+      }, (loc, err) => {
+        if (err) { if (onErr) onErr(err); return; }
+        if (loc) onPos({ lat: loc.latitude, lon: loc.longitude, acc: loc.accuracy, t: loc.time || Date.now() });
+      });
+    },
+    stopTrack(id) { return id != null ? P('BackgroundGeolocation').removeWatcher({ id }) : Promise.resolve(); },
+    openAppSettings() { return P('BackgroundGeolocation').openSettings(); },
+
+    // ---------------------------------------------------------------- notifications locales
+    async notifPermission() {
+      const LN = P('LocalNotifications');
+      let s = await LN.checkPermissions();
+      if (s.display !== 'granted') s = await LN.requestPermissions();
+      return s.display === 'granted';
+    },
+    async notifyAt(id, title, body, at) {
+      const n = { id, title, body, largeBody: body, smallIcon: 'ic_stat_spots', iconColor: '#0b3954', autoCancel: true };
+      if (at) n.schedule = { at: new Date(at), allowWhileIdle: true };
+      return P('LocalNotifications').schedule({ notifications: [n] });
+    },
+    cancelNotif(id) { return P('LocalNotifications').cancel({ notifications: [{ id }] }).catch(() => { }); },
+
+    // ---------------------------------------------------------------- fichiers (dossier Documents/SpotsChasse du téléphone)
+    async saveFile(name, text) {
+      const FS = P('Filesystem');
+      if (!this._fsOk) {   // Android 10 et moins : autorisation d'écrire dans Documents
+        try { const p = await FS.checkPermissions(); if (p.publicStorage !== 'granted') await FS.requestPermissions(); } catch (e) { }
+        this._fsOk = true;
+      }
+      const r = await FS.writeFile({ path: DIR + name, data: text, directory: 'DOCUMENTS', encoding: 'utf8', recursive: true });
+      return r.uri;
+    },
+    async shareFile(name, text, title) {
+      const uri = await this.saveFile(name, text);
+      try { await P('Share').share({ title: title || name, files: [uri] }); } catch (e) { if (!/cancel/i.test(String(e?.message || e))) throw e; }
+      return uri;
+    },
+    async shareText(text) {
+      try { await P('Share').share({ text }); return true; } catch (e) { return false; }
+    },
+    openUrl(url) { return P('AppLauncher').openUrl({ url }).catch(() => window.open(url, '_blank')); },
+
+    // ---------------------------------------------------------------- alerte du week-end (tâche de fond Background Runner)
+    runnerConfig(details) { return P('BackgroundRunner').dispatchEvent({ label: RUNNER, event: 'config', details }); },
+    runnerTest() { return P('BackgroundRunner').dispatchEvent({ label: RUNNER, event: 'test', details: {} }); },
+
+    // ---------------------------------------------------------------- barres système : icônes claires sur l'en-tête bleu nuit, sombres sur les onglets blancs
+    systemBars() {
+      const SB = P('SystemBars'); if (!SB) return;
+      SB.setStyle({ style: 'DARK', bar: 'StatusBar' }).catch(() => { });
+      SB.setStyle({ style: 'LIGHT', bar: 'NavigationBar' }).catch(() => { });
+    },
+
+    // ---------------------------------------------------------------- bouton retour d'Android
+    onBack(fn) { P('App').addListener('backButton', fn); },
+    minimize() { const A = P('App'); return A.minimizeApp ? A.minimizeApp() : A.exitApp(); },
+  };
+  window.Native = Native;
+})();

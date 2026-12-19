@@ -1,0 +1,11 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Spots chasse</string>
+    <string name="title_activity_main">Spots chasse</string>
+    <string name="package_name">io.github.sephirockdev.spotschasse</string>
+    <string name="custom_url_scheme">io.github.sephirockdev.spotschasse</string>
+    <!-- Notification du suivi GPS en arrière-plan (@capacitor-community/background-geolocation) -->
+    <string name="capacitor_background_geolocation_notification_channel_name">Suivi de sortie</string>
+    <string name="capacitor_background_geolocation_notification_icon">drawable/ic_stat_spots</string>
+    <string name="capacitor_background_geolocation_notification_color">#0B3954</string>
+</resources>

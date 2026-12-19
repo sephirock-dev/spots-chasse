@@ -1,13 +1,13 @@
 /* Service worker : app utilisable hors ligne (coquille + données), tuiles de carte mises en cache,
  * alerte du week-end (synchronisation périodique). */
 importScripts('core.js');
-const VERSION = 'v3-2026-12-19';
+const VERSION = 'v4-2026-12-19';
 const SHELL = 'shell-' + VERSION;
 const TILES = 'tiles-v1';
 const DATA = 'data-v1';
 const DEPTH = 'depth-v1';
 const OFFLINE = 'offline-v1';
-const FILES = ['./', 'index.html', 'style.css', 'core.js', 'app.js', 'manifest.webmanifest',
+const FILES = ['./', 'index.html', 'style.css', 'core.js', 'native.js', 'app.js', 'manifest.webmanifest',
   'vendor/leaflet/leaflet.js', 'vendor/leaflet/leaflet.css',
   'vendor/leaflet/images/layers.png', 'vendor/leaflet/images/layers-2x.png', 'vendor/leaflet/images/marker-icon.png',
   'vendor/leaflet/images/marker-icon-2x.png', 'vendor/leaflet/images/marker-shadow.png',

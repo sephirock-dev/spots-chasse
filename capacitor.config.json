@@ -1,0 +1,26 @@
+{
+  "appId": "io.github.sephirockdev.spotschasse",
+  "appName": "Spots chasse",
+  "webDir": "www",
+  "android": {
+    "useLegacyBridge": true
+  },
+  "plugins": {
+    "BackgroundRunner": {
+      "label": "io.github.sephirockdev.spotschasse.weekend",
+      "src": "runners/weekend.js",
+      "event": "weekend",
+      "repeat": true,
+      "interval": 360,
+      "autoStart": true
+    },
+    "LocalNotifications": {
+      "smallIcon": "ic_stat_spots",
+      "iconColor": "#0b3954"
+    },
+    "SystemBars": {
+      "insetsHandling": "native",
+      "style": "DARK"
+    }
+  }
+}

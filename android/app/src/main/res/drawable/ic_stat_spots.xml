@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Icône de notification (barre d'état) : coquille Saint-Jacques, blanc sur fond transparent -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M12,3.5C7.6,3.5 3.9,6.4 2.8,10.4L11.2,16.9L12.8,16.9L21.2,10.4C20.1,6.4 16.4,3.5 12,3.5ZM11.4,5.2L12.6,5.2L12.2,15.4L11.8,15.4ZM7.6,6.6L8.6,6L11.6,15.4L11.2,15.6ZM15.4,6L16.4,6.6L12.8,15.6L12.4,15.4ZM4.6,9.2L5.3,8.4L11.3,15.7L11,16ZM18.7,8.4L19.4,9.2L13,16L12.7,15.7ZM8.6,17.6L15.4,17.6L15.4,19.6L12.6,19.6L12,18.4L11.4,19.6L8.6,19.6Z" />
+</vector>

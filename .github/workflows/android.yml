@@ -1,0 +1,68 @@
+# Compile l'APK de test de l'app Android à chaque modification et le publie sur la branche « apk »
+# (fichier spots-chasse-debug.apk, avec le journal de compilation build-log.txt).
+name: App Android
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'android/**'
+      - 'runners/**'
+      - 'scripts/**'
+      - 'data/**'
+      - 'index.html'
+      - 'style.css'
+      - 'core.js'
+      - 'native.js'
+      - 'app.js'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'capacitor.config.json'
+      - '.github/workflows/android.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: android
+  cancel-in-progress: true
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+      - run: npm run build && npx cap sync android
+      - name: Compiler l'APK de test
+        id: build
+        continue-on-error: true
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          set -o pipefail
+          ./gradlew --no-daemon assembleDebug 2>&1 | tee ../build.log
+      - name: Publier sur la branche apk
+        if: always()
+        run: |
+          mkdir out
+          if [ -f android/app/build/outputs/apk/debug/app-debug.apk ]; then
+            cp android/app/build/outputs/apk/debug/app-debug.apk out/spots-chasse-debug.apk
+            echo "réussi" > out/STATUT.txt
+          else
+            echo "échec" > out/STATUT.txt
+          fi
+          tail -n 250 build.log > out/build-log.txt 2>/dev/null || true
+          echo "$GITHUB_SHA" > out/COMMIT.txt
+          cd out
+          git init -q -b apk
+          git add -A
+          git -c user.name="github-actions" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qm "APK de test ${GITHUB_SHA::7}"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" apk
+      - if: steps.build.outcome != 'success'
+        run: exit 1

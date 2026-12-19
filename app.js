@@ -51,6 +51,7 @@
     return 2 * R * Math.asin(Math.sqrt(x));
   }
   function download(name, text, type = 'application/json') {
+    if (Native.isNative) { Native.shareFile(name, text).then(() => toast('Fichier enregistré dans Documents/SpotsChasse')).catch(e => toast('Enregistrement impossible : ' + (e?.message || e))); return; }
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([text], { type }));
     a.download = name; document.body.appendChild(a); a.click();
@@ -75,6 +76,8 @@
       return dbp;
     }
     const req = r => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+    const NOISE = /^(acc:|alertSent|backup|autoBackup|offline|depart|contact|filters)/;
+    function changed(store, key) { if (store !== 'kv' || !NOISE.test(String(key))) setTimeout(() => window.dispatchEvent(new CustomEvent('spots-data', { detail: { store, key } })), 0); }
     async function run(store, mode, fn) {
       const d = await open();
       return new Promise((res, rej) => {
@@ -90,8 +93,8 @@
       STORES,
       all: s => run(s, 'readonly', o => req(o.getAll())),
       get: (s, id) => run(s, 'readonly', o => req(o.get(id))),
-      put: (s, v) => run(s, 'readwrite', o => req(o.put(v))),
-      del: (s, id) => run(s, 'readwrite', o => req(o.delete(id))),
+      put: (s, v) => run(s, 'readwrite', o => req(o.put(v))).then(r => { changed(s, s === 'kv' ? v.k : v.id); return r; }),
+      del: (s, id) => run(s, 'readwrite', o => req(o.delete(id))).then(r => { changed(s, id); return r; }),
       clear: s => run(s, 'readwrite', o => req(o.clear())),
     };
   })();
@@ -145,10 +148,43 @@
   const scoreAt = (spot, ms, level) => Core.scoreAt(spot, ms, level, CTX);
 
   // ------------------------------------------------------------------ carte
+  // Tuiles mises en cache par la page (app Android) : cache d'abord (zones préparées, tuiles déjà vues), puis réseau.
+  const CachedTiles = L.TileLayer.extend({
+    createTile(coords, done) {
+      const img = document.createElement('img');
+      img.alt = ''; img.setAttribute('role', 'presentation');
+      L.DomEvent.on(img, 'load', L.Util.bind(this._tileOnLoad, this, done, img));
+      L.DomEvent.on(img, 'error', L.Util.bind(this._tileOnError, this, done, img));
+      const url = this.getTileUrl(coords);
+      tileObjectURL(url).then(u => {
+        if (u) img.addEventListener('load', () => URL.revokeObjectURL(u), { once: true });
+        img.src = u || url;
+      });
+      return img;
+    },
+  });
+  let tilePuts = 0;
+  async function tileObjectURL(url) {
+    try {
+      let r = await caches.match(url);
+      if (!r) {
+        r = await fetch(url, { mode: 'cors', credentials: 'omit' });
+        if (!r.ok) return null;
+        const c = await caches.open('tiles-v1');
+        c.put(url, r.clone()).then(async () => {
+          if (++tilePuts % 200) return;
+          const keys = await c.keys(); if (keys.length > 3000) for (const k of keys.slice(0, keys.length - 2800)) await c.delete(k);
+        }).catch(() => { });
+      }
+      const b = await r.blob();
+      return b.size ? URL.createObjectURL(b) : null;
+    } catch { return null; }
+  }
+  const baseTiles = (url, opts) => Native.isNative ? new CachedTiles(url, opts) : L.tileLayer(url, opts);
   let map, spotsLayer, mySpotsLayer, zonesLayer, epavesLayer, cablesLayer, tracksLayer, catchesLayer, accessLayer, posMarker, liveTrack;
   const BASES = {
-    ortho: { name: 'Photo aérienne (IGN)', layer: () => L.tileLayer('https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=ORTHOIMAGERY.ORTHOPHOTOS&STYLE=normal&TILEMATRIXSET=PM&FORMAT=image/jpeg&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}', { maxZoom: 19, attribution: '© IGN' }) },
-    osm: { name: 'Plan (OpenStreetMap)', layer: () => L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© contributeurs OpenStreetMap' }) },
+    ortho: { name: 'Photo aérienne (IGN)', layer: () => baseTiles('https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=ORTHOIMAGERY.ORTHOPHOTOS&STYLE=normal&TILEMATRIXSET=PM&FORMAT=image/jpeg&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}', { maxZoom: 19, attribution: '© IGN' }) },
+    osm: { name: 'Plan (OpenStreetMap)', layer: () => baseTiles('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© contributeurs OpenStreetMap' }) },
   };
   const OVERLAYS = {
     relief: { name: 'Relief du fond (Litto3D)', layer: () => L.tileLayer.wms('https://services.data.shom.fr/INSPIRE/wms/r', { layers: 'L3D_MAR_NHDF_2016_2018_PYR_3857_WMSR', format: 'image/png', transparent: true, version: '1.3.0', opacity: 0.85, maxZoom: 19, attribution: 'Litto3D © Shom' }) },
@@ -688,11 +724,12 @@
   function fmtDur(ms) { const m = Math.round(ms / 60000); return m >= 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}` : `${m} min`; }
   async function startOuting() {
     if (S.current) return;
-    if (!navigator.geolocation) return toast('GPS indisponible sur cet appareil');
+    if (!Native.isNative && !navigator.geolocation) return toast('GPS indisponible sur cet appareil');
     S.current = { id: uid('sortie'), start: Date.now(), end: null, track: [], source: 'gps', note: '' };
     await DB.put('outings', S.current);
-    S.watchId = navigator.geolocation.watchPosition(p => {
-      const pt = [p.coords.latitude, p.coords.longitude, Date.now()];
+    const onPoint = (lat, lon, t) => {
+      if (!S.current) return;
+      const pt = [lat, lon, t || Date.now()];
       const tr = S.current.track, last = tr[tr.length - 1];
       if (!last || haversine(last, pt) > 6 || pt[2] - last[2] > 20000) {
         tr.push(pt);
@@ -701,13 +738,27 @@
         liveTrack.addLatLng([pt[0], pt[1]]);
         renderCurrent();
       }
-    }, e => toast('GPS : ' + e.message), { enableHighAccuracy: true, maximumAge: 5000, timeout: 30000 });
+    };
+    if (Native.isNative) {
+      await Native.notifPermission().catch(() => false);   // Android 13+ : notification du suivi en arrière-plan
+      try {
+        S.watchId = await Native.startTrack(p => onPoint(p.lat, p.lon, p.t), e => {
+          if (e?.code === 'NOT_AUTHORIZED') { if (confirm('Spots chasse a besoin de votre position pour la trace. Ouvrir les réglages de l\'app ?')) Native.openAppSettings(); }
+          else toast('GPS : ' + (e?.message || e?.code || e));
+        });
+      } catch (e) { toast('GPS : ' + (e?.message || e)); }
+      renderSorties(); toast('Sortie démarrée : la trace continue écran éteint (notification « Sortie en cours »)', 4500);
+      return;
+    }
+    S.watchId = navigator.geolocation.watchPosition(p => onPoint(p.coords.latitude, p.coords.longitude, Date.now()),
+      e => toast('GPS : ' + e.message), { enableHighAccuracy: true, maximumAge: 5000, timeout: 30000 });
     try { S.wakeLock = await navigator.wakeLock?.request('screen'); } catch { }
     renderSorties(); toast('Sortie démarrée : gardez l\'app ouverte, écran allumé');
   }
   async function stopOuting() {
     if (!S.current) return;
-    if (S.watchId != null) navigator.geolocation.clearWatch(S.watchId);
+    if (Native.isNative) await Native.stopTrack(S.watchId).catch(() => { });
+    else if (S.watchId != null) navigator.geolocation.clearWatch(S.watchId);
     S.watchId = null;
     try { await S.wakeLock?.release(); } catch { }
     S.wakeLock = null;
@@ -969,7 +1020,12 @@
       + `Si tu n'as pas de nouvelles à ${fmtTime(o.ret + 30 * 60000)}, appelle-moi ; sans réponse, appelle le 196 (secours en mer, gratuit) en donnant ce lieu.`;
   }
   async function sendText(phone, text) {
-    if (phone) { location.href = `sms:${phone.replace(/[^\d+]/g, '')}?body=${encodeURIComponent(text)}`; return true; }
+    const sms = phone && `sms:${phone.replace(/[^\d+]/g, '')}?body=${encodeURIComponent(text)}`;
+    if (Native.isNative) {
+      if (sms) { await Native.openUrl(sms); return true; }
+      return Native.shareText(text);
+    }
+    if (sms) { location.href = sms; return true; }
     if (navigator.share) { try { await navigator.share({ text }); return true; } catch (e) { if (e.name === 'AbortError') return false; } }
     try { await navigator.clipboard.writeText(text); toast('Message copié : collez-le dans votre messagerie'); return true; } catch { return false; }
   }
@@ -1005,6 +1061,8 @@
         const ok = await sendText(viaSms ? o.phone : '', o.msg);
         if (!ok) return;
         await kvSet('depart', o); S.depart = o; closeModal(); departBanner();
+        if (Native.isNative && await Native.notifPermission().catch(() => false))
+          Native.notifyAt(2001, 'Heure de retour dépassée', `Vous deviez rentrer de ${o.place} vers ${fmtTime(o.ret)} : prévenez ${o.name || 'votre contact'} que tout va bien.`, o.ret + 10 * 60000).catch(() => { });
         if (gps) startOuting();
       };
       $('#dp-sms', box).onclick = () => { if (!$('#dp-cphone', box).value.trim()) return toast('Indiquez un numéro, ou utilisez « Autre appli »'); go(true); };
@@ -1023,9 +1081,10 @@
       const ok = await sendText(o.phone, `Bien rentré de ${o.place}, tout va bien.`);
       if (!ok && !confirm('Effacer le départ sans envoyer de message ?')) return;
       S.depart = null; await DB.del('kv', 'depart').catch(() => { }); departBanner();
+      if (Native.isNative) Native.cancelNotif(2001);
       if (S.current) stopOuting();
     };
-    if (late > 0 && late < 90000 && 'Notification' in window && Notification.permission === 'granted')
+    if (!Native.isNative && late > 0 && late < 90000 && 'Notification' in window && Notification.permission === 'granted')
       navigator.serviceWorker?.ready.then(r => r.showNotification('Heure de retour dépassée', { body: `Prévenez ${o.name || 'votre contact'} que vous êtes bien rentré.`, tag: 'depart', icon: 'icons/icon-192.png' })).catch(() => { });
   }
 
@@ -1041,6 +1100,13 @@
     Math.max(0, ...S.catches.map(c => c.date), ...S.outings.map(o => o.end || o.start), ...[...S.edits.values()].map(e => e.last?.date || 0))].join('-');
   async function backupNow() {
     const json = await backupData(), name = `spots-chasse-sauvegarde-${ymd(Date.now())}`;
+    if (Native.isNative) {
+      try { await Native.shareFile(name + '.json', json, 'Sauvegarde Spots chasse'); }
+      catch (e) { toast('Sauvegarde impossible : ' + (e?.message || e)); return false; }
+      await kvSet('backup', { at: Date.now(), sig: dataSig() });
+      toast('Sauvegarde enregistrée dans Documents/SpotsChasse'); backupBanner('#k-backup'); backupBanner('#o-backup'); renderBackupStatus();
+      return true;
+    }
     const file = new File([json], name + '.txt', { type: 'text/plain' });
     let done = false;
     if (navigator.canShare?.({ files: [file] })) {
@@ -1056,7 +1122,8 @@
     const el = $(sel); if (!el) return;
     const b = await kvGet('backup', null), sig = dataSig();
     const hasData = S.catches.length + S.outings.length + S.edits.size + S.myspots.length > 0;
-    const old = !b || (b.sig !== sig && Date.now() - b.at > 7 * 24 * H);
+    const auto = Native.isNative ? await kvGet('autoBackup', null) : null;
+    const old = !(auto && auto.sig === sig) && (!b || (b.sig !== sig && Date.now() - b.at > 7 * 24 * H));
     if (!hasData || !old) { el.innerHTML = ''; return; }
     el.innerHTML = `<div class="warnbox row between"><span>${b ? `Dernière sauvegarde il y a ${Math.round((Date.now() - b.at) / (24 * H))} jours.` : 'Vos données ne sont pas encore sauvegardées.'}</span>
       <button class="btn" type="button">Sauvegarder</button></div>`;
@@ -1067,7 +1134,10 @@
     const b = await kvGet('backup', null);
     let prot = 'inconnu';
     try { prot = (await navigator.storage?.persisted?.()) ? 'oui' : 'non (Chrome peut l\'effacer si le téléphone manque de place)'; } catch { }
-    el.innerHTML = `Dernière sauvegarde : <b>${b ? fmtDT(b.at) : 'jamais'}</b><br>Stockage protégé contre le nettoyage automatique : ${prot}`;
+    const auto = Native.isNative ? await kvGet('autoBackup', null) : null;
+    el.innerHTML = Native.isNative
+      ? `Sauvegarde automatique : <b>${auto ? fmtDT(auto.at) : 'pas encore'}</b> (Documents/SpotsChasse, fichier sauvegarde-auto.json et une copie datée par jour)<br>Dernière sauvegarde envoyée : ${b ? fmtDT(b.at) : 'jamais'}`
+      : `Dernière sauvegarde : <b>${b ? fmtDT(b.at) : 'jamais'}</b><br>Stockage protégé contre le nettoyage automatique : ${prot}`;
   }
 
   // ------------------------------------------------------------------ week-end
@@ -1095,10 +1165,25 @@
     map.fitBounds(L.geoJSON(f).getBounds(), { maxZoom: 16, padding: [40, 40] });
     openSpot(id);
   }
+  function runnerSync() { // envoie à la tâche de fond Android les réglages, les favoris et les visibilités récentes
+    if (!Native.isNative) return;
+    const since = Date.now() - 4 * 24 * H, obs = [];
+    for (const [id, e] of S.edits) {
+      const h = (e.history || []).filter(o => o.visi != null && o.date >= since).map(o => ({ date: o.date, visi: o.visi }));
+      if (h.length) obs.push({ id, history: h });
+    }
+    Native.runnerConfig({ on: !!S.settings.alert?.on, type: S.settings.alert?.type || 'fav', level: S.settings.level, favs: [...S.favs], obs }).catch(() => { });
+  }
   async function alertToggle(on) {
     S.settings.alert = { ...(S.settings.alert || {}), on, type: $('#s-alert-type').value };
     await kvSet('settings', S.settings);
     const st = $('#s-alert-status');
+    if (Native.isNative) {
+      if (on && !(await Native.notifPermission().catch(() => false))) { st.textContent = 'Notifications refusées : autorisez-les dans les réglages Android de Spots chasse.'; return; }
+      runnerSync();
+      st.textContent = on ? 'Alerte activée : l\'app vérifie en arrière-plan toutes les 6 h environ (Android choisit le moment exact) et vous prévient entre jeudi 17h et samedi matin. Si rien n\'arrive, mettez la batterie de Spots chasse sur « Non restreinte ».' : 'Alerte désactivée.';
+      return;
+    }
     if (!on) { try { const r = await navigator.serviceWorker?.ready; await r?.periodicSync?.unregister('weekend'); } catch { } st.textContent = 'Alerte désactivée.'; return; }
     if (!('Notification' in window)) { st.textContent = 'Ce navigateur ne gère pas les notifications.'; return; }
     const perm = await Notification.requestPermission();
@@ -1478,8 +1563,13 @@
     $('#o-offline').onclick = () => { const c = map.getCenter(); prepareOffline({ lat: c.lat, lon: c.lng, label: `Zone ${c.lat.toFixed(3)}, ${c.lng.toFixed(3)}` }); };
     $('#s-backup').onclick = backupNow;
     $('#s-alert').onchange = e => alertToggle(e.target.checked);
-    $('#s-alert-type').onchange = () => { S.settings.alert = { ...(S.settings.alert || {}), type: $('#s-alert-type').value }; kvSet('settings', S.settings); };
+    $('#s-alert-type').onchange = () => { S.settings.alert = { ...(S.settings.alert || {}), type: $('#s-alert-type').value }; kvSet('settings', S.settings); runnerSync(); };
     $('#s-alert-test').onclick = async () => {
+      if (Native.isNative) {
+        runnerSync(); toast('Calcul en arrière-plan…');
+        try { const r = await Native.runnerTest(); toast(r?.body || 'Notification envoyée', 7000); } catch (e) { toast('Tâche de fond : ' + (e?.message || e), 6000); }
+        return;
+      }
       try { await Wx.load(); } catch { }
       const { sum } = weekendCompute(), body = Core.summaryText(sum);
       if ('Notification' in window && Notification.permission === 'granted') { const r = await navigator.serviceWorker?.ready; if (r) return r.showNotification('Ce week-end', { body, icon: 'icons/icon-192.png', tag: 'weekend' }); }
@@ -1490,7 +1580,46 @@
     $('#rt-close').onclick = () => Route.stop();
     $('#rt-when').onchange = e => { Route.when = e.target.value; Route.update(); };
     navigator.serviceWorker?.addEventListener('message', e => { if (e.data?.go) showView(e.data.go); });
+    if (Native.isNative) initNative();
     if (location.hash === '#conseil') showView('v-conseil');
+  }
+
+  // ------------------------------------------------------------------ app Android (Capacitor)
+  function initNative() {
+    document.body.classList.add('native');
+    Native.systemBars();
+    // liens externes (itinéraires, sites) : ouverts dans l'appli correspondante
+    document.addEventListener('click', e => {
+      const a = e.target.closest('a[href^="http"]');
+      if (!a || !(a.target === '_blank' || new URL(a.href).origin !== location.origin)) return;
+      e.preventDefault(); Native.openUrl(a.href);
+    }, true);
+    // bouton retour : ferme ce qui est ouvert avant de quitter
+    Native.onBack(() => {
+      if (!$('#modal').classList.contains('hidden')) return closeModal();
+      if (document.querySelector('.leaflet-popup')) return map.closePopup();
+      if (Route.active) return Route.stop();
+      if (!$('#sheet').classList.contains('hidden')) return closeSheet();
+      if (!$('#v-carte').classList.contains('active')) return showView('v-carte');
+      Native.minimize();
+    });
+    // sauvegarde automatique dans Documents/SpotsChasse, 20 s après la dernière modification
+    let tmr = null;
+    window.addEventListener('spots-data', () => { clearTimeout(tmr); tmr = setTimeout(autoBackup, 20000); });
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && tmr) { clearTimeout(tmr); tmr = null; autoBackup(); } });
+    // la tâche de fond suit les favoris et le niveau
+    window.addEventListener('spots-data', e => { if (e.detail.store === 'edits' || (e.detail.store === 'kv' && /^(favs|settings)$/.test(e.detail.key))) runnerSync(); });
+    runnerSync();
+  }
+  async function autoBackup() {
+    try {
+      const json = await backupData(), day = ymd(Date.now());
+      await Native.saveFile('sauvegarde-auto.json', json);
+      const last = await kvGet('autoBackup', null);
+      if (!last || last.day !== day) await Native.saveFile(`sauvegarde-${day}.json`, json);
+      await kvSet('autoBackup', { at: Date.now(), day, sig: dataSig() });
+      backupBanner('#k-backup'); backupBanner('#o-backup');
+    } catch (e) { console.warn('sauvegarde automatique', e); }
   }
 
   // ------------------------------------------------------------------ navigation
@@ -1552,7 +1681,7 @@
       for (const s of DB.STORES) await DB.clear(s);
       localStorage.clear(); location.reload();
     };
-    document.addEventListener('visibilitychange', async () => { if (document.visibilityState === 'visible' && S.current && !S.wakeLock) { try { S.wakeLock = await navigator.wakeLock?.request('screen'); } catch { } } });
+    document.addEventListener('visibilitychange', async () => { if (!Native.isNative && document.visibilityState === 'visible' && S.current && !S.wakeLock) { try { S.wakeLock = await navigator.wakeLock?.request('screen'); } catch { } } });
     setInterval(() => { if (S.current) renderCurrent(); }, 30000);
   }
 
@@ -1562,7 +1691,8 @@
   let installEvt = null;
   addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; $('#btn-install').classList.remove('hidden'); });
   $('#btn-install').onclick = async () => { if (!installEvt) return; installEvt.prompt(); await installEvt.userChoice; installEvt = null; $('#btn-install').classList.add('hidden'); };
-  if ('serviceWorker' in navigator && (location.protocol === 'https:' || /^(localhost|127\.0\.0\.1)$/.test(location.hostname))) navigator.serviceWorker.register('sw.js').catch(() => { });
+  if (Native.isNative) navigator.serviceWorker?.getRegistrations?.().then(rs => rs.forEach(r => r.unregister())).catch(() => { });
+  else if ('serviceWorker' in navigator && (location.protocol === 'https:' || /^(localhost|127\.0\.0\.1)$/.test(location.hostname))) navigator.serviceWorker.register('sw.js').catch(() => { });
 
   // exposé pour les tests
   window.__app = { S, Tides, Wx, Cur, Depth, Route, Access, scoreAt, visiAt, sectorOf, seasonState, catchWarnings, runConseil, openSpot, showView, depthPopup, conditionsAt, placeCatches, positionAt, backupNow, weekendNow: () => weekendCompute() };
