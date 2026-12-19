@@ -126,8 +126,8 @@
   const S = {
     spots: [], byId: new Map(), edits: new Map(), myspots: [], catches: [], outings: [],
     settings: { level: 'debutant', base: 'ortho', overlays: ['spots', 'myspots', 'zones'] },
-    rules: DEFAULT_RULES, filters: { types: new Set(['sj', 'homard', 'poisson']), shallow: false, levels: new Set(['debutant', 'intermediaire', 'confirme']), verified: false },
-    current: null, watchId: null, wakeLock: null, zones: null, epaves: null, cables: null,
+    rules: DEFAULT_RULES, filters: { types: new Set(['sj', 'homard', 'poisson']), shallow: false, levels: new Set(['debutant', 'intermediaire', 'confirme']), verified: false, favs: false },
+    current: null, watchId: null, wakeLock: null, zones: null, epaves: null, cables: null, favs: new Set(), catchIdx: new Map(),
   };
   const TYPE = { sj: { label: 'Saint-Jacques', color: '#e0a100' }, homard: { label: 'Homard', color: '#d9480f' }, poisson: { label: 'Poisson', color: '#1971c2' } };
   const LEVEL = { debutant: 'Débutant', intermediaire: 'Intermédiaire', confirme: 'Confirmé' };
@@ -137,272 +137,15 @@
   const DIRS8 = ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'];
   const dirName = deg => DIRS16[Math.round((((deg % 360) + 360) % 360) / 22.5) % 16];
 
-  // ------------------------------------------------------------------ marée
-  const Tides = {
-    init(t) {
-      this.t0 = Date.parse(t.start); this.step = t.step_min * 60000; this.note = t.note; this.ports = {};
-      for (const [k, p] of Object.entries(t.ports)) {
-        const bin = atob(p.data); const u8 = new Uint8Array(bin.length);
-        for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
-        this.ports[k] = { ...p, data: undefined, h: new Int16Array(u8.buffer) };
-      }
-      this.coef = t.coef; this.c0 = Date.parse(t.coef_start);
-      this.end = this.t0 + (this.ports.cherbourg.h.length - 3) * this.step;
-    },
-    height(port, ms) {
-      const p = this.ports[port] || this.ports.cherbourg;
-      const x = (ms - this.t0) / this.step, i = Math.floor(x);
-      if (i < 1 || i >= p.h.length - 2) return null;
-      const f = x - i, y0 = p.h[i - 1], y1 = p.h[i], y2 = p.h[i + 1], y3 = p.h[i + 2];
-      return 0.5 * (2 * y1 + (-y0 + y2) * f + (2 * y0 - 5 * y1 + 4 * y2 - y3) * f * f + (-y0 + 3 * y1 - 3 * y2 + y3) * f * f * f) / 100;
-    },
-    extremes(port, a, b) {
-      const st = 6 * 60000, out = [];
-      let prev = this.height(port, a - st), cur = this.height(port, a);
-      for (let t = a; t <= b; t += st) {
-        const nx = this.height(port, t + st);
-        if (prev != null && cur != null && nx != null) {
-          const isMax = cur > prev && cur >= nx, isMin = cur < prev && cur <= nx;
-          if (isMax || isMin) {
-            const den = prev - 2 * cur + nx;
-            const dt = den !== 0 ? 0.5 * (prev - nx) / den : 0;
-            const tt = t + dt * st;
-            out.push({ t: tt, h: this.height(port, tt), type: isMax ? 'PM' : 'BM' });
-          }
-        }
-        prev = cur; cur = nx;
-      }
-      return out;
-    },
-    coefAt(ms) { // coefficient (estimé) de la marée de Brest associée (~4 h avant)
-      const target = (ms - 4 * H - this.c0) / 60000;
-      let lo = 0, hi = this.coef.length - 1;
-      while (lo < hi) { const m = (lo + hi) >> 1; if (this.coef[m][0] < target) lo = m + 1; else hi = m; }
-      let best = null, bd = 1e12;
-      for (const k of [lo - 1, lo, lo + 1]) {
-        if (k < 0 || k >= this.coef.length) continue;
-        const d = Math.abs(this.coef[k][0] - target);
-        if (d < bd) { bd = d; best = this.coef[k][1]; }
-      }
-      return bd < 9 * 60 ? best : null;
-    },
-    nextLow(port, ms) {
-      const ex = this.extremes(port, ms, ms + 26 * H).filter(e => e.type === 'BM');
-      return ex[0] || null;
-    },
-  };
-
-  // ------------------------------------------------------------------ météo (Open-Meteo)
-  const SECTORS = [
-    { id: 'vauville', name: 'Vauville – Diélette', lat: 49.58, lon: -1.95 },
-    { id: 'hague_o', name: 'Goury – Jobourg', lat: 49.69, lon: -2.00 },
-    { id: 'hague_n', name: 'Omonville – Landemer', lat: 49.74, lon: -1.82 },
-    { id: 'nacq', name: 'Querqueville – Urville', lat: 49.71, lon: -1.72 },
-    { id: 'levi', name: 'Bretteville – Cap Lévi', lat: 49.72, lon: -1.50 },
-    { id: 'gatt', name: 'Fermanville – Gatteville', lat: 49.72, lon: -1.33 },
-    { id: 'vaast', name: 'Barfleur – Saint-Vaast', lat: 49.62, lon: -1.20 },
-  ];
-  function sectorOf(lat, lon) {
-    if (lon < -1.80 && lat < 49.665) return 'vauville';
-    if (lon < -1.88) return 'hague_o';
-    if (lon < -1.76) return 'hague_n';
-    if (lon < -1.60) return 'nacq';
-    if (lon < -1.40) return 'levi';
-    return lat >= 49.685 ? 'gatt' : 'vaast';
-  }
-  const Wx = {
-    data: null, at: 0,
-    load(force) {
-      if (!force && this.data && Date.now() - this.at < 45 * 60000) return Promise.resolve(this.data);
-      if (!this.pending) this.pending = this._load().finally(() => { this.pending = null; });
-      return this.pending;
-    },
-    async _load() {
-      const lat = SECTORS.map(s => s.lat).join(','), lon = SECTORS.map(s => s.lon).join(',');
-      const fu = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=wind_speed_10m,wind_direction_10m,wind_gusts_10m,precipitation,temperature_2m&daily=sunrise,sunset&models=meteofrance_seamless&timezone=GMT&timeformat=unixtime&past_days=2&forecast_days=3&wind_speed_unit=kmh`;
-      const mu = `https://marine-api.open-meteo.com/v1/marine?latitude=${lat}&longitude=${lon}&hourly=wave_height,wave_direction,wave_period,sea_surface_temperature&timezone=GMT&timeformat=unixtime&past_days=3&forecast_days=3`;
-      try {
-        const [fr, mr] = await Promise.all([fetch(fu).then(r => { if (!r.ok) throw new Error('météo ' + r.status); return r.json(); }),
-          fetch(mu).then(r => { if (!r.ok) throw new Error('mer ' + r.status); return r.json(); })]);
-        const fa = Array.isArray(fr) ? fr : [fr], ma = Array.isArray(mr) ? mr : [mr];
-        const data = {};
-        SECTORS.forEach((s, i) => {
-          const f = fa[i] || {}, m = ma[i] || {};
-          data[s.id] = {
-            t: (f.hourly?.time || []).map(x => x * 1000), ws: f.hourly?.wind_speed_10m || [], wd: f.hourly?.wind_direction_10m || [], wg: f.hourly?.wind_gusts_10m || [],
-            pr: f.hourly?.precipitation || [], t2: f.hourly?.temperature_2m || [],
-            rise: (f.daily?.sunrise || []).map(x => x * 1000), set: (f.daily?.sunset || []).map(x => x * 1000),
-            mt: (m.hourly?.time || []).map(x => x * 1000), hs: m.hourly?.wave_height || [], hd: m.hourly?.wave_direction || [], tp: m.hourly?.wave_period || [], sst: m.hourly?.sea_surface_temperature || [],
-          };
-        });
-        this.data = data; this.at = Date.now();
-        try { localStorage.setItem('wx', JSON.stringify({ at: this.at, data })); } catch { }
-        return data;
-      } catch (e) {
-        try {
-          const c = JSON.parse(localStorage.getItem('wx') || 'null');
-          if (c) { this.data = c.data; this.at = c.at; this.stale = true; return c.data; }
-        } catch { }
-        throw e;
-      }
-    },
-    idx(arr, ms) {
-      if (!arr.length) return -1;
-      const i = Math.round((ms - arr[0]) / H);
-      return i >= 0 && i < arr.length ? i : -1;
-    },
-    at_(sid, ms) {
-      const d = this.data?.[sid]; if (!d) return null;
-      const i = this.idx(d.t, ms), j = this.idx(d.mt, ms);
-      return {
-        ws: i >= 0 ? d.ws[i] : null, wd: i >= 0 ? d.wd[i] : null, wg: i >= 0 ? d.wg[i] : null, pr: i >= 0 ? d.pr[i] : null, t2: i >= 0 ? d.t2[i] : null,
-        hs: j >= 0 ? d.hs[j] : null, hd: j >= 0 ? d.hd[j] : null, tp: j >= 0 ? d.tp[j] : null, sst: j >= 0 ? d.sst[j] : null,
-      };
-    },
-    sun(sid, dayMs) {
-      const d = this.data?.[sid]; if (!d) return null;
-      for (let k = 0; k < d.rise.length; k++) if (d.rise[k] >= dayMs && d.rise[k] < dayMs + 24 * H) return { rise: d.rise[k], set: d.set[k] };
-      return null;
-    },
-  };
-
-  // ------------------------------------------------------------------ calculs spot
-  function openness(spot, dir) {
-    const f = spot.fetch; if (!f || dir == null) return 0.5;
-    const k = Math.round((((dir % 360) + 360) % 360) / 22.5) % 16;
-    const v = (2 * f[k] + f[(k + 1) % 16] + f[(k + 15) % 16]) / 4;
-    return clamp((v - 400) / 4000, 0, 1);
-  }
-  function exposureText(spot) {
-    const f = spot.fetch; if (!f) return '–';
-    const open = [], shel = [];
-    DIRS8.forEach((n, i) => { const v = (2 * f[2 * i] + f[(2 * i + 15) % 16] + f[(2 * i + 1) % 16]) / 4; (v >= 3000 ? open : shel).push(n); });
-    return `ouvert au ${open.join(', ') || '–'} · abrité du ${shel.join(', ') || '–'}`;
-  }
-  function currentText(v) {
-    if (v >= 3) return `fort (jusqu'à ${fr1(v)} nd en vives-eaux) : seulement à l'étale, confirmé`;
-    if (v >= 2) return `marqué (jusqu'à ${fr1(v)} nd) : préférer l'étale`;
-    if (v >= 1) return `modéré (jusqu'à ${fr1(v)} nd)`;
-    return 'faible';
-  }
-  // ------------------------------------------------------------------ visibilité estimée
-  const VIS_CAT = [
-    { min: 70, key: 'bonne', label: 'bonne', hint: 'souvent plus de 5 m', color: '#2b8a3e', cls: 'ok' },
-    { min: 48, key: 'moyenne', label: 'moyenne', hint: 'de l\'ordre de 3 à 5 m', color: '#f2b300', cls: 'warn' },
-    { min: 28, key: 'mediocre', label: 'médiocre', hint: 'de l\'ordre de 1,5 à 3 m', color: '#f76707', cls: 'warn' },
-    { min: -1, key: 'mauvaise', label: 'mauvaise', hint: 'souvent moins de 1,5 m', color: '#e03131', cls: 'bad' },
-  ];
-  const visCat = idx => VIS_CAT.find(c => idx >= c.min);
-  function visToIdx(v) { // visibilité observée (m) -> indice : 1,5 m = 28, 3 m = 48, 5 m = 70
-    const X = [0, 1.5, 3, 5, 8], Y = [5, 28, 48, 70, 95];
-    if (v >= 8) return 95;
-    let k = 0; while (v > X[k + 1]) k++;
-    return Y[k] + (Y[k + 1] - Y[k]) * (v - X[k]) / (X[k + 1] - X[k]);
-  }
-  function ageText(t, ms) {
-    const h = (ms - t) / H;
-    if (h < 1) return 'à l\'instant';
-    if (h < 20) return `il y a ${Math.round(h)} h`;
-    if (h < 40) return 'hier';
-    return `il y a ${Math.round(h / 24)} j`;
-  }
-  function nearbyObs(p, ms) { // dernière visibilité notée sur ce spot ou un spot voisin (< 4 j)
-    let best = null;
-    for (const [id, e] of S.edits) {
-      const f = S.byId.get(id); if (!f) continue;
-      const q = f.properties;
-      const dist = id === p.id ? 0 : haversine([p.lat, p.lon], [q.lat, q.lon]);
-      if (dist > 8000) continue;
-      for (const o of e.history) {
-        if (o.visi == null || o.date > ms + H || o.date < ms - 96 * H) continue;
-        const w = 0.85 * Math.exp(-Math.max(0, ms - o.date) / (36 * H)) * Math.exp(-dist / 3000);
-        if (!best || w > best.w) best = { w, visi: o.visi, date: o.date, name: q.name };
-      }
-    }
-    return best && best.w >= 0.08 ? best : null;
-  }
-  function visiAt(p, ms) {
-    const d = Wx.data?.[p.sector], factors = [];
-    const fine = ((p.bottom['sable fin'] || 0) + (p.bottom.vase || 0)) / 100, rock = (p.bottom.roche || 0) / 100;
-    let swellPen = 0, rainPen = 0;
-    if (d && d.mt.length) { // houle des 72 h passées sur le spot, pondérée par l'ancienneté
-      let num = 0, den = 0, peak = 0, peakT = null;
-      for (let k = 0; k < d.mt.length; k++) {
-        const t = d.mt[k];
-        if (t > ms || t < ms - 72 * H || d.hs[k] == null) continue;
-        const w = Math.exp(-(ms - t) / (24 * H)), he = d.hs[k] * (0.3 + 0.7 * openness(p, d.hd[k]));
-        num += w * he * he; den += w;
-        if (he > peak) { peak = he; peakT = t; }
-      }
-      if (den) {
-        const e = Math.sqrt(num / den);
-        const sed = 0.75 + 0.5 * fine - 0.25 * rock, shallow = clamp(1.3 - p.sond_med / 10, 0.7, 1.3);
-        swellPen = clamp(clamp((e - 0.3) / 1.1, 0, 1) * sed * shallow, 0, 0.95);
-        if (peak >= 0.5) factors.push(`houle jusqu'à ${fr1(peak)} m sur le spot (${ageText(peakT, ms)})`);
-        else factors.push('mer peu agitée ces trois derniers jours');
-      }
-    }
-    if (d && d.t.length) { // pluie des 48 h (ruissellement)
-      let r = 0;
-      for (let k = 0; k < d.t.length; k++) if (d.t[k] <= ms && d.t[k] > ms - 48 * H && d.pr[k] != null) r += d.pr[k];
-      rainPen = clamp((r - 8) / 40, 0, 0.4) * (p.shore_m < 300 ? 1 : 0.5);
-      if (r >= 5) factors.push(`${Math.round(r)} mm de pluie en 48 h`);
-    }
-    const coef = Tides.coefAt(ms) ?? 70;
-    const coefPen = clamp((coef - 65) / 45, 0, 1) * 0.35 * (0.7 + 0.6 * fine - 0.2 * rock);
-    if (coef >= 80) factors.push(`vives-eaux (coef. ${coef}) : courant qui remet le fond en suspension`);
-    else if (coef <= 50) factors.push(`mortes-eaux (coef. ${coef})`);
-    const month = +mmdd(ms).slice(0, 2);
-    const bloom = { 3: 0.08, 4: 0.25, 5: 0.25, 6: 0.2, 7: 0.08 }[month] || 0;
-    if (bloom >= 0.2) factors.push('saison du plancton : eau souvent verte');
-    if (fine >= 0.5) factors.push('fond de sable fin, vite remis en suspension');
-    else if (rock >= 0.6) factors.push('fond rocheux, se trouble moins vite');
-    let idx = 100 * (1 - swellPen) * (1 - rainPen) * (1 - coefPen) * (1 - bloom);
-    const obs = nearbyObs(p, ms);
-    if (obs) {
-      idx = idx * (1 - obs.w) + visToIdx(obs.visi) * obs.w;
-      factors.unshift(`votre observation : ${fr1(obs.visi)} m ${ageText(obs.date, ms)}${obs.name !== p.name ? ` (${obs.name})` : ''}`);
-    }
-    return { idx, cat: visCat(idx), factors, wx: !!d, obs };
-  }
-
-  const LV = { debutant: { lo: 1.5, hi: 6, hs: 0.5, cur: 1.0 }, intermediaire: { lo: 2, hi: 10, hs: 0.8, cur: 2.0 }, confirme: { lo: 2.5, hi: 15, hs: 1.2, cur: 3.5 } };
-  function scoreAt(spot, ms, level) {
-    const L = LV[level];
-    const tide = Tides.height(spot.port, ms); if (tide == null) return null;
-    const dmed = spot.sond_med + tide, dlo = spot.sond_p10 + tide, dhi = spot.sond_p90 + tide;
-    const lo = spot.type === 'homard' ? 0.6 : L.lo, hi = L.hi;
-    const ideal = spot.type === 'homard' ? Math.min(hi, lo + 2) : (lo + hi) / 2;
-    let depthS = dmed >= lo && dmed <= hi ? 1 - 0.2 * Math.abs(dmed - ideal) / Math.max(1, (hi - lo) / 2)
-      : dmed < lo ? clamp(1 - (lo - dmed) / 1.5, 0, 1) * 0.8 : clamp(1 - (dmed - hi) / 4, 0, 1) * 0.8;
-    if (dlo < hi && dhi > lo) depthS = Math.max(depthS, 0.55);
-    const sid = spot.sector, w = Wx.at_(sid, ms) || {};
-    const o = openness(spot, w.wd);
-    let windPen = w.ws == null ? 0 : o * clamp((w.ws - 8) / 25, 0, 1) + (w.wg > 45 ? 0.25 : 0);
-    let offshore = false;
-    if (w.ws != null && o < 0.15 && w.ws > 28) { windPen = Math.max(windPen, 0.35); offshore = true; }
-    windPen = clamp(windPen, 0, 1);
-    const ow = openness(spot, w.hd);
-    const hsEff = w.hs == null ? 0 : w.hs * (0.25 + 0.75 * ow);
-    const wavePen = clamp((hsEff - L.hs * 0.5) / L.hs, 0, 1);
-    const coef = Tides.coefAt(ms) ?? 70;
-    const cur = spot.vmax * clamp(coef / 95, 0.35, 1.25);
-    const curPen = clamp((cur - L.cur) / L.cur, 0, 1);
-    const vis = visiAt(spot, ms);
-    let score = 100 * depthS * (1 - windPen) * (1 - wavePen) * (1 - curPen) * (0.5 + 0.5 * vis.idx / 100)
-      * (1 - 0.12 * o * clamp((w.ws ?? 10) / 20, 0, 1)) * (1 - 0.04 * clamp(cur, 0, 3));
-    const ed = S.edits.get(spot.id)?.last;
-    if (ed) {
-      if (spot.type === 'sj' && ['roche'].includes(ed.fond)) score *= 0.3;
-      if (spot.type !== 'sj' && ['sable', 'vase'].includes(ed.fond)) score *= 0.4;
-      const want = { sj: ['sj'], homard: ['homard', 'tourteau', 'araignee', 'etrille'], poisson: ['bar', 'lieu', 'vieille', 'poissons'] }[spot.type];
-      if ((ed.vus || []).some(v => want.includes(v))) score = Math.min(100, score * 1.15);
-    }
-    return { score, tide, dmed, dlo, dhi, w, o, ow, hsEff, cur, coef, vis, windPen, wavePen, curPen, offshore };
-  }
+  // ------------------------------------------------------------------ cœur de calcul (core.js)
+  const { Tides, Cur, SECTORS, sectorOf, Wx, openness, exposureText, currentText, VIS_CAT, visCat, visToIdx, ageText, LV } = Core;
+  const CTX = { get edits() { return S.edits; }, get byId() { return S.byId; }, bonus: p => catchBonus(p) };
+  const nearbyObs = (p, ms) => Core.nearbyObs(p, ms, CTX);
+  const visiAt = (p, ms) => Core.visiAt(p, ms, CTX);
+  const scoreAt = (spot, ms, level) => Core.scoreAt(spot, ms, level, CTX);
 
   // ------------------------------------------------------------------ carte
-  let map, spotsLayer, mySpotsLayer, zonesLayer, epavesLayer, cablesLayer, tracksLayer, posMarker, liveTrack;
+  let map, spotsLayer, mySpotsLayer, zonesLayer, epavesLayer, cablesLayer, tracksLayer, catchesLayer, accessLayer, posMarker, liveTrack;
   const BASES = {
     ortho: { name: 'Photo aérienne (IGN)', layer: () => L.tileLayer('https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=ORTHOIMAGERY.ORTHOPHOTOS&STYLE=normal&TILEMATRIXSET=PM&FORMAT=image/jpeg&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}', { maxZoom: 19, attribution: '© IGN' }) },
     osm: { name: 'Plan (OpenStreetMap)', layer: () => L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© contributeurs OpenStreetMap' }) },
@@ -418,6 +161,7 @@
     epaves: { name: 'Épaves et obstructions', layer: () => epavesLayer },
     cables: { name: 'Câbles sous-marins', layer: () => cablesLayer },
     tracks: { name: 'Mes sorties', layer: () => tracksLayer },
+    catches: { name: 'Mes prises', layer: () => catchesLayer },
   };
   const SECCHI = 'OCEANCOLOUR_ATL_BGC_L3_NRT_009_111/cmems_obs-oc_atl_bgc-transp_nrt_l3-multi-1km_P1D_202311/ZSD';
   const WMTS_CMEMS = 'https://wmts.marine.copernicus.eu/teroWmts';
@@ -470,7 +214,7 @@
     }
     const op = { debutant: 0.38, intermediaire: 0.26, confirme: 0.14 }[p.level];
     return {
-      color: TYPE[p.type].color, weight: ed ? 3 : 1.6, opacity: 0.95, fillColor: TYPE[p.type].color, fillOpacity: op,
+      color: TYPE[p.type].color, weight: S.favs.has(p.id) ? 3.5 : ed ? 3 : 1.6, opacity: 0.95, fillColor: TYPE[p.type].color, fillOpacity: op,
       dashArray: !ed && p.bottom_conf === 'relief' ? '5 4' : null,
     };
   }
@@ -480,6 +224,7 @@
     if (F.shallow && !F.types.has(p.type)) return false;
     if (!F.levels.has(p.level)) return false;
     if (F.verified && !S.edits.has(p.id)) return false;
+    if (F.favs && !S.favs.has(p.id)) return false;
     return true;
   }
   function refreshSpots() {
@@ -503,6 +248,7 @@
     const t = $('#f-type');
     t.innerHTML = Object.entries(TYPE).map(([k, v]) => `<button class="chip" data-type="${k}" aria-pressed="${S.filters.types.has(k)}" type="button"><span class="dot" style="background:${v.color}"></span>${v.label}</button>`).join('')
       + `<button class="chip" data-shallow="1" aria-pressed="${S.filters.shallow}" type="button">Faible profondeur</button>`
+      + `<button class="chip" data-favs="1" aria-pressed="${!!S.filters.favs}" type="button">★ Favoris</button>`
       + `<button class="chip" data-verified="1" aria-pressed="${S.filters.verified}" type="button">Vérifiés</button>`
       + `<button class="chip" data-visi="1" aria-pressed="${!!S.filters.visi}" type="button">Visibilité</button>`;
     const l = $('#f-level');
@@ -514,13 +260,14 @@
       if (b.dataset.type) { F.types.has(b.dataset.type) ? F.types.delete(b.dataset.type) : F.types.add(b.dataset.type); }
       if (b.dataset.shallow) F.shallow = !F.shallow;
       if (b.dataset.verified) F.verified = !F.verified;
+      if (b.dataset.favs) F.favs = !F.favs;
       if (b.dataset.level) { F.levels.has(b.dataset.level) ? F.levels.delete(b.dataset.level) : F.levels.add(b.dataset.level); }
       buildFilters(); refreshSpots(); saveFilters();
     };
   }
   function saveFilters() {
     const F = S.filters;
-    kvSet('filters', { types: [...F.types], levels: [...F.levels], shallow: F.shallow, verified: F.verified }).catch(() => { });
+    kvSet('filters', { types: [...F.types], levels: [...F.levels], shallow: F.shallow, verified: F.verified, favs: !!F.favs }).catch(() => { });
   }
 
   function initMap() {
@@ -547,8 +294,14 @@
     });
     cablesLayer = L.geoJSON(null, { style: { color: '#ae3ec9', weight: 2, dashArray: '2 6' }, onEachFeature: (f, l) => l.bindPopup('Câble ou conduite sous-marine : ne pas mouiller') });
     tracksLayer = L.layerGroup();
+    catchesLayer = L.layerGroup();
+    accessLayer = L.layerGroup().addTo(map);
     applyLayers();
-    map.on('click', () => closeSheet());
+    map.on('click', e => {
+      if (Route.active) return Route.add(e.latlng);
+      if (!$('#sheet').classList.contains('hidden')) return closeSheet();
+      depthPopup(e.latlng);
+    });
     map.on('contextmenu', e => newSpotDialog(e.latlng));
     $('#btn-loc').onclick = locate;
     $('#btn-layers').onclick = layersDialog;
@@ -587,7 +340,7 @@
   }
 
   // ------------------------------------------------------------------ fiche spot
-  function closeSheet() { $('#sheet').classList.add('hidden'); $('#v-carte').classList.remove('sheet-open'); }
+  function closeSheet() { $('#sheet').classList.add('hidden'); $('#v-carte').classList.remove('sheet-open'); accessLayer?.clearLayers(); }
   function openSheet(html) {
     const sh = $('#sheet'); $('.sheet-body', sh).innerHTML = html; sh.classList.remove('hidden'); sh.scrollTop = 0;
     $('#v-carte').classList.add('sheet-open');
@@ -626,28 +379,43 @@
       <div>${typeTag}${lvl}${conf}${cur}</div>
       <p class="small">${why}</p>
       ${depthNowHtml(p)}
+      <div class="card" id="cur-card"></div>
       <div class="card" id="visi-card"><b>Visibilité estimée</b> : calcul…</div>
+      <div class="card" id="acc-card"><b>Accès depuis la terre</b> : recherche…</div>
       <dl class="kv">
-        <dt>Sonde (carte)</dt><dd>médiane ${fr1(p.sond_med)} m, de ${fr1(p.sond_min)} à ${fr1(p.sond_max)} m sous le zéro</dd>
+        <dt>Sonde</dt><dd>médiane ${fr1(p.sond_med)} m, de ${fr1(p.sond_min)} à ${fr1(p.sond_max)} m sous le zéro</dd>
         <dt>Fond</dt><dd>${bottomBar(p.bottom)}</dd>
         <dt>Relief</dt><dd>${Math.round(p.rough * 100)} % de zones rugueuses, pente ${fr1(p.slope)}°</dd>
-        <dt>Courant</dt><dd>${currentText(p.vmax)}</dd>
+        <dt>Courant max</dt><dd>${currentText(p.vmax)}</dd>
         <dt>Exposition</dt><dd>${exposureText(p)}</dd>
         <dt>Rivage</dt><dd>à ≈ ${p.shore_m} m</dd>
         <dt>Surface</dt><dd>${(p.area / 10000).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} ha</dd>
       </dl>
       ${edHtml}
       <div class="actions">
-        <button class="btn primary" data-act="obs" type="button">Après plongée : mettre à jour</button>
+        <button class="btn primary" data-act="depart" type="button">Je pars ici</button>
+        <button class="btn" data-act="fav" type="button">${S.favs.has(id) ? '★ Favori' : '☆ Favori'}</button>
+        <button class="btn" data-act="obs" type="button">Après plongée : mettre à jour</button>
         <button class="btn" data-act="catch" type="button">Ajouter une prise ici</button>
-        <a class="btn" href="https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lon}" target="_blank" rel="noopener">Itinéraire</a>
+        <button class="btn" data-act="offline" type="button">Préparer hors ligne</button>
+        <a class="btn" id="itin" href="https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lon}" target="_blank" rel="noopener">Itinéraire</a>
       </div>
       <p class="small muted">Zones générées automatiquement à partir des données Shom : à confirmer sur place. Respectez la réglementation locale.</p>`);
+    fillCurCard(p);
     fillVisiCard(p);
-    $('#sheet').onclick = e => {
+    fillAccess(p);
+    $('#sheet').onclick = async e => {
       const a = e.target.closest('[data-act]'); if (!a) return;
       if (a.dataset.act === 'obs') obsDialog(id);
       if (a.dataset.act === 'catch') catchDialog({ spot: id });
+      if (a.dataset.act === 'depart') departDialog({ name: p.name, lat: p.lat, lon: p.lon });
+      if (a.dataset.act === 'offline') prepareOffline({ lat: p.lat, lon: p.lon, label: p.name, spot: p });
+      if (a.dataset.act === 'fav') {
+        S.favs.has(id) ? S.favs.delete(id) : S.favs.add(id);
+        await kvSet('favs', [...S.favs]);
+        a.textContent = S.favs.has(id) ? '★ Favori' : '☆ Favori';
+        refreshSpots(); toast(S.favs.has(id) ? 'Ajouté aux favoris' : 'Retiré des favoris');
+      }
     };
   }
 
@@ -745,12 +513,13 @@
     openSheet(`<h2>${esc(s.name)}</h2><div><span class="tag ${s.type}">${TYPE[s.type]?.label || ''}</span><span class="tag">${LEVEL[s.level] || ''}</span><span class="tag">Mon spot</span></div>
       ${s.note ? `<p>${esc(s.note)}</p>` : ''}
       <div class="card">Hauteur d'eau maintenant : <b>${fr1(th)} m</b> au-dessus du zéro${low ? `<br>Basse mer ${fmtTime(low.t)} : ${fr1(low.h)} m` : ''}<div class="small muted">${esc(Tides.ports[port]?.name)}</div></div>
-      <div class="actions"><button class="btn" data-act="edit" type="button">Modifier</button><button class="btn" data-act="catch" type="button">Ajouter une prise ici</button>
+      <div class="actions"><button class="btn primary" data-act="depart" type="button">Je pars ici</button><button class="btn" data-act="edit" type="button">Modifier</button><button class="btn" data-act="catch" type="button">Ajouter une prise ici</button>
       <a class="btn" href="https://www.google.com/maps/dir/?api=1&destination=${s.lat},${s.lon}" target="_blank" rel="noopener">Itinéraire</a></div>`);
     $('#sheet').onclick = e => {
       const a = e.target.closest('[data-act]'); if (!a) return;
       if (a.dataset.act === 'edit') newSpotDialog(null, s);
       if (a.dataset.act === 'catch') catchDialog({ spot: s.id });
+      if (a.dataset.act === 'depart') departDialog({ name: s.name, lat: s.lat, lon: s.lon });
     };
   }
   function nearestPort(lat, lon) {
@@ -856,8 +625,11 @@
         const x = read(); x.spot = $('#ca-spot', box).value || null; if (x.spot === '__gps') x.spot = null;
         const file = $('#ca-photo', box).files[0];
         if (file) { try { const blob = await resizePhoto(file); const pid = uid('photo'); await DB.put('photos', { id: pid, blob }); if (x.photo) DB.del('photos', x.photo).catch(() => { }); x.photo = pid; } catch { toast('Photo non enregistrée'); } }
+        if (x.lat == null || x.spot !== c.spot || x.date !== c.date) locateCatch(x, true);
+        x.cond = conditionsAt(x);
         await DB.put('catches', x);
         S.catches = S.catches.filter(y => y.id !== x.id).concat(x);
+        indexCatches(); renderCatches();
         closeModal(); renderCarnet(); toast('Prise enregistrée');
         const w = catchWarnings(x, x.id); if (w.length) setTimeout(() => toast(w[0], 5000), 300);
       };
@@ -865,7 +637,7 @@
       if (del) del.onclick = async () => {
         if (!confirm('Supprimer cette prise ?')) return;
         await DB.del('catches', c.id); if (c.photo) DB.del('photos', c.photo).catch(() => { });
-        S.catches = S.catches.filter(y => y.id !== c.id); closeModal(); renderCarnet();
+        S.catches = S.catches.filter(y => y.id !== c.id); indexCatches(); renderCatches(); closeModal(); renderCarnet();
       };
     });
   }
@@ -896,6 +668,7 @@
       ${catchWarnings(c, c.id).length ? '<br><span class="tag warn">À vérifier</span>' : ''}</div></li>`).join('') || '<li class="muted">Le carnet est vide. Ajoutez votre première prise avec « + Prise ».</li>';
     for (const img of $$('img[data-photo]', ul)) { if (img.dataset.photo) photoURL(img.dataset.photo).then(u => { if (u) { img.src = u; img.hidden = false; } }); }
     ul.onclick = e => { const li = e.target.closest('li[data-id]'); if (li) catchDialog({ edit: li.dataset.id }); };
+    renderAnalyse(); backupBanner('#k-backup');
   }
 
   // ------------------------------------------------------------------ sorties
@@ -942,6 +715,7 @@
     await DB.put('outings', o);
     S.outings = S.outings.filter(x => x.id !== o.id).concat(o);
     S.current = null; if (liveTrack) { map.removeLayer(liveTrack); liveTrack = null; }
+    await placeCatches(o);
     renderSorties(); renderTracks(); toast('Sortie enregistrée');
   }
   function renderCurrent() {
@@ -962,6 +736,7 @@
         ${names.length ? `<br><span class="small">${names.map(esc).join(', ')}${(o.spots || []).length > 3 ? '…' : ''}</span>` : ''}${o.note ? `<br><span class="small">${esc(o.note)}</span>` : ''}</div>
         <button class="btn" data-act="map" type="button">Carte</button></li>`;
     }).join('') || '<li class="muted">Pas encore de sortie.</li>';
+    backupBanner('#o-backup');
     $('#o-list').onclick = e => {
       const li = e.target.closest('li[data-id]'); if (!li) return;
       const o = S.outings.find(x => x.id === li.dataset.id);
@@ -1001,13 +776,14 @@
     const o = { id: uid('sortie'), start, end, track: pts, source: 'gpx', name: doc.querySelector('trk > name, metadata > name')?.textContent?.trim() || '', note: '' };
     o.dist = trackDistance(pts); o.spots = visitedSpots(pts);
     await DB.put('outings', o); S.outings.push(o);
-    renderSorties(); renderTracks(); toast(`Sortie importée : ${fr1(o.dist / 1000)} km, ${o.spots.length} spot(s) traversé(s)`);
+    const placed = await placeCatches(o);
+    renderSorties(); renderTracks(); toast(`Sortie importée : ${fr1(o.dist / 1000)} km, ${o.spots.length} spot(s) traversé(s)${placed ? `, ${placed} prise(s) placée(s) sur la trace` : ''}`);
   }
 
   // ------------------------------------------------------------------ conseil
   function fillDays() {
     const sel = $('#c-day'); const now = Date.now();
-    sel.innerHTML = [0, 1, 2].map(k => { const d = ymd(now + k * 24 * H); const label = k === 0 ? "Aujourd'hui" : k === 1 ? 'Demain' : fmtDay(midnight(d) + 12 * H); return `<option value="${d}">${label}</option>`; }).join('');
+    sel.innerHTML = [0, 1, 2, 3, 4].map(k => { const d = ymd(now + k * 24 * H); const label = k === 0 ? "Aujourd'hui" : k === 1 ? 'Demain' : fmtDay(midnight(d) + 12 * H); return `<option value="${d}">${label}</option>`; }).join('');
   }
   function drawTide(canvas, port, day) {
     const a = midnight(day), b = a + 24 * H;
@@ -1032,7 +808,9 @@
     $('#c-results').innerHTML = '';
     let wxOk = true;
     try { await Wx.load(); } catch (e) { wxOk = false; }
-    st.textContent = wxOk ? (Wx.stale ? `Météo hors ligne (données du ${fmtDT(Wx.at)}).` : `Météo AROME (Météo-France via Open-Meteo), mise à jour ${fmtTime(Wx.at)}.`) : 'Météo indisponible : classement sur la marée et le relief seulement.';
+    st.textContent = (wxOk ? (Wx.stale ? `Météo hors ligne (données du ${fmtDT(Wx.at)}).` : `Météo Météo-France via Open-Meteo, mise à jour ${fmtTime(Wx.at)}.`) : 'Météo indisponible : classement sur la marée et le relief seulement.')
+      + (midnight(day) - midnight(ymd(Date.now())) >= 3 * 24 * H ? ' Prévision à plus de 2 jours : moins fiable.' : '');
+    renderWeekend();
     const a = midnight(day);
     const rule = ruleOf(type === 'sj' ? 'sj' : type === 'homard' ? 'homard' : 'bar');
     const closed = type === 'sj' ? seasonState(ruleOf('sj'), a + 12 * H) : null;
@@ -1054,7 +832,7 @@
     const results = [];
     for (const p of cands) {
       const sun = Wx.sun(p.sector, a) || { rise: a + 8.5 * H, set: a + 17.5 * H };
-      let t0 = sun.rise + 30 * 60000, t1 = sun.set - 30 * 60000;
+      let t0 = Math.max(sun.rise + 30 * 60000, day === ymd(Date.now()) ? Date.now() : 0), t1 = sun.set - 30 * 60000;
       if (slot === 'matin') t1 = Math.min(t1, a + 13 * H);
       if (slot === 'aprem') t0 = Math.max(t0, a + 12 * H);
       if (t1 <= t0) continue;
@@ -1082,7 +860,9 @@
       if (w.ws != null) chips.push(`<span class="tag ${b.windPen > 0.4 ? 'warn' : 'ok'}">Vent ${Math.round(w.ws)} km/h ${dirName(w.wd)} ${b.o > 0.5 ? '(exposé)' : '(abrité)'}</span>`);
       if (b.offshore) chips.push('<span class="tag bad">Vent de terre fort : risque de dérive</span>');
       if (w.hs != null) chips.push(`<span class="tag ${b.wavePen > 0.4 ? 'warn' : 'ok'}">Houle ${fr1(b.hsEff)} m sur le spot</span>`);
-      chips.push(`<span class="tag ${b.curPen > 0.3 ? 'warn' : ''}">Courant ≈ ${fr1(b.cur)} nd</span>`);
+      const sl = Cur.ready ? Cur.slacks(Cur.series(p, r.w0 - 3 * H, r.w1 + 3 * H, 10)).filter(x => x.t >= r.w0 - 1.5 * H && x.t <= r.w1 + 1.5 * H) : [];
+      chips.push(`<span class="tag ${b.curPen > 0.3 ? 'warn' : ''}">${b.cur < 0.15 ? 'Courant faible' : `Courant ≈ ${fr1(b.cur)} nd${b.curDir != null && b.cur >= 0.3 ? ' ' + versDir(b.curDir) : ''}`}${sl.length ? ` · étale vers ${fmtTime(sl[0].t)}` : ''}</span>`);
+      if (b.bonus) chips.push(`<span class="tag ok">Déjà des prises ici (${S.catchIdx.get(p.id)} jour${S.catchIdx.get(p.id) > 1 ? 's' : ''})</span>`);
       chips.push(`<span class="tag ${b.vis.cat.cls}">Visibilité estimée : ${b.vis.cat.label}</span>`);
       const ed = S.edits.get(p.id); if (ed) chips.push(`<span class="tag ok">Vérifié${ed.last.visi ? ` · visi ${fr1(ed.last.visi)} m` : ''}</span>`);
       return `<li data-id="${esc(p.id)}"><div class="head"><span class="score">${Math.round(b.score)}</span><div><b>${esc(p.name)}</b><br>
@@ -1105,13 +885,18 @@
   // ------------------------------------------------------------------ réglages, sauvegarde
   function renderSettings() {
     $('#s-level').value = S.settings.level;
+    $('#s-alert').checked = !!S.settings.alert?.on; $('#s-alert-type').value = S.settings.alert?.type || 'fav';
+    renderBackupStatus(); renderOfflineList();
     $('#s-rules').value = JSON.stringify(S.rules, null, 1);
     $('#s-about').innerHTML = `
       <p><b>Spots</b> : générés automatiquement en croisant la carte des natures de fond au 1/50 000 et le relief Litto3D Normandie (lidar 2016-2018, maille 5 m) du Shom. Saint-Jacques = fond meuble peu accidenté de 0,5 à 14 m sous le zéro ; homard = roche accidentée de 0 à 10 m ; poisson = roche avec relief de 1 à 15 m. Les zones de cultures marines (+150 m), la rade de Cherbourg, les passes et les zones où la pêche ou la plongée sont interdites sont exclues. Un trait pointillé signale un fond déduit seulement du relief, à vérifier en plongée.</p>
       <p><b>Marée</b> : prédictions calculées à partir de trois ans d'observations des marégraphes de Cherbourg, Diélette et Brest (Shom, réseau REFMAR), et des corrections de ports rattachés pour Omonville, Barfleur et Saint-Vaast. Écart typique de quelques minutes et ±15 cm avec l'annuaire officiel ; Goury est approximatif. Valable jusqu'à fin 2029. ${esc(Tides.note)}</p>
-      <p><b>Météo</b> : modèle AROME de Météo-France et modèles de vagues, via Open-Meteo.</p>
+      <p><b>Météo</b> : modèles de Météo-France (AROME à 2 jours, puis ARPEGE) et modèles de vagues, via Open-Meteo.</p>
+      <p><b>Courants</b> : atlas de courants de marée 2D du Shom (Manche, maille 2 km, pleine mer de Cherbourg ± 6 h, coefficients 45 et 95 interpolés), ramené sur chaque spot à la vitesse maximale Shom de l'endroit. Près de la côte, la renverse arrive souvent un peu plus tôt qu'au large.</p>
+      <p><b>Profondeur au doigt</b> : relevé laser Litto3D (2016-2018) en priorité ; ailleurs, sondes des levés bathymétriques du Shom (1900-2019), recalées sur Litto3D et indiquées comme moins précises. Comparées aux levés récents du Shom, les profondeurs de l'app s'écartent typiquement de 20 à 40 cm (jusqu'à 0,7 m vers Barfleur).</p>
+      <p><b>Accès</b> : plages, cales, parkings, toilettes, douches et points d'eau d'OpenStreetMap (© contributeurs OpenStreetMap, ODbL).</p>
       <p><b>Visibilité estimée</b> : aucune prévision de visibilité n'existe. L'app l'estime à partir de la houle des 72 h passées sur le spot (selon son exposition, sa profondeur et son fond), de la pluie des 48 h, du coefficient et de la saison du plancton, puis la corrige avec vos observations récentes (même spot ou spots à moins de quelques km, sur 4 jours). La couche « Transparence de l'eau (satellite) » montre la profondeur de Secchi mesurée par satellite (Copernicus Marine, maille 1 km, image de la veille, souvent masquée par les nuages) : jaune = eau claire, violet = eau trouble.</p>
-      <p><b>Licences</b> : natures de fond, Litto3D, limite terre-mer, références altimétriques, réglementation © Shom, Licence Ouverte 2.0 ; épaves et câbles © Shom, CC BY-SA 4.0 ; transparence satellite : E.U. Copernicus Marine Service Information ; fonds de carte © IGN, © contributeurs OpenStreetMap ; balisage © OpenSeaMap ; Leaflet (BSD-2).</p>
+      <p><b>Licences</b> : natures de fond, Litto3D, limite terre-mer, références altimétriques, réglementation © Shom, Licence Ouverte 2.0 ; épaves et câbles © Shom, CC BY-SA 4.0 ; atlas de courants et levés bathymétriques © Shom, Licence Ouverte 2.0 ; transparence satellite : E.U. Copernicus Marine Service Information ; accès © contributeurs OpenStreetMap (ODbL) ; fonds de carte © IGN, © contributeurs OpenStreetMap ; balisage © OpenSeaMap ; Leaflet (BSD-2).</p>
       <p class="muted">Ne pas utiliser pour la navigation. La réglementation (tailles, quotas, périodes, zones) évolue : vérifiez-la auprès de la DDTM de la Manche.</p>`;
   }
   async function exportAll() {
@@ -1127,13 +912,585 @@
     download(`prises-${ymd(Date.now())}.csv`, rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(';')).join('\n'), 'text/csv');
   }
   async function importAll(file) {
-    let d; try { d = JSON.parse(await file.text()); } catch { return toast('Fichier illisible'); }
+    let d; try { d = JSON.parse(await file.text()); } catch { return toast('Fichier illisible (sauvegarde .json ou .txt attendue)'); }
     if (d.app !== 'spots-chasse') return toast('Ce fichier n\'est pas une sauvegarde de l\'app');
     if (!confirm('Remplacer les données de ce téléphone par celles de la sauvegarde ?')) return;
     for (const s of ['kv', 'catches', 'outings', 'edits', 'myspots', 'photos']) await DB.clear(s);
     for (const s of ['kv', 'catches', 'outings', 'edits', 'myspots']) for (const v of d[s] || []) await DB.put(s, v);
     for (const p of d.photos || []) { const blob = await (await fetch(p.data)).blob(); await DB.put('photos', { id: p.id, blob }); }
     toast('Sauvegarde importée'); setTimeout(() => location.reload(), 800);
+  }
+
+  // ------------------------------------------------------------------ courants (fiche)
+  const versDir = deg => { const n = dirName(deg); return /^[EO]/.test(n) ? `vers l'${n}` : `vers le ${n}`; };
+  function drawCurrent(canvas, ser, axis, slacks) {
+    const dpr = window.devicePixelRatio || 1, W = canvas.clientWidth || 320, Hh = 110;
+    canvas.width = W * dpr; canvas.height = Hh * dpr;
+    const g = canvas.getContext('2d'); g.scale(dpr, dpr); g.clearRect(0, 0, W, Hh);
+    if (ser.length < 2) return;
+    const a = ser[0].t, b = ser[ser.length - 1].t;
+    const top = Math.max(1, Math.ceil(Math.max(...ser.map(s => s.kn)) * 2) / 2);
+    const X = t => 30 + (t - a) / (b - a) * (W - 38), Y = v => 8 + (1 - v / top) * (Hh - 30);
+    g.font = '11px system-ui'; g.fillStyle = '#5b6b76'; g.strokeStyle = '#d9e2e8'; g.lineWidth = 1;
+    const st = top > 4 ? 2 : top > 2 ? 1 : 0.5;
+    for (let v = 0; v <= top + 1e-9; v += st) { g.beginPath(); g.moveTo(30, Y(v)); g.lineTo(W - 8, Y(v)); g.stroke(); g.fillText(fr1(v), 0, Y(v) + 4); }
+    for (let t = Math.ceil(a / (2 * H)) * 2 * H; t <= b; t += 2 * H) g.fillText(fmtTime(t).slice(0, 2) + 'h', X(t) - 7, Hh - 6);
+    const bw = Math.max(1.5, (W - 38) / ser.length - 0.5);
+    for (const s of ser) {
+      g.fillStyle = Math.cos((s.dir - axis) * Math.PI / 180) >= 0 ? '#1971c2' : '#e8590c';
+      g.fillRect(X(s.t) - bw / 2, Y(s.kn), bw, Y(0) - Y(s.kn));
+    }
+    const now = Date.now();
+    if (now > a && now < b) { g.strokeStyle = '#212529'; g.setLineDash([3, 3]); g.beginPath(); g.moveTo(X(now), 4); g.lineTo(X(now), Y(0)); g.stroke(); g.setLineDash([]); }
+    g.fillStyle = '#2b8a3e';
+    for (const s of slacks) { g.beginPath(); g.arc(X(s.t), Y(0) - 4, 4, 0, 7); g.fill(); }
+  }
+  function fillCurCard(p) {
+    const el = $('#cur-card'); if (!el) return;
+    if (!Cur.ready) { el.innerHTML = `<b>Courant</b> : ${currentText(p.vmax)}`; return; }
+    const now = Date.now(), a = midnight(ymd(now));
+    const c = Cur.at(p, now), ser = Cur.series(p, a + 6 * H, a + 22 * H, 10);
+    if (!ser.length) { el.innerHTML = `<b>Courant</b> : ${currentText(p.vmax)}`; return; }
+    const sl = Cur.slacks(ser), peak = ser.reduce((m, s) => s.kn > m.kn ? s : m, ser[0]);
+    const axis = peak.dir;
+    el.innerHTML = `<b>Courant estimé maintenant : ${c ? `${fr1(c.kn)} nd${c.kn >= 0.2 ? ' ' + versDir(c.dir) : ''}` : '–'}</b>${c?.coef ? ` <span class="small muted">(coef. ${c.coef})</span>` : ''}
+      <br><span class="small">${sl.length ? `Étale${sl.length > 1 ? 's' : ''} vers ${sl.map(s => fmtTime(s.t)).join(' et ')}` : 'Pas d\'étale nette dans la journée'} · le plus fort vers ${fmtTime(peak.t)} (${fr1(peak.kn)} nd)</span>
+      <canvas class="tide cur" aria-label="Force du courant de 6h à 22h"></canvas>
+      <div class="small"><span style="color:#1971c2">■</span> ${versDir(axis)} · <span style="color:#e8590c">■</span> ${versDir(axis + 180)} · <span style="color:#2b8a3e">●</span> étale</div>
+      <div class="small muted">Atlas de courants de marée du Shom (maille 2 km${p._cd > 2.5 ? `, point de calcul à ${fr1(p._cd)} km` : ''}), ramené à la force du courant sur ce spot. Près de la côte, la renverse arrive souvent un peu avant celle du large : soyez à l'eau avant l'étale.</div>`;
+    drawCurrent($('canvas', el), ser, axis, sl);
+  }
+
+  // ------------------------------------------------------------------ « Je pars »
+  const hhmm = ms => fmtTime(ms).replace('h', ':');
+  function departMsg(o) {
+    const lien = `https://maps.google.com/?q=${o.lat.toFixed(5)},${o.lon.toFixed(5)}`;
+    return `Je pars en ${o.act} : ${o.place} (${lien}). Mise à l'eau vers ${fmtTime(o.start)}, retour prévu vers ${fmtTime(o.ret)}${o.with ? `, avec ${o.with}` : ''}. `
+      + `Si tu n'as pas de nouvelles à ${fmtTime(o.ret + 30 * 60000)}, appelle-moi ; sans réponse, appelle le 196 (secours en mer, gratuit) en donnant ce lieu.`;
+  }
+  async function sendText(phone, text) {
+    if (phone) { location.href = `sms:${phone.replace(/[^\d+]/g, '')}?body=${encodeURIComponent(text)}`; return true; }
+    if (navigator.share) { try { await navigator.share({ text }); return true; } catch (e) { if (e.name === 'AbortError') return false; } }
+    try { await navigator.clipboard.writeText(text); toast('Message copié : collez-le dans votre messagerie'); return true; } catch { return false; }
+  }
+  async function departDialog(place) {
+    const contact = await kvGet('contact', { name: '', phone: '' });
+    const ret0 = Math.ceil((Date.now() + 2.5 * H) / (15 * 60000)) * 15 * 60000;
+    openModal(`<h2>Je pars</h2>
+      <label class="field">Lieu <input type="text" id="dp-place" value="${esc(place.name)}"></label>
+      <label class="field">Activité <select id="dp-act"><option>chasse sous-marine</option><option>Saint-Jacques en apnée</option><option>pêche à pied</option><option>randonnée palmée</option></select></label>
+      <div class="row wrap"><label class="field">Retour prévu vers <input type="time" id="dp-ret" value="${hhmm(ret0)}"></label>
+      <label class="field">Avec <input type="text" id="dp-with" placeholder="binôme (facultatif)"></label></div>
+      <div class="row wrap"><label class="field">Prévenir <input type="text" id="dp-cname" value="${esc(contact.name)}" placeholder="Prénom"></label>
+      <label class="field">Téléphone <input type="tel" id="dp-cphone" value="${esc(contact.phone)}" placeholder="06 12 34 56 78"></label></div>
+      <label class="field">Message <textarea id="dp-msg" rows="6" style="font-family:inherit;font-size:15px;min-height:120px"></textarea></label>
+      <label class="check"><input type="checkbox" id="dp-gps" ${S.current ? 'disabled' : ''}> Démarrer aussi la sortie GPS</label>
+      <div class="actions"><button class="btn primary" id="dp-sms" type="button">Envoyer par SMS</button><button class="btn" id="dp-share" type="button">Autre appli…</button><button class="btn" data-close type="button">Annuler</button></div>
+      <p class="small muted">Urgence en mer : 196 (CROSS, gratuit depuis un portable) ou VHF canal 16. En apnée, ne partez jamais seul dans l'eau.</p>`, box => {
+      const read = () => {
+        const [hh, mm] = ($('#dp-ret', box).value || '00:00').split(':').map(Number);
+        let ret = midnight(ymd(Date.now())) + (hh * 60 + mm) * 60000; if (ret < Date.now() - H) ret += 24 * H;
+        return { place: $('#dp-place', box).value.trim() || place.name, lat: place.lat, lon: place.lon, act: $('#dp-act', box).value, with: $('#dp-with', box).value.trim(), start: Date.now(), ret,
+          name: $('#dp-cname', box).value.trim(), phone: $('#dp-cphone', box).value.trim() };
+      };
+      let edited = false;
+      const upd = () => { if (!edited) $('#dp-msg', box).value = departMsg(read()); };
+      $('#dp-msg', box).addEventListener('input', () => { edited = true; });
+      for (const id of ['#dp-place', '#dp-act', '#dp-ret', '#dp-with']) $(id, box).addEventListener('input', upd);
+      upd();
+      const go = async viaSms => {
+        const o = read(); o.msg = $('#dp-msg', box).value;
+        await kvSet('contact', { name: o.name, phone: o.phone });
+        const gps = $('#dp-gps', box).checked;
+        const ok = await sendText(viaSms ? o.phone : '', o.msg);
+        if (!ok) return;
+        await kvSet('depart', o); S.depart = o; closeModal(); departBanner();
+        if (gps) startOuting();
+      };
+      $('#dp-sms', box).onclick = () => { if (!$('#dp-cphone', box).value.trim()) return toast('Indiquez un numéro, ou utilisez « Autre appli »'); go(true); };
+      $('#dp-share', box).onclick = () => go(false);
+    });
+  }
+  function departBanner() {
+    const el = $('#depart-banner'), o = S.depart;
+    if (!o) { el.classList.add('hidden'); document.body.classList.remove('has-banner'); setTimeout(() => map?.invalidateSize(), 50); return; }
+    const late = Date.now() - o.ret;
+    if (el.classList.contains('hidden')) setTimeout(() => map?.invalidateSize(), 50);
+    el.classList.remove('hidden'); document.body.classList.add('has-banner'); el.classList.toggle('late', late > 0);
+    el.innerHTML = `<span>${late > 0 ? `<b>Retour prévu dépassé de ${fmtDur(late)}</b> : prévenez ${esc(o.name || 'votre contact')}` : `Retour prévu vers <b>${fmtTime(o.ret)}</b> · ${esc(o.place)}`}</span>
+      <button class="btn" id="db-back" type="button">Je suis rentré</button>`;
+    $('#db-back').onclick = async () => {
+      const ok = await sendText(o.phone, `Bien rentré de ${o.place}, tout va bien.`);
+      if (!ok && !confirm('Effacer le départ sans envoyer de message ?')) return;
+      S.depart = null; await DB.del('kv', 'depart').catch(() => { }); departBanner();
+      if (S.current) stopOuting();
+    };
+    if (late > 0 && late < 90000 && 'Notification' in window && Notification.permission === 'granted')
+      navigator.serviceWorker?.ready.then(r => r.showNotification('Heure de retour dépassée', { body: `Prévenez ${o.name || 'votre contact'} que vous êtes bien rentré.`, tag: 'depart', icon: 'icons/icon-192.png' })).catch(() => { });
+  }
+
+  // ------------------------------------------------------------------ sauvegarde
+  async function backupData() {
+    const out = { app: 'spots-chasse', version: 1, date: new Date().toISOString() };
+    for (const s of ['kv', 'catches', 'outings', 'edits', 'myspots']) out[s] = await DB.all(s);
+    const photos = await DB.all('photos');
+    out.photos = await Promise.all(photos.map(p => new Promise(res => { const r = new FileReader(); r.onload = () => res({ id: p.id, data: r.result }); r.readAsDataURL(p.blob); })));
+    return JSON.stringify(out);
+  }
+  const dataSig = () => [S.catches.length, S.outings.length, S.edits.size, S.myspots.length,
+    Math.max(0, ...S.catches.map(c => c.date), ...S.outings.map(o => o.end || o.start), ...[...S.edits.values()].map(e => e.last?.date || 0))].join('-');
+  async function backupNow() {
+    const json = await backupData(), name = `spots-chasse-sauvegarde-${ymd(Date.now())}`;
+    const file = new File([json], name + '.txt', { type: 'text/plain' });
+    let done = false;
+    if (navigator.canShare?.({ files: [file] })) {
+      try { await navigator.share({ files: [file], title: 'Sauvegarde Spots chasse', text: 'Sauvegarde de mes prises, sorties et spots' }); done = true; }
+      catch (e) { if (e.name === 'AbortError') return false; }
+    }
+    if (!done) { download(name + '.json', json); done = true; }
+    await kvSet('backup', { at: Date.now(), sig: dataSig() });
+    toast('Sauvegarde faite'); backupBanner('#k-backup'); backupBanner('#o-backup'); renderBackupStatus();
+    return true;
+  }
+  async function backupBanner(sel) {
+    const el = $(sel); if (!el) return;
+    const b = await kvGet('backup', null), sig = dataSig();
+    const hasData = S.catches.length + S.outings.length + S.edits.size + S.myspots.length > 0;
+    const old = !b || (b.sig !== sig && Date.now() - b.at > 7 * 24 * H);
+    if (!hasData || !old) { el.innerHTML = ''; return; }
+    el.innerHTML = `<div class="warnbox row between"><span>${b ? `Dernière sauvegarde il y a ${Math.round((Date.now() - b.at) / (24 * H))} jours.` : 'Vos données ne sont pas encore sauvegardées.'}</span>
+      <button class="btn" type="button">Sauvegarder</button></div>`;
+    $('button', el).onclick = backupNow;
+  }
+  async function renderBackupStatus() {
+    const el = $('#s-backup-status'); if (!el) return;
+    const b = await kvGet('backup', null);
+    let prot = 'inconnu';
+    try { prot = (await navigator.storage?.persisted?.()) ? 'oui' : 'non (Chrome peut l\'effacer si le téléphone manque de place)'; } catch { }
+    el.innerHTML = `Dernière sauvegarde : <b>${b ? fmtDT(b.at) : 'jamais'}</b><br>Stockage protégé contre le nettoyage automatique : ${prot}`;
+  }
+
+  // ------------------------------------------------------------------ week-end
+  function weekendCompute() {
+    const lvl = S.settings.level, type = S.settings.alert?.type || 'fav';
+    const favs = S.spots.map(f => f.properties).filter(p => S.favs.has(p.id));
+    const cands = type === 'fav' && favs.length ? favs
+      : S.spots.map(f => f.properties).filter(p => (type === 'fav' || p.type === type) && LV_ORDER.indexOf(p.level) <= LV_ORDER.indexOf(lvl));
+    return { sum: Core.weekendSummary(cands, lvl, CTX), favs: type === 'fav' && favs.length > 0 };
+  }
+  function renderWeekend() {
+    const el = $('#c-weekend'); if (!el) return;
+    const wd = new Date(midnight(ymd(Date.now())) + 12 * H).getUTCDay();
+    if (![4, 5, 6, 0].includes(wd) || !Wx.data) { el.classList.add('hidden'); return; }
+    const { sum, favs } = weekendCompute();
+    el.classList.remove('hidden');
+    el.innerHTML = `<b>Ce week-end${favs ? ' sur vos favoris' : ''}</b><br>${sum.length ? sum.map(d => `<div class="small"><b>${esc(fmtDay(midnight(d.day) + 12 * H))}</b> : ${d.top.map(r => `<a href="#" data-id="${esc(r.p.id)}">${esc(r.p.name)}</a> ${fmtTime(r.best.t)} (${Math.round(r.best.score)})`).join(' · ')}</div>`).join('') : `<span class="small">Rien de favorable ${favs ? 'sur vos favoris ' : ''}pour votre niveau (${esc(LEVEL[S.settings.level])}) d'ici dimanche soir.</span>`}`;
+    el.onclick = e => { const a = e.target.closest('a[data-id]'); if (!a) return; e.preventDefault(); goSpot(a.dataset.id); };
+  }
+  function goSpot(id) {
+    const f = S.byId.get(id); if (!f) return;
+    showView('v-carte');
+    if (!S.settings.overlays.includes('spots')) { S.settings.overlays.push('spots'); applyLayers(); }
+    S.filters.types.add(f.properties.type); S.filters.levels.add(f.properties.level); S.filters.favs = false; buildFilters(); refreshSpots();
+    map.fitBounds(L.geoJSON(f).getBounds(), { maxZoom: 16, padding: [40, 40] });
+    openSpot(id);
+  }
+  async function alertToggle(on) {
+    S.settings.alert = { ...(S.settings.alert || {}), on, type: $('#s-alert-type').value };
+    await kvSet('settings', S.settings);
+    const st = $('#s-alert-status');
+    if (!on) { try { const r = await navigator.serviceWorker?.ready; await r?.periodicSync?.unregister('weekend'); } catch { } st.textContent = 'Alerte désactivée.'; return; }
+    if (!('Notification' in window)) { st.textContent = 'Ce navigateur ne gère pas les notifications.'; return; }
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted') { st.textContent = 'Notifications refusées : autorisez-les dans les réglages de Chrome pour ce site.'; return; }
+    try {
+      const r = await navigator.serviceWorker.ready;
+      if (!r.periodicSync) throw new Error('periodicSync');
+      await r.periodicSync.register('weekend', { minInterval: 12 * H });
+      st.textContent = 'Alerte activée : Android réveille l\'app en arrière-plan quelques fois par jour ; la notification part entre jeudi 17h et samedi matin. Le résumé est aussi en haut du Conseil.';
+    } catch {
+      st.textContent = 'Ce téléphone ne permet pas les réveils en arrière-plan pour cette app (il faut l\'installer depuis Chrome). Le résumé du week-end s\'affiche en haut du Conseil du jeudi au dimanche.';
+    }
+  }
+
+  // ------------------------------------------------------------------ profondeur au doigt
+  const Depth = {
+    idx: null, cache: new Map(),
+    init() { return this.ready = (async () => { try { this.idx = await fetch('data/depth/index.json').then(r => r.json()); this.have = new Set(this.idx.tiles); } catch { this.idx = null; } })(); },
+    tileOf(lat, lon) { const I = this.idx; return [Math.floor((lon - I.lon0) / (I.n * I.dlon)), Math.floor((I.lat1 - lat) / (I.n * I.dlat))]; },
+    tile(i, j) {
+      const k = i + '_' + j;
+      if (!this.cache.has(k)) {
+        this.cache.set(k, !this.have.has(k) ? Promise.resolve(null) : (async () => {
+          const r = await fetch(`data/depth/${k}.png`); if (!r.ok) throw new Error(r.status);
+          const bmp = await createImageBitmap(await r.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+          const c = document.createElement('canvas'); c.width = bmp.width; c.height = bmp.height;
+          const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(bmp, 0, 0);
+          return g.getImageData(0, 0, c.width, c.height).data;
+        })().catch(() => { this.cache.delete(k); return null; }));
+      }
+      return this.cache.get(k);
+    },
+    async at(lat, lon) {
+      if (!this.idx && this.ready) await this.ready;
+      if (!this.idx) return null;
+      const I = this.idx, [i, j] = this.tileOf(lat, lon);
+      const d = await this.tile(i, j); if (!d) return null;
+      const x = Math.floor((lon - I.lon0) / I.dlon) - i * I.n, y = Math.floor((I.lat1 - lat) / I.dlat) - j * I.n;
+      if (x < 0 || y < 0 || x >= I.n || y >= I.n) return null;
+      const o = (y * I.n + x) * 4, b = d[o + 2]; if (!b) return null;
+      return { sond: (d[o] * 256 + d[o + 1]) / 100 - 10, src: b === 1 ? 'laser' : 'levé', year: b === 1 ? null : 1800 + b };
+    },
+    port(lat, lon) {
+      let best = 'cherbourg', bd = 1e12;
+      for (const s of this.idx?.sites || []) { const d = haversine([lat, lon], [s.lat, s.lon]); if (d < bd) { bd = d; best = s.port; } }
+      return best;
+    },
+  };
+  const depthWord = v => v >= 0.05 ? `${fr1(v)} m` : `à sec (${fr1(-v)} m au-dessus de l'eau)`;
+  async function depthPopup(ll) {
+    const pop = L.popup({ maxWidth: 290, className: 'depth-pop' }).setLatLng(ll).setContent('<span class="small">Profondeur…</span>').openOn(map);
+    const d = await Depth.at(ll.lat, ll.lng);
+    const wire = () => {
+      const el = pop.getElement(); if (!el) return;
+      el.onclick = ev => {
+        const b = ev.target.closest('[data-pop]'); if (!b) return;
+        map.closePopup(pop);
+        if (b.dataset.pop === 'route') Route.start(ll);
+        if (b.dataset.pop === 'spot') newSpotDialog(ll);
+        if (b.dataset.pop === 'depart') departDialog({ name: `Point ${ll.lat.toFixed(4)}, ${ll.lng.toFixed(4)}`, lat: ll.lat, lon: ll.lng });
+      };
+    };
+    if (!d) { pop.setContent(`<b>Pas de profondeur connue ici</b><br><span class="small">Terre, ou hors de la zone couverte.</span><div class="actions"><button class="btn" data-pop="spot" type="button">Nouveau spot ici</button></div>`); wire(); return; }
+    const port = Depth.port(ll.lat, ll.lng), now = Date.now(), th = Tides.height(port, now);
+    const ex = Tides.extremes(port, now, now + 13 * H), lw = ex.find(e => e.type === 'BM'), hw = ex.find(e => e.type === 'PM');
+    pop.setContent(`<b>Maintenant (${fmtTime(now)}) : ${depthWord(d.sond + th)}</b>
+      ${lw ? `<br>Basse mer ${fmtTime(lw.t)} : ${depthWord(d.sond + lw.h)}` : ''}${hw ? `<br>Pleine mer ${fmtTime(hw.t)} : ${depthWord(d.sond + hw.h)}` : ''}
+      <br><span class="small muted">${d.sond >= 0 ? `Sonde ${fr1(d.sond)} m sous le zéro` : `Découvre de ${fr1(-d.sond)} m`} · ${d.src === 'laser' ? 'relevé laser 2016-2018' : `levé Shom de ${d.year}, moins précis`} · marée ${esc(Tides.ports[port]?.name || port)}</span>
+      <div class="actions"><button class="btn" data-pop="route" type="button">Tracer un trajet d'ici</button><button class="btn" data-pop="spot" type="button">Nouveau spot</button></div>`);
+    wire();
+  }
+  const Route = {
+    active: false, pts: [], line: null, marks: null, when: 'now', token: 0,
+    start(ll) {
+      this.stop();
+      this.active = true; this.pts = []; this.when = 'now';
+      this.marks = L.layerGroup().addTo(map);
+      this.line = L.polyline([], { color: '#0b7285', weight: 4, dashArray: '8 6' }).addTo(map);
+      closeSheet(); $('#v-carte').classList.add('route-open'); $('#route-panel').classList.remove('hidden');
+      $('#rt-when').value = 'now';
+      if (ll) this.add(ll); else this.update();
+    },
+    add(ll) {
+      this.pts.push([ll.lat, ll.lng]); this.line.setLatLngs(this.pts);
+      L.circleMarker(ll, { radius: 5, color: '#0b7285', weight: 2, fillColor: '#fff', fillOpacity: 1 }).addTo(this.marks);
+      this.update();
+    },
+    undo() { if (!this.pts.length) return; this.pts.pop(); this.line.setLatLngs(this.pts); const ls = this.marks.getLayers(); this.marks.removeLayer(ls[ls.length - 1]); this.update(); },
+    stop() {
+      this.active = false; this.line?.remove(); this.marks?.remove(); this.line = this.marks = null; this.pts = [];
+      $('#route-panel')?.classList.add('hidden'); $('#v-carte')?.classList.remove('route-open');
+    },
+    tideTime() {
+      const p0 = this.pts[0] || [0, 0], port = Depth.port(p0[0], p0[1]), now = Date.now();
+      if (this.when === 'now') return { t: now, port, label: `Maintenant (${fmtTime(now)})` };
+      const e = Tides.extremes(port, now, now + 13 * H).find(x => x.type === (this.when === 'bm' ? 'BM' : 'PM'));
+      return e ? { t: e.t, port, label: `À la ${this.when === 'bm' ? 'basse mer' : 'pleine mer'} de ${fmtTime(e.t)}` } : { t: now, port, label: 'Maintenant' };
+    },
+    async update() {
+      const tok = ++this.token, info = $('#rt-info');
+      if (this.pts.length < 2) { info.textContent = 'Touchez la carte pour ajouter les points du trajet (départ depuis la plage).'; this.draw([], 0); return; }
+      let dist = 0; const samples = [];
+      for (let k = 1; k < this.pts.length; k++) {
+        const a = this.pts[k - 1], b = this.pts[k], L_ = haversine(a, b), n = Math.max(1, Math.ceil(L_ / 10));
+        for (let i = (k === 1 ? 0 : 1); i <= n; i++) samples.push({ d: dist + L_ * i / n, lat: a[0] + (b[0] - a[0]) * i / n, lon: a[1] + (b[1] - a[1]) * i / n });
+        dist += L_;
+      }
+      const tt = this.tideTime(), th = Tides.height(tt.port, tt.t) ?? 0;
+      for (const s of samples) { const d = await Depth.at(s.lat, s.lon); s.v = d ? d.sond + th : null; }
+      if (tok !== this.token) return;
+      const vals = samples.filter(s => s.v != null).map(s => s.v);
+      const dry = samples.filter(s => s.v != null && s.v < 0.05).length * 10;
+      const min = Math.round(dist / 25);
+      info.innerHTML = `<b>${dist >= 1000 ? fr1(dist / 1000) + ' km' : Math.round(dist) + ' m'}</b> · ≈ ${min < 2 ? '1 min' : min + ' min'} de palmes (1,5 km/h)${vals.length ? ` · profondeur ${fr1(Math.max(0, Math.min(...vals)))} à ${fr1(Math.max(...vals))} m` : ''}${dry ? ` · <span class="bad">≈ ${dry} m à sec</span>` : ''}<br><span class="small muted">${esc(tt.label)}, marée ${esc(Tides.ports[tt.port]?.name || tt.port)}</span>`;
+      this.draw(samples, dist);
+    },
+    draw(samples, dist) {
+      const cv = $('#rt-canvas'), dpr = window.devicePixelRatio || 1, W = cv.clientWidth || 320, Hh = 120;
+      cv.width = W * dpr; cv.height = Hh * dpr;
+      const g = cv.getContext('2d'); g.scale(dpr, dpr); g.clearRect(0, 0, W, Hh);
+      const vals = samples.filter(s => s.v != null);
+      if (vals.length < 2) return;
+      const lo = Math.min(-0.5, ...vals.map(s => s.v)), hi = Math.max(2, ...vals.map(s => s.v));
+      const X = d => 30 + d / dist * (W - 38), Y = v => 8 + (v - lo) / (hi - lo) * (Hh - 28);
+      g.font = '11px system-ui'; g.fillStyle = '#5b6b76'; g.strokeStyle = '#d9e2e8';
+      const st = hi > 20 ? 10 : hi > 8 ? 4 : 2;
+      for (let v = 0; v <= hi; v += st) { g.beginPath(); g.moveTo(30, Y(v)); g.lineTo(W - 8, Y(v)); g.stroke(); g.fillText(v + ' m', 0, Y(v) + 4); }
+      g.fillText(dist >= 1000 ? fr1(dist / 1000) + ' km' : Math.round(dist) + ' m', W - 44, Hh - 4);
+      g.fillStyle = 'rgba(25,113,194,.18)';
+      g.fillRect(30, Y(0), W - 38, Y(hi) - Y(0));
+      g.beginPath(); g.moveTo(X(vals[0].d), Y(hi));
+      for (const s of vals) g.lineTo(X(s.d), Y(s.v));
+      g.lineTo(X(vals[vals.length - 1].d), Y(hi)); g.closePath(); g.fillStyle = '#c8b28a'; g.fill();
+      g.beginPath(); vals.forEach((s, i) => i ? g.lineTo(X(s.d), Y(s.v)) : g.moveTo(X(s.d), Y(s.v))); g.strokeStyle = '#7a5a3a'; g.lineWidth = 2; g.stroke();
+      g.strokeStyle = '#1971c2'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(30, Y(0)); g.lineTo(W - 8, Y(0)); g.stroke();
+    },
+  };
+
+  // ------------------------------------------------------------------ hors ligne
+  const IGN_URL = (z, x, y) => `https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=ORTHOIMAGERY.ORTHOPHOTOS&STYLE=normal&TILEMATRIXSET=PM&FORMAT=image/jpeg&TILEMATRIX=${z}&TILEROW=${y}&TILECOL=${x}`;
+  function tileRange(lat, lon, r, z) {
+    const dLat = r / 111320, dLon = r / (111320 * Math.cos(lat * Math.PI / 180)), n = 2 ** z;
+    const tx = lo => Math.floor((lo + 180) / 360 * n);
+    const ty = la => { const t = la * Math.PI / 180; return Math.floor((1 - Math.log(Math.tan(t) + 1 / Math.cos(t)) / Math.PI) / 2 * n); };
+    const out = [];
+    for (let x = tx(lon - dLon); x <= tx(lon + dLon); x++) for (let y = ty(lat + dLat); y <= ty(lat - dLat); y++) out.push([z, x, y]);
+    return out;
+  }
+  async function prepareOffline(o) {
+    if (!navigator.onLine) return toast('Pas de réseau : préparez la zone avant de partir');
+    const tiles = [...[12, 13, 14, 15, 16].flatMap(z => tileRange(o.lat, o.lon, 2500, z)), ...tileRange(o.lat, o.lon, 1000, 17)];
+    const urls = tiles.map(([z, x, y]) => IGN_URL(z, x, y));
+    const dt = new Set();
+    if (Depth.idx) for (let la = o.lat - 0.03; la <= o.lat + 0.03; la += 0.01) for (let lo = o.lon - 0.045; lo <= o.lon + 0.045; lo += 0.015) { const [i, j] = Depth.tileOf(la, lo); if (Depth.have.has(i + '_' + j)) dt.add(`data/depth/${i}_${j}.png`); }
+    let done = 0, fail = 0, stop = false;
+    const total = urls.length + dt.size + 2;
+    openModal(`<h2>Préparer hors ligne</h2><p>${esc(o.label)} : photo aérienne sur 2,5 km autour, profondeurs, météo${o.spot ? ', accès' : ''}.</p>
+      <div class="progress"><span id="of-bar"></span></div><p id="of-txt" class="small">0 / ${total}</p>
+      <div class="actions"><button class="btn" id="of-stop" type="button">Arrêter</button></div>`, box => { $('#of-stop', box).onclick = () => { stop = true; closeModal(); }; });
+    const prog = () => { const b = $('#of-bar'), t = $('#of-txt'); if (b) b.style.width = `${Math.round(100 * done / total)}%`; if (t) t.textContent = `${done} / ${total}${fail ? ` (${fail} échecs)` : ''}`; };
+    const cache = await caches.open('offline-v1');
+    const queue = [...urls];
+    const worker = async () => {
+      while (queue.length && !stop) {
+        const u = queue.shift();
+        try {
+          if (!(await cache.match(u))) {
+            let r; try { r = await fetch(u, { mode: 'cors' }); } catch { r = await fetch(u, { mode: 'no-cors' }); }
+            if (r.ok || r.type === 'opaque') await cache.put(u, r); else fail++;
+          }
+        } catch { fail++; }
+        done++; prog();
+      }
+    };
+    await Promise.all(Array.from({ length: 6 }, worker));
+    for (const u of dt) { if (stop) break; try { await Depth.tile(...u.match(/(\d+)_(\d+)/).slice(1).map(Number)); await fetch(u); } catch { fail++; } done++; prog(); }
+    if (!stop) { try { await Wx.load(true); } catch { fail++; } done++; prog(); }
+    if (!stop && o.spot) { try { await Access.get(o.spot); } catch { fail++; } }
+    done = total; prog();
+    if (stop) return;
+    const list = (await kvGet('offline', [])).filter(z => z.label !== o.label);
+    list.push({ label: o.label, lat: o.lat, lon: o.lon, at: Date.now(), n: urls.length });
+    await kvSet('offline', list.slice(-12));
+    closeModal(); toast(fail ? `Zone prête (${fail} éléments manquants)` : 'Zone prête pour une sortie sans réseau', 4000);
+    renderOfflineList();
+  }
+  async function renderOfflineList() {
+    const el = $('#s-offline'); if (!el) return;
+    const list = await kvGet('offline', []);
+    el.innerHTML = list.length ? list.map(z => `${esc(z.label)} <span class="muted">(${fmtDate(z.at)}, ${z.n} images)</span>`).join('<br>') : '<span class="muted">Aucune zone préparée.</span>';
+  }
+
+  // ------------------------------------------------------------------ accès depuis la terre (OpenStreetMap)
+  const Access = {
+    async get(p, force) {
+      const key = 'acc:' + p.id, c = await kvGet(key, null);
+      if (c && !force && Date.now() - c.at < 60 * 24 * H) return c.v;
+      const A = `(around:2500,${p.lat.toFixed(5)},${p.lon.toFixed(5)})`;
+      const q = `[out:json][timeout:25];(nwr["amenity"~"^(parking|toilets|shower|drinking_water)$"]${A};nwr["leisure"="slipway"]${A};);out center tags;(way["natural"="beach"]${A};relation["natural"="beach"]${A};);out geom tags;`;
+      let js = null;
+      for (const ep of ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter']) {
+        try {
+          const r = await fetch(ep, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } });
+          if (r.ok) { js = await r.json(); break; }
+        } catch { }
+      }
+      if (!js) { if (c) return c.v; throw new Error('OpenStreetMap indisponible'); }
+      const v = this.analyse(p, js.elements || []);
+      await kvSet(key, { at: Date.now(), v });
+      return v;
+    },
+    analyse(p, els) {
+      const here = [p.lat, p.lon];
+      const pt = e => e.center ? [e.center.lat, e.center.lon] : e.lat != null ? [e.lat, e.lon] : null;
+      const closest = e => {
+        let best = null, bd = 1e12;
+        const geoms = e.geometry ? [e.geometry] : (e.members || []).map(m => m.geometry).filter(Boolean);
+        for (const g of geoms) for (const q of g) { if (q?.lat == null) continue; const d = haversine(here, [q.lat, q.lon]); if (d < bd) { bd = d; best = [q.lat, q.lon]; } }
+        return best;
+      };
+      const entries = [];
+      for (const e of els) {
+        const t = e.tags || {};
+        if (t.natural === 'beach') { const q = closest(e); if (q) entries.push({ kind: 'plage', name: t.name || '', pos: q }); }
+        if (t.leisure === 'slipway') { const q = pt(e) || closest(e); if (q) entries.push({ kind: 'cale', name: t.name || '', pos: q }); }
+      }
+      for (const en of entries) en.d = Math.round(haversine(here, en.pos));
+      entries.sort((a, b) => a.d - b.d);
+      const entry = entries[0] || null, ref = entry ? entry.pos : here;
+      const amen = els.filter(e => e.tags?.amenity).map(e => ({ kind: e.tags.amenity, name: e.tags.name || '', fee: e.tags.fee || '', pos: pt(e) })).filter(a => a.pos);
+      for (const a of amen) a.d = Math.round(haversine(ref, a.pos));
+      const nearest = (k, max) => amen.filter(a => a.kind === k && a.d <= max).sort((a, b) => a.d - b.d)[0] || null;
+      return { entry, parking: nearest('parking', 2500), toilets: nearest('toilets', 800), shower: nearest('shower', 800), water: nearest('drinking_water', 800) };
+    },
+  };
+  const swimTime = m => { const t = Math.round(m / 25); return t < 2 ? 'quelques minutes' : `≈ ${t} min de palmes`; };
+  async function fillAccess(p) {
+    const el = $('#acc-card'); if (!el) return;
+    const id = p.id;
+    let v;
+    try { v = await Access.get(p); } catch { if ($('#acc-card') === el) el.innerHTML = `<b>Accès depuis la terre</b> : <span class="small">non disponible sans réseau (pas encore consulté). Le bord est à ≈ ${p.shore_m} m.</span>`; return; }
+    if ($('#acc-card') !== el || $('#sheet').classList.contains('hidden')) return;
+    const nm = (x, def) => x.name ? `« ${esc(x.name)} »` : def;
+    const entryName = e => !e.name ? e.kind : e.name.toLowerCase().startsWith(e.kind) ? esc(e.name) : `${e.kind} « ${esc(e.name)} »`;
+    const lines = [];
+    if (v.entry) lines.push(`Mise à l'eau : ${entryName(v.entry)} à ${v.entry.d} m du spot (${swimTime(v.entry.d)})`);
+    else lines.push(`Pas de plage ni de cale répertoriée à moins de 2,5 km : accès par les rochers, à repérer sur place (bord à ≈ ${p.shore_m} m).`);
+    if (v.parking) lines.push(`Parking ${nm(v.parking, '')} à ${v.parking.d} m ${v.entry ? 'de la mise à l\'eau' : 'du spot'}${v.parking.fee === 'yes' ? ' (payant)' : v.parking.fee === 'no' ? ' (gratuit)' : ''}`);
+    const amen = [v.toilets && `toilettes ${v.toilets.d} m`, v.shower && `douche ${v.shower.d} m`, v.water && `point d'eau ${v.water.d} m`].filter(Boolean);
+    if (amen.length) lines.push('Sur place : ' + amen.join(' · '));
+    el.innerHTML = `<b>Accès depuis la terre</b><br>${lines.map(l => `<span class="small">${l}</span>`).join('<br>')}
+      <div class="small muted">D'après OpenStreetMap : vérifiez l'accès sur place.</div>`;
+    const itin = $('#itin');
+    const dest = v.parking ? v.parking.pos : v.entry ? v.entry.pos : null;
+    if (itin && dest) { itin.href = `https://www.google.com/maps/dir/?api=1&destination=${dest[0]},${dest[1]}`; itin.textContent = v.parking ? 'Itinéraire (parking)' : 'Itinéraire (plage)'; }
+    accessLayer.clearLayers();
+    if (S.byId.get(id) && !$('#sheet').classList.contains('hidden')) {
+      if (v.entry) {
+        L.polyline([v.entry.pos, [p.lat, p.lon]], { color: '#0b7285', weight: 3, dashArray: '4 6' }).addTo(accessLayer);
+        L.marker(v.entry.pos, { icon: L.divIcon({ className: '', html: '<div class="acc-ico">⚑</div>', iconSize: [26, 26] }) }).bindPopup(`Mise à l'eau : ${v.entry.kind} ${esc(v.entry.name)}`).addTo(accessLayer);
+      }
+      if (v.parking) L.marker(v.parking.pos, { icon: L.divIcon({ className: '', html: '<div class="acc-ico p">P</div>', iconSize: [26, 26] }) }).bindPopup(`Parking ${esc(v.parking.name)}`).addTo(accessLayer);
+    }
+  }
+
+  // ------------------------------------------------------------------ prises : position, conditions, analyse
+  const SP_TYPE = { sj: 'sj', homard: 'homard', tourteau: 'homard', araignee: 'homard', etrille: 'homard' };
+  const typeOfSpecies = sp => SP_TYPE[sp] || 'poisson';
+  function indexCatches() { // jours de prises par spot, pour le Conseil
+    const days = new Map();
+    for (const c of S.catches) {
+      let id = c.spot;
+      if (!id && c.lat != null) id = nearestSpotId(c.lat, c.lon);
+      if (!id) continue;
+      const sp = S.byId.get(id)?.properties; if (sp && sp.type !== typeOfSpecies(c.species)) continue;
+      if (!days.has(id)) days.set(id, new Set());
+      days.get(id).add(ymd(c.date));
+    }
+    S.catchIdx = new Map([...days].map(([k, v]) => [k, v.size]));
+  }
+  function catchBonus(p) { const n = S.catchIdx.get(p.id); return n ? 0.05 * Math.min(3, n) : 0; }
+  function positionAt(t) {
+    for (const o of S.outings) {
+      const tr = o.track; if (!tr?.length || tr[0][2] == null) continue;
+      if (t < tr[0][2] - 10 * 60000 || t > tr[tr.length - 1][2] + 10 * 60000) continue;
+      let k = 1; while (k < tr.length && tr[k][2] < t) k++;
+      if (k >= tr.length) return { lat: tr[tr.length - 1][0], lon: tr[tr.length - 1][1], outing: o.id };
+      const a = tr[k - 1], b = tr[k], f = b[2] > a[2] ? clamp((t - a[2]) / (b[2] - a[2]), 0, 1) : 0;
+      return { lat: a[0] + (b[0] - a[0]) * f, lon: a[1] + (b[1] - a[1]) * f, outing: o.id };
+    }
+    return null;
+  }
+  function locateCatch(c, allowSpot) {
+    const pos = positionAt(c.date);
+    if (pos) { c.lat = pos.lat; c.lon = pos.lon; c.pos = 'trace'; c.outing = c.outing || pos.outing; return true; }
+    if (S.current?.track.length && Math.abs(Date.now() - c.date) < 15 * 60000) { const l = S.current.track[S.current.track.length - 1]; c.lat = l[0]; c.lon = l[1]; c.pos = 'gps'; return true; }
+    if (allowSpot && c.spot) {
+      const p = S.byId.get(c.spot)?.properties || S.myspots.find(x => x.id === c.spot);
+      if (p) { c.lat = p.lat; c.lon = p.lon; c.pos = 'spot'; return true; }
+    }
+    return false;
+  }
+  async function placeCatches(o) { // après une sortie GPS ou un import GPX : place les prises de la période sur la trace
+    if (!o.track?.length || o.track[0][2] == null) return 0;
+    let n = 0;
+    for (const c of S.catches) {
+      if (c.date < o.start - 10 * 60000 || c.date > o.end + 10 * 60000 || c.pos === 'trace') continue;
+      if (locateCatch(c, false)) { c.cond = conditionsAt(c); await DB.put('catches', c); n++; }
+    }
+    if (n) { indexCatches(); renderCatches(); }
+    return n;
+  }
+  function conditionsAt(c) {
+    const p0 = c.spot ? (S.byId.get(c.spot)?.properties || null) : null;
+    const lat = c.lat ?? p0?.lat, lon = c.lon ?? p0?.lon;
+    if (lat == null) return null;
+    const p = p0 || { id: 'pt', lat, lon, sector: sectorOf(lat, lon), port: Depth.port(lat, lon), vmax: 1, sond_med: 4, bottom: {}, fetch: null };
+    const t = c.date, port = p.port || 'cherbourg';
+    const ex = Tides.extremes(port, t - 7 * H, t + 7 * H).filter(e => e.type === 'BM');
+    const lw = ex.sort((a, b) => Math.abs(a.t - t) - Math.abs(b.t - t))[0];
+    const w = Wx.at_(p.sector || sectorOf(lat, lon), t) || {};
+    const cur = Cur.ready ? Cur.at(p, t) : null;
+    const vis = Wx.data ? visiAt(p, t) : null;
+    return { coef: Tides.coefAt(t), lw: lw ? Math.round((t - lw.t) / 60000) : null, ws: w.ws ?? null, wd: w.wd ?? null, hs: w.hs ?? null, cur: cur ? Math.round(cur.kn * 10) / 10 : null, vis: vis ? Math.round(vis.idx) : null };
+  }
+  const SP_COLOR = { sj: '#e0a100', homard: '#d9480f', poisson: '#1971c2' };
+  function renderCatches() {
+    if (!catchesLayer) return;
+    catchesLayer.clearLayers();
+    for (const c of S.catches) {
+      if (c.lat == null) continue;
+      const m = L.circleMarker([c.lat, c.lon], { radius: 6, color: '#fff', weight: 2, fillColor: SP_COLOR[typeOfSpecies(c.species)], fillOpacity: 0.95 });
+      m.bindPopup(`<b>${esc(ruleOf(c.species).nom)}</b> × ${c.count || 1}${c.size ? ` · ${fr1(c.size)} cm` : ''}<br><span class="small">${fmtDT(c.date)}${c.pos === 'spot' ? ' · position du spot' : ''}</span><div class="pop-photo" data-photo="${esc(c.photo || '')}"></div>`);
+      m.on('popupopen', ev => { const d = ev.popup.getElement()?.querySelector('[data-photo]'); if (d?.dataset.photo) photoURL(d.dataset.photo).then(u => { if (u) d.innerHTML = `<img src="${u}" alt="" style="max-width:220px;border-radius:8px;margin-top:6px">`; }); });
+      m.addTo(catchesLayer);
+    }
+  }
+  function renderAnalyse() {
+    const el = $('#k-analyse'); if (!el) return;
+    if (!S.catches.length) { el.classList.add('hidden'); return; }
+    el.classList.remove('hidden');
+    const tot = {}; for (const c of S.catches) tot[c.species] = (tot[c.species] || 0) + (c.count || 1);
+    const bySpot = {}; for (const c of S.catches) { const id = c.spot || (c.lat != null ? nearestSpotId(c.lat, c.lon) : null); if (id) bySpot[id] = (bySpot[id] || 0) + (c.count || 1); }
+    const topSpots = Object.entries(bySpot).sort((a, b) => b[1] - a[1]).slice(0, 5);
+    const withC = S.catches.filter(c => c.cond);
+    const bins = (f, defs) => defs.map(([label, test]) => [label, withC.filter(c => test(f(c))).reduce((a, c) => a + (c.count || 1), 0)]);
+    const groups = [
+      ['Coefficient', bins(c => c.cond.coef, [['< 60', v => v != null && v < 60], ['60–80', v => v >= 60 && v <= 80], ['> 80', v => v > 80]])],
+      ['Marée', bins(c => c.cond.lw, [['BM ± 1 h', v => v != null && Math.abs(v) <= 60], ['BM ± 1 à 3 h', v => v != null && Math.abs(v) > 60 && Math.abs(v) <= 180], ['vers la PM', v => v != null && Math.abs(v) > 180]])],
+      ['Vent', bins(c => c.cond.ws, [['< 15 km/h', v => v != null && v < 15], ['15–25', v => v >= 15 && v <= 25], ['> 25', v => v > 25]])],
+      ['Visibilité', bins(c => c.cond.vis, [['bonne', v => v != null && v >= 70], ['moyenne', v => v >= 48 && v < 70], ['médiocre ou mauvaise', v => v != null && v < 48]])],
+    ];
+    const bar = n => `<span class="minibar" style="width:${Math.min(100, n * 12)}px"></span>`;
+    const best = groups.map(([g, b]) => { const m = b.reduce((x, y) => y[1] > x[1] ? y : x, ['', 0]); return m[1] ? `${g.toLowerCase()} ${m[0]}` : null; }).filter(Boolean);
+    el.innerHTML = `<b>Statistiques</b>
+      <div class="small">${Object.entries(tot).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${esc(ruleOf(k).nom)} : <b>${n}</b>`).join(' · ')}</div>
+      ${topSpots.length ? `<div class="small" style="margin-top:6px">Meilleurs spots : ${topSpots.map(([id, n]) => `${esc(spotName(id))} (${n})`).join(', ')}</div>` : ''}
+      ${withC.length >= 5 ? `<div style="margin-top:8px"><b class="small">Vos conditions de réussite</b>${groups.map(([g, b]) => `<div class="small">${g} : ${b.map(([l, n]) => `${l} ${bar(n)} ${n}`).join(' · ')}</div>`).join('')}
+        <div class="small" style="margin-top:4px">Vous prenez le plus avec : ${best.join(', ')}.</div></div>`
+      : `<div class="small muted" style="margin-top:6px">Les conditions (coefficient, marée, vent, visibilité) sont notées à chaque prise ; l'analyse apparaît à partir de 5 prises.</div>`}`;
+  }
+
+  // ------------------------------------------------------------------ branchements
+  async function initExtras() {
+    S.depart = await kvGet('depart', null);
+    if (S.depart && Date.now() - S.depart.ret > 24 * H) { S.depart = null; DB.del('kv', 'depart').catch(() => { }); }
+    departBanner();
+    setInterval(departBanner, 60000);
+    try { if (navigator.storage?.persist && !(await navigator.storage.persisted())) await navigator.storage.persist(); } catch { }
+    $('#o-depart').onclick = () => {
+      if (!navigator.geolocation) return departDialog({ name: 'Ma position', lat: map.getCenter().lat, lon: map.getCenter().lng });
+      navigator.geolocation.getCurrentPosition(p => {
+        const id = nearestSpotId(p.coords.latitude, p.coords.longitude);
+        departDialog({ name: id ? spotName(id) : 'Ma position', lat: p.coords.latitude, lon: p.coords.longitude });
+      }, () => { const c = map.getCenter(); departDialog({ name: 'Zone affichée sur la carte', lat: c.lat, lon: c.lng }); }, { enableHighAccuracy: true, timeout: 10000 });
+    };
+    $('#o-offline').onclick = () => { const c = map.getCenter(); prepareOffline({ lat: c.lat, lon: c.lng, label: `Zone ${c.lat.toFixed(3)}, ${c.lng.toFixed(3)}` }); };
+    $('#s-backup').onclick = backupNow;
+    $('#s-alert').onchange = e => alertToggle(e.target.checked);
+    $('#s-alert-type').onchange = () => { S.settings.alert = { ...(S.settings.alert || {}), type: $('#s-alert-type').value }; kvSet('settings', S.settings); };
+    $('#s-alert-test').onclick = async () => {
+      try { await Wx.load(); } catch { }
+      const { sum } = weekendCompute(), body = Core.summaryText(sum);
+      if ('Notification' in window && Notification.permission === 'granted') { const r = await navigator.serviceWorker?.ready; if (r) return r.showNotification('Ce week-end', { body, icon: 'icons/icon-192.png', tag: 'weekend' }); }
+      toast(body, 7000);
+    };
+    $('#s-offline-clear').onclick = async () => { if (!confirm('Supprimer les zones téléchargées pour le hors ligne ?')) return; await caches.delete('offline-v1'); await kvSet('offline', []); renderOfflineList(); toast('Zones hors ligne supprimées'); };
+    $('#rt-undo').onclick = () => Route.undo();
+    $('#rt-close').onclick = () => Route.stop();
+    $('#rt-when').onchange = e => { Route.when = e.target.value; Route.update(); };
+    navigator.serviceWorker?.addEventListener('message', e => { if (e.data?.go) showView(e.data.go); });
+    if (location.hash === '#conseil') showView('v-conseil');
   }
 
   // ------------------------------------------------------------------ navigation
@@ -1156,22 +1513,26 @@
       S.settings = { ...S.settings, ...(await kvGet('settings', {})) };
       S.rules = await kvGet('rules', DEFAULT_RULES);
       const fl = await kvGet('filters', null);
-      if (fl) { S.filters.types = new Set(fl.types); S.filters.levels = new Set(fl.levels); S.filters.shallow = !!fl.shallow; S.filters.verified = !!fl.verified; }
+      if (fl) { S.filters.types = new Set(fl.types); S.filters.levels = new Set(fl.levels); S.filters.shallow = !!fl.shallow; S.filters.verified = !!fl.verified; S.filters.favs = !!fl.favs; }
       for (const e of await DB.all('edits')) S.edits.set(e.id, e);
       S.myspots = await DB.all('myspots');
       S.catches = await DB.all('catches');
       S.outings = await DB.all('outings');
+      S.favs = new Set(await kvGet('favs', []));
       const unfinished = S.outings.find(o => !o.end);
       if (unfinished) { unfinished.end = unfinished.track.length ? unfinished.track[unfinished.track.length - 1][2] : unfinished.start; unfinished.dist = trackDistance(unfinished.track); unfinished.spots = visitedSpots(unfinished.track); DB.put('outings', unfinished); }
     } catch (e) { toast('Stockage local indisponible : vos données ne seront pas conservées'); }
     $('#c-level').value = S.settings.level;
     applyLayers();
-    const [spots, tides, zones, epaves, cables] = await Promise.all(['data/spots.geojson', 'data/tides.json', 'data/zones.geojson', 'data/epaves.geojson', 'data/cables.geojson'].map(u => fetch(u).then(r => r.json())));
+    const [spots, tides, zones, epaves, cables, currents] = await Promise.all(['data/spots.geojson', 'data/tides.json', 'data/zones.geojson', 'data/epaves.geojson', 'data/cables.geojson', 'data/currents.json'].map(u => fetch(u).then(r => r.json())));
     Tides.init(tides);
+    try { Cur.init(currents); } catch (e) { console.warn('courants', e); }
+    Depth.init();
     S.spots = spots.features;
     for (const f of S.spots) { f.properties.sector = sectorOf(f.properties.lat, f.properties.lon); S.byId.set(f.properties.id, f); }
     zonesLayer.addData(zones); epavesLayer.addData(epaves); cablesLayer.addData(cables);
     buildFilters(); refreshSpots(); renderMySpots(); renderTracks(); fillDays(); renderCurrent();
+    indexCatches(); renderCatches(); initExtras();
     $('#c-go').onclick = runConseil;
     $('#c-level').onchange = () => { S.settings.level = $('#c-level').value; kvSet('settings', S.settings); };
     $('#k-add').onclick = () => catchDialog();
@@ -1201,9 +1562,9 @@
   let installEvt = null;
   addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; $('#btn-install').classList.remove('hidden'); });
   $('#btn-install').onclick = async () => { if (!installEvt) return; installEvt.prompt(); await installEvt.userChoice; installEvt = null; $('#btn-install').classList.add('hidden'); };
-  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || /^(localhost|127\.0\.0\.1)$/.test(location.hostname))) navigator.serviceWorker.register('sw.js').catch(() => { });
 
   // exposé pour les tests
-  window.__app = { S, Tides, Wx, scoreAt, visiAt, sectorOf, seasonState, catchWarnings, runConseil, openSpot, showView };
+  window.__app = { S, Tides, Wx, Cur, Depth, Route, Access, scoreAt, visiAt, sectorOf, seasonState, catchWarnings, runConseil, openSpot, showView, depthPopup, conditionsAt, placeCatches, positionAt, backupNow, weekendNow: () => weekendCompute() };
   boot().catch(e => { console.error(e); toast('Erreur au démarrage : ' + e.message, 8000); });
 })();

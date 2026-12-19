@@ -1,19 +1,25 @@
-/* Service worker : app utilisable hors ligne (coquille + données), tuiles de carte mises en cache. */
-const VERSION = 'v2-2026-12-19';
+/* Service worker : app utilisable hors ligne (coquille + données), tuiles de carte mises en cache,
+ * alerte du week-end (synchronisation périodique). */
+importScripts('core.js');
+const VERSION = 'v3-2026-12-19';
 const SHELL = 'shell-' + VERSION;
 const TILES = 'tiles-v1';
 const DATA = 'data-v1';
-const FILES = ['./', 'index.html', 'style.css', 'app.js', 'manifest.webmanifest',
+const DEPTH = 'depth-v1';
+const OFFLINE = 'offline-v1';
+const FILES = ['./', 'index.html', 'style.css', 'core.js', 'app.js', 'manifest.webmanifest',
   'vendor/leaflet/leaflet.js', 'vendor/leaflet/leaflet.css',
   'vendor/leaflet/images/layers.png', 'vendor/leaflet/images/layers-2x.png', 'vendor/leaflet/images/marker-icon.png',
   'vendor/leaflet/images/marker-icon-2x.png', 'vendor/leaflet/images/marker-shadow.png',
   'icons/icon-192.png', 'icons/icon-512.png',
-  'data/spots.geojson', 'data/tides.json', 'data/zones.geojson', 'data/epaves.geojson', 'data/cables.geojson'];
+  'data/spots.geojson', 'data/tides.json', 'data/currents.json', 'data/zones.geojson', 'data/epaves.geojson', 'data/cables.geojson',
+  'data/depth/index.json'];
 const TILE_HOSTS = ['data.geopf.fr', 'tile.openstreetmap.org', 'services.data.shom.fr', 'tiles.openseamap.org'];
 const MAX_TILES = 3000;
+const noCors = new Set();   // serveurs de tuiles sans CORS : directement en mode opaque
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(SHELL).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(SHELL).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k.startsWith('shell-') && k !== SHELL).map(k => caches.delete(k))))
@@ -23,35 +29,96 @@ async function trim(cache) {
   const keys = await cache.keys();
   if (keys.length > MAX_TILES) for (const k of keys.slice(0, keys.length - MAX_TILES + 200)) await cache.delete(k);
 }
+const networkFirst = (req, name) => fetch(req).then(r => { const cl = r.clone(); caches.open(name).then(c => c.put(req, cl)).catch(() => { }); return r; })
+  .catch(() => caches.open(name).then(c => c.match(req)).then(r => r || Response.error()));
+
 self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin === location.origin) {
+    if (url.pathname.includes('/data/depth/') && url.pathname.endsWith('.png')) { // grilles de profondeur : gardées hors des mises à jour
+      e.respondWith(caches.open(DEPTH).then(async c => {
+        const hit = await c.match(req, { ignoreSearch: true });
+        if (hit) return hit;
+        const r = await fetch(req); if (r.ok) c.put(req, r.clone()).catch(() => { });
+        return r;
+      }));
+      return;
+    }
     // coquille : cache d'abord, mise à jour en arrière-plan
     e.respondWith(caches.open(SHELL).then(async c => {
       const hit = await c.match(req, { ignoreSearch: true });
-      const net = fetch(req).then(r => { if (r.ok) c.put(req, r.clone()); return r; }).catch(() => hit);
+      const net = fetch(req).then(r => { if (r.ok) c.put(req, r.clone()).catch(() => { }); return r; }).catch(() => hit);
       return hit || net;
     }));
     return;
   }
   if (TILE_HOSTS.includes(url.hostname)) {
-    e.respondWith(caches.open(TILES).then(async c => {
-      const hit = await c.match(req);
+    e.respondWith((async () => {
+      const hit = await caches.match(req.url, { ignoreVary: true });   // zones préparées hors ligne ou tuiles déjà vues
       if (hit) return hit;
-      try { const r = await fetch(req); if (r.ok || r.type === 'opaque') { c.put(req, r.clone()); trim(c); } return r; }
-      catch { return hit || Response.error(); }
-    }));
+      let r;
+      if (!noCors.has(url.hostname)) {
+        try { r = await fetch(req.url, { mode: 'cors', credentials: 'omit' }); }   // réponse lisible : pas de surcoût de stockage
+        catch { noCors.add(url.hostname); }
+      }
+      if (!r) { try { r = await fetch(req); } catch { return Response.error(); } }
+      if (r.ok || r.type === 'opaque') caches.open(TILES).then(c => c.put(req.url, r.clone()).then(() => trim(c))).catch(() => { });
+      return r;
+    })());
     return;
   }
-  if (url.hostname === 'wmts.marine.copernicus.eu') {   // image satellite du jour : réseau d'abord
-    e.respondWith(fetch(req).then(r => { const cl = r.clone(); caches.open(DATA).then(c => c.put(req, cl)); return r; })
-      .catch(() => caches.open(DATA).then(c => c.match(req)).then(r => r || Response.error())));
-    return;
-  }
-  if (url.hostname.endsWith('open-meteo.com')) {
-    e.respondWith(fetch(req).then(r => { const cl = r.clone(); caches.open(DATA).then(c => c.put(req, cl)); return r; })
-      .catch(() => caches.open(DATA).then(c => c.match(req)).then(r => r || Response.error())));
-  }
+  if (url.hostname === 'wmts.marine.copernicus.eu' || url.hostname.endsWith('open-meteo.com')) { e.respondWith(networkFirst(req, DATA)); return; }
+  if (url.hostname.startsWith('overpass')) { e.respondWith(fetch(req)); }
+});
+
+// ------------------------------------------------------------------ alerte du week-end
+function idb(store, mode, fn) {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open('spots-chasse', 1);
+    r.onupgradeneeded = () => { for (const s of ['kv', 'catches', 'outings', 'edits', 'myspots', 'photos']) if (!r.result.objectStoreNames.contains(s)) r.result.createObjectStore(s, { keyPath: s === 'kv' ? 'k' : 'id' }); };
+    r.onerror = () => rej(r.error);
+    r.onsuccess = () => {
+      const t = r.result.transaction(store, mode), q = fn(t.objectStore(store));
+      q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error);
+    };
+  });
+}
+const kvGet = async k => (await idb('kv', 'readonly', s => s.get(k)))?.v;
+const kvSet = (k, v) => idb('kv', 'readwrite', s => s.put({ k, v }));
+async function jsonData(u) {
+  const hit = await caches.match(u, { ignoreSearch: true });
+  return (hit || await fetch(u)).json();
+}
+async function weekendCheck(force) {
+  const C = self.Core, now = Date.now();
+  const settings = await kvGet('settings') || {};
+  if (!force && !settings.alert?.on) return;
+  const day = C.ymd(now), wd = new Date(C.midnight(day) + 12 * C.H).getUTCDay(), hour = (now - C.midnight(day)) / C.H;
+  if (!force && !((wd === 4 && hour >= 17) || wd === 5 || (wd === 6 && hour < 9))) return;
+  const key = C.weekendDays(now)[0];
+  if (!force && await kvGet('alertSent') === key) return;
+  const [spots, tides, currents] = await Promise.all(['data/spots.geojson', 'data/tides.json', 'data/currents.json'].map(jsonData));
+  C.Tides.init(tides); C.Cur.init(currents);
+  const byId = new Map(), all = [];
+  for (const f of spots.features) { f.properties.sector = C.sectorOf(f.properties.lat, f.properties.lon); byId.set(f.properties.id, f); all.push(f.properties); }
+  await C.Wx.load(true);
+  const edits = new Map((await idb('edits', 'readonly', s => s.getAll())).map(e => [e.id, e]));
+  const favs = new Set(await kvGet('favs') || []), level = settings.level || 'debutant', type = settings.alert?.type || 'fav';
+  const favList = all.filter(p => favs.has(p.id));
+  const cands = type === 'fav' && favList.length ? favList
+    : all.filter(p => (type === 'fav' || p.type === type) && C.LV_ORDER.indexOf(p.level) <= C.LV_ORDER.indexOf(level));
+  const sum = C.weekendSummary(cands, level, { edits, byId }, now);
+  await self.registration.showNotification('Ce week-end', { body: C.summaryText(sum), icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', tag: 'weekend', data: { go: 'v-conseil' } });
+  if (!force) await kvSet('alertSent', key);
+}
+self.addEventListener('periodicsync', e => { if (e.tag === 'weekend') e.waitUntil(weekendCheck(false).catch(() => { })); });
+self.addEventListener('message', e => { if (e.data?.cmd === 'weekend') e.waitUntil(weekendCheck(true).catch(() => { })); });
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(cs => {
+    for (const c of cs) { c.postMessage({ go: e.notification.data?.go || 'v-carte' }); return c.focus(); }
+    return self.clients.openWindow(e.notification.data?.go === 'v-conseil' ? './#conseil' : './');
+  }));
 });

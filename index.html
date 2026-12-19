@@ -21,7 +21,7 @@
     <svg viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="M12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Zm7.4-2.5.1-1-.1-1 2.1-1.6-2-3.5-2.5 1a7.6 7.6 0 0 0-1.7-1L15 3h-4l-.4 2.9c-.6.3-1.2.6-1.7 1l-2.5-1-2 3.5L6.5 11l-.1 1 .1 1-2.1 1.6 2 3.5 2.5-1c.5.4 1.1.7 1.7 1L11 21h4l.4-2.9c.6-.3 1.2-.6 1.7-1l2.5 1 2-3.5Z"/></svg>
   </button>
 </header>
-
+<div id="depart-banner" class="banner hidden" role="status"></div>
 <main>
   <!-- CARTE -->
   <section id="v-carte" class="view active">
@@ -38,6 +38,17 @@
       <button id="btn-loc" class="fab" type="button" aria-label="Ma position">
         <svg viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Zm9 3h-2.1A7 7 0 0 0 13 5.1V3h-2v2.1A7 7 0 0 0 5.1 11H3v2h2.1a7 7 0 0 0 5.9 5.9V21h2v-2.1a7 7 0 0 0 5.9-5.9H21v-2Zm-9 6a5 5 0 1 1 0-10 5 5 0 0 1 0 10Z"/></svg>
       </button>
+    </div>
+    <div id="route-panel" class="routep hidden">
+      <div class="row between"><b>Trajet</b>
+        <select id="rt-when" aria-label="Profondeur à quel moment">
+          <option value="now">Profondeur maintenant</option>
+          <option value="bm">À la prochaine basse mer</option>
+          <option value="pm">À la prochaine pleine mer</option>
+        </select></div>
+      <div id="rt-info" class="small"></div>
+      <canvas id="rt-canvas" class="tide prof" aria-label="Profil du fond le long du trajet"></canvas>
+      <div class="actions"><button id="rt-undo" class="btn" type="button">Annuler le point</button><button id="rt-close" class="btn primary" type="button">Terminer</button></div>
     </div>
     <div id="sheet" class="sheet hidden" role="dialog" aria-modal="false">
       <button class="sheet-close" type="button" aria-label="Fermer">×</button>
@@ -77,10 +88,11 @@
       </div>
       <button id="c-go" class="btn primary" type="button">Calculer</button>
       <p id="c-status" class="muted"></p>
+      <div id="c-weekend" class="card hidden"></div>
       <div id="c-tide" class="card hidden"></div>
       <div id="c-sectors" class="sectors"></div>
       <ol id="c-results" class="results"></ol>
-      <p class="muted small">Le score combine la profondeur réelle au créneau (sonde + marée), le vent et la houle selon l'exposition du spot, le courant et la houle des 48 h passées (risque d'eau trouble). Il ne remplace ni l'avis d'un moniteur ni l'observation sur place.</p>
+      <p class="muted small">Le score combine la profondeur réelle au créneau (sonde + marée), le vent et la houle selon l'exposition du spot, le courant à l'heure dite (atlas Shom), la visibilité estimée et vos prises passées. Il ne remplace ni l'avis d'un moniteur ni l'observation sur place.</p>
     </div>
   </section>
 
@@ -91,8 +103,10 @@
         <h2>Carnet de prises</h2>
         <button id="k-add" class="btn primary" type="button">+ Prise</button>
       </div>
+      <div id="k-backup"></div>
       <div id="k-today" class="card"></div>
       <div id="k-stats" class="card"></div>
+      <div id="k-analyse" class="card hidden"></div>
       <ul id="k-list" class="list"></ul>
     </div>
   </section>
@@ -101,12 +115,15 @@
   <section id="v-sorties" class="view">
     <div class="pad">
       <h2>Sorties</h2>
+      <div id="o-backup"></div>
       <div id="o-current" class="card"></div>
       <div class="row wrap">
-        <button id="o-start" class="btn primary" type="button">Démarrer une sortie</button>
+        <button id="o-depart" class="btn primary" type="button">Je pars : prévenir un proche</button>
+        <button id="o-start" class="btn" type="button">Démarrer une sortie</button>
         <label class="btn" for="o-gpx">Importer un GPX</label>
         <input id="o-gpx" type="file" accept=".gpx,application/gpx+xml,application/xml,text/xml" hidden>
       </div>
+      <button id="o-offline" class="btn" type="button">Préparer hors ligne la zone affichée sur la carte</button>
       <p class="muted small">Le suivi GPS du téléphone ne fonctionne qu'écran allumé, app ouverte. Pour la trace complète, enregistrez la sortie en « nage en eau libre » sur la montre, exportez le GPX depuis Garmin Connect et importez-le ici.</p>
       <ul id="o-list" class="list"></ul>
     </div>
@@ -124,13 +141,32 @@
         </select>
       </label>
       <h3>Sauvegarde</h3>
-      <p class="muted small">Vos prises, sorties, spots et observations restent dans ce téléphone. Exportez régulièrement une sauvegarde.</p>
+      <p class="muted small">Vos prises, sorties, spots et observations restent dans ce téléphone. « Sauvegarder » ouvre le menu de partage : choisissez Drive (ou votre messagerie) pour garder une copie hors du téléphone.</p>
+      <p id="s-backup-status" class="small"></p>
       <div class="row wrap">
+        <button id="s-backup" class="btn primary" type="button">Sauvegarder (Drive, e-mail…)</button>
         <button id="s-export" class="btn" type="button">Exporter (JSON)</button>
         <button id="s-csv" class="btn" type="button">Exporter les prises (CSV)</button>
         <label class="btn" for="s-import">Importer une sauvegarde</label>
-        <input id="s-import" type="file" accept="application/json,.json" hidden>
+        <input id="s-import" type="file" accept="application/json,.json,text/plain,.txt" hidden>
       </div>
+      <h3>Alerte du week-end</h3>
+      <p class="muted small">Le jeudi soir, une notification donne les meilleurs créneaux du week-end sur vos spots favoris (ou, sans favoris, sur les spots de votre niveau).</p>
+      <label class="check"><input type="checkbox" id="s-alert"> Activer l'alerte</label>
+      <label class="field">Spots à suivre
+        <select id="s-alert-type">
+          <option value="fav">Mes favoris</option>
+          <option value="sj">Saint-Jacques</option>
+          <option value="homard">Homards / crustacés</option>
+          <option value="poisson">Poissons</option>
+        </select>
+      </label>
+      <p id="s-alert-status" class="small"></p>
+      <button id="s-alert-test" class="btn" type="button">Voir le résumé maintenant</button>
+      <h3>Hors ligne</h3>
+      <p class="muted small">Les marées, courants, profondeurs et spots marchent sans réseau. Pour la photo aérienne, la météo et les accès, préparez la zone avant de partir (bouton dans la fiche d'un spot ou dans Sorties).</p>
+      <p id="s-offline" class="small"></p>
+      <button id="s-offline-clear" class="btn" type="button">Supprimer les zones téléchargées</button>
       <h3>Règles de pêche</h3>
       <p class="muted small">Tailles minimales, quotas et périodes utilisés par le carnet. Vérifiez-les chaque saison auprès de la DDTM de la Manche et corrigez-les ici si besoin.</p>
       <textarea id="s-rules" rows="12" spellcheck="false"></textarea>
@@ -163,6 +199,7 @@
 <div id="toast" class="toast hidden" role="status"></div>
 
 <script src="vendor/leaflet/leaflet.js"></script>
+<script src="core.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

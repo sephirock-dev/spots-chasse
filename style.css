@@ -104,3 +104,22 @@ canvas.tide { width: 100%; height: 150px; display: block; }
 .my-pos { width: 18px; height: 18px; border-radius: 50%; background: #1c7ed6; border: 3px solid #fff; box-shadow: 0 0 0 2px rgba(28,126,214,.4); }
 .my-spot { width: 22px; height: 22px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.4); }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* v3 : bandeau départ, trajet, accès, statistiques */
+.banner { position: fixed; left: 0; right: 0; top: calc(var(--top) + env(safe-area-inset-top, 0px)); height: 48px; z-index: 1200; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 4px 8px 4px 12px; background: #e7f5ff; border-bottom: 1px solid #a5d8ff; font-size: 14px; line-height: 1.25; }
+body.has-banner main { top: calc(var(--top) + 48px + env(safe-area-inset-top, 0px)); }
+.banner.late { background: #ffe3e3; border-color: #ffa8a8; }
+.banner .btn { min-height: 36px; padding: 4px 12px; }
+.routep { position: absolute; left: 0; right: 0; bottom: 0; z-index: 1050; background: #fff; border-radius: 16px 16px 0 0; box-shadow: 0 -4px 18px rgba(0,0,0,.18); padding: 10px 14px 12px; }
+.routep select { font-size: 14px; padding: 4px 6px; max-width: 60%; }
+.route-open .fabs, .route-open .count { display: none; }
+canvas.tide.cur { height: 110px; margin-top: 6px; }
+canvas.tide.prof { height: 120px; margin-top: 6px; }
+.bad { color: var(--bad); font-weight: 700; }
+.acc-ico { width: 26px; height: 26px; border-radius: 50%; background: #0b7285; color: #fff; display: grid; place-items: center; font-weight: 800; font-size: 14px; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.4); }
+.acc-ico.p { background: #1864ab; }
+.minibar { display: inline-block; height: 8px; background: #74c0fc; border-radius: 4px; vertical-align: middle; }
+.progress { height: 10px; background: #e9ecef; border-radius: 5px; overflow: hidden; }
+.progress span { display: block; height: 100%; width: 0; background: var(--sea2); transition: width .2s; }
+.check { display: flex; align-items: center; gap: 8px; margin: 8px 0; }
+.depth-pop .actions { margin-top: 8px; } .depth-pop .btn { min-height: 38px; padding: 6px 10px; font-size: 14px; }

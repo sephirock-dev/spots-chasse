@@ -8,15 +8,21 @@ Sur Android, ouvrez l'adresse dans Chrome puis menu ⋮ → « Installer l'appli
 ## Fonctions
 
 - **Carte des spots** : 1 254 zones classées Saint-Jacques, homard ou poisson, et par niveau (débutant, intermédiaire, confirmé). Filtres par type, « faible profondeur » et « vérifiés ». Fond photo aérienne IGN ou OpenStreetMap, couches Shom (relief Litto3D, natures de fond), balisage OpenSeaMap, zones réglementées, épaves, câbles.
-- **Fiche spot** : profondeur réelle maintenant et à la prochaine basse mer (sonde + marée), composition du fond, relief, courant maximal, exposition au vent.
+- **Fiche spot** : profondeur réelle maintenant et à la prochaine basse mer (sonde + marée), courant heure par heure avec les étales du jour, visibilité estimée, accès depuis la terre, composition du fond, relief, courant maximal, exposition au vent. Boutons « Je pars ici », « Favori », « Préparer hors ligne ».
+- **Courants** : atlas de courants de marée 2D du Shom (Manche, maille 2 km, pleine mer de Cherbourg ± 6 h, coefficients 45 et 95 interpolés), ramené sur chaque spot à la vitesse maximale Shom de l'endroit. Graphique de 6 h à 22 h, sens du courant et étales ; le Conseil en tient compte à l'heure du créneau.
+- **Profondeur au doigt** : toucher la carte donne la profondeur maintenant, à la prochaine basse mer et à la prochaine pleine mer. « Tracer un trajet » donne la distance, le temps de palmes et le profil du fond. Données : Litto3D (laser, 5 m) et, dans les trous ou plus au large, sondes des levés bathymétriques du Shom (1900-2019) recalées sur Litto3D.
+- **Accès depuis la terre** : plage ou cale la plus proche du spot, parking, toilettes, douche et point d'eau (OpenStreetMap, interrogé en ligne et gardé 60 jours) ; l'itinéraire mène au parking.
+- **Je pars** : message tout prêt (lieu avec lien de carte, heure de retour, binôme, consigne d'alerte avec le 196) envoyé par SMS ou une autre appli ; bandeau « Retour prévu » et bouton « Je suis rentré ».
+- **Hors ligne** : marées, courants, profondeurs et spots marchent sans réseau ; « Préparer hors ligne » télécharge la photo aérienne IGN sur 2,5 km autour, la météo et les accès.
+- **Favoris et alerte du week-end** : étoile dans la fiche, filtre « ★ Favoris », résumé du week-end en haut du Conseil du jeudi au dimanche, notification le jeudi soir (synchronisation périodique, app installée).
 - **Après plongée** : on note le fond observé, ce qu'on a vu, la visibilité ; le spot passe en « vérifié » et le conseil en tient compte.
 - **Visibilité estimée** (fiche, conseil, bouton « Visibilité » de la carte) : aucune prévision de visibilité sous-marine n'existe, l'app l'estime à partir de la houle des 72 h passées sur le spot (selon son exposition, sa profondeur et son fond), de la pluie des 48 h, du coefficient de marée et de la saison du plancton, puis la corrige avec les visibilités notées après plongée (même spot ou spots voisins, pendant 4 jours). Catégories : bonne (> 5 m), moyenne (3 à 5 m), médiocre (1,5 à 3 m), mauvaise (< 1,5 m).
 - **Transparence satellite** : couche « Transparence de l'eau (satellite) » et valeur dans la fiche, d'après la profondeur de Secchi Copernicus Marine (OCEANCOLOUR_ATL_BGC_L3_NRT_009_111, maille 1 km, image quotidienne, trous sous les nuages).
 - **Mes spots** : appui long sur la carte pour créer un spot perso.
-- **Conseil** : classement des spots pour aujourd'hui, demain ou après-demain selon la cible et le niveau, avec le meilleur créneau. Combine profondeur réelle, vent et houle (Open-Meteo, modèle AROME), exposition du spot, courant (coefficient) et houle des 48 h passées (risque d'eau trouble). Créneaux de jour uniquement.
-- **Carnet de prises** : espèce, nombre, taille, photo, spot ; alertes taille minimale, quota du jour et période de fermeture. Règles modifiables dans les réglages.
+- **Conseil** : classement des spots sur 5 jours selon la cible et le niveau, avec le meilleur créneau. Combine profondeur réelle, vent et houle (Open-Meteo, modèles Météo-France), exposition du spot, courant à l'heure dite, visibilité estimée et vos prises passées. Créneaux de jour uniquement.
+- **Carnet de prises** : espèce, nombre, taille, photo, spot ; alertes taille minimale, quota du jour et période de fermeture. Règles modifiables dans les réglages. Chaque prise est placée sur la trace GPS de la sortie (ou du GPX importé ensuite) et garde les conditions du moment (coefficient, marée, vent, houle, courant, visibilité) ; couche « Mes prises » et statistiques (espèces, meilleurs spots, conditions de réussite à partir de 5 prises).
 - **Sorties** : trace GPS du téléphone (écran allumé) ou import d'un GPX (montre Garmin, mode nage en eau libre) ; spots traversés et prises associées.
-- **Sauvegarde** : export/import JSON complet, export CSV des prises.
+- **Sauvegarde** : stockage protégé contre le nettoyage automatique de Chrome, rappel quand des données ne sont pas sauvegardées, « Sauvegarder » vers Drive ou une messagerie (fichier .txt au format JSON), export/import JSON complet, export CSV des prises.
 
 Les données personnelles (prises, photos, sorties, observations) restent dans le téléphone (IndexedDB). Le dépôt et le site sont publics : ils ne contiennent que le code et des données publiques.
 
@@ -50,7 +56,17 @@ python3 pipeline/get_refmar.py   # observations marégraphiques
 python3 pipeline/spots.py
 python3 pipeline/tides_ports.py
 python3 pipeline/layers.py
+pip install netCDF4 pandas pillow
+python3 pipeline/currents.py     # atlas de courants Shom (ATLASCOURANTS2D_NETCDF_MANCHE) -> data/currents.json
+python3 pipeline/mosaic.py       # grille Litto3D 5 m en cache
+python3 pipeline/soundings.py    # levés bathymétriques Shom de la zone (paquets LEVES_BATHY_*) -> grille 5 m
+python3 pipeline/crosscheck.py   # comparaison levés / Litto3D
+python3 pipeline/depth_tiles.py  # data/depth/*.png (profondeur au doigt)
 ```
+
+### Contrôle des profondeurs
+
+`pipeline/crosscheck.py` compare les sondes des levés du Shom avec les profondeurs de l'app (Litto3D converti au zéro hydrographique). Sur les levés postérieurs à 2000 (113 000 cellules de 5 m, surtout entre Diélette et Flamanville), les levés sont en médiane 22 cm moins profonds, et la moitié des écarts tient dans ±19 cm autour de cette médiane. Par secteur : Cherbourg −0,19 m, Diélette −0,21 m, Saint-Vaast −0,36 m, Barfleur −0,75 m.
 
 ## Sources et licences
 
@@ -58,6 +74,9 @@ python3 pipeline/layers.py
 - Épaves et obstructions, câbles et conduites : © Shom, CC BY-SA 4.0 (les fichiers `data/epaves.geojson` et `data/cables.geojson` sont redistribués sous la même licence).
 - Observations marégraphiques : © Shom (REFMAR).
 - Courants de marée 2D (vitesses maximales) : © Shom, utilisés uniquement pour un indicateur.
+- Atlas de courants de marée 2D au format netcdf : Shom, 2026, https://dx.doi.org/10.17183/ATLASCOURANTS2D_NETCDF, Licence Ouverte 2.0.
+- Levés bathymétriques : © Shom, Licence Ouverte 2.0 (DOI http://dx.doi.org/10.17183/S + numéro du levé).
+- Accès (plages, cales, parkings, sanitaires) : © contributeurs OpenStreetMap, ODbL, interrogés en ligne via l'API Overpass.
 - Météo et vagues : Open-Meteo (Météo-France AROME et modèles de vagues), CC BY 4.0.
 - Fonds de carte : © IGN, © contributeurs OpenStreetMap ; balisage © OpenSeaMap.
 - Leaflet 1.9.4 (BSD-2-Clause).
