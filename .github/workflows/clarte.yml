@@ -1,0 +1,44 @@
+# Clarté de l'eau par satellite (profondeur de Secchi, Copernicus Marine) pour chaque spot.
+# Tourne trois fois par jour et publie clarte.json (+ log.txt) sur la branche « clarte », lue par l'app.
+name: Clarté satellite
+on:
+  schedule:
+    - cron: '23 6,12,18 * * *'
+  push:
+    branches: [main]
+    paths:
+      - 'satellite/**'
+      - '.github/workflows/clarte.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: clarte
+  cancel-in-progress: false
+jobs:
+  clarte:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install --quiet numpy pillow requests
+      - name: Lire les valeurs satellite
+        continue-on-error: true
+        run: python satellite/clarte.py out
+      - name: Publier sur la branche clarte
+        if: always()
+        run: |
+          mkdir -p out
+          [ -f out/log.txt ] || echo "pas de journal" > out/log.txt
+          if [ ! -f out/clarte.json ]; then
+            git fetch -q --depth 1 origin clarte && git show FETCH_HEAD:clarte.json > out/clarte.json || rm -f out/clarte.json
+          fi
+          echo "$GITHUB_SHA" > out/COMMIT.txt
+          cd out
+          git init -q -b clarte
+          git add -A
+          git -c user.name="github-actions" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qm "Clarté satellite $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" clarte
