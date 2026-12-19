@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Spots chasse</title>
+<meta name="description" content="Spots de chasse sous-marine et de Saint-Jacques du Nord-Cotentin, carnet de prises, sorties et conseil météo-marée.">
+<meta name="theme-color" content="#0b3954">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header id="top">
+  <h1>Spots chasse</h1>
+  <span id="net" class="pill hidden">Hors ligne</span>
+  <button id="btn-install" class="pill hidden" type="button">Installer</button>
+  <button id="btn-settings" class="icon-btn" type="button" aria-label="Réglages">
+    <svg viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="M12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Zm7.4-2.5.1-1-.1-1 2.1-1.6-2-3.5-2.5 1a7.6 7.6 0 0 0-1.7-1L15 3h-4l-.4 2.9c-.6.3-1.2.6-1.7 1l-2.5-1-2 3.5L6.5 11l-.1 1 .1 1-2.1 1.6 2 3.5 2.5-1c.5.4 1.1.7 1.7 1L11 21h4l.4-2.9c.6-.3 1.2-.6 1.7-1l2.5 1 2-3.5Z"/></svg>
+  </button>
+</header>
+
+<main>
+  <!-- CARTE -->
+  <section id="v-carte" class="view active">
+    <div id="map"></div>
+    <div id="filters">
+      <div class="chips" id="f-type"></div>
+      <div class="chips" id="f-level"></div>
+    </div>
+    <div id="legend-count" class="count"></div>
+    <div class="fabs">
+      <button id="btn-layers" class="fab" type="button" aria-label="Couches">
+        <svg viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="m12 3 10 5-10 5L2 8l10-5Zm-7.8 8.9L12 15.8l7.8-3.9L22 13l-10 5-10-5 2.2-1.1Zm0 4L12 19.8l7.8-3.9L22 17l-10 5-10-5 2.2-1.1Z"/></svg>
+      </button>
+      <button id="btn-loc" class="fab" type="button" aria-label="Ma position">
+        <svg viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Zm9 3h-2.1A7 7 0 0 0 13 5.1V3h-2v2.1A7 7 0 0 0 5.1 11H3v2h2.1a7 7 0 0 0 5.9 5.9V21h2v-2.1a7 7 0 0 0 5.9-5.9H21v-2Zm-9 6a5 5 0 1 1 0-10 5 5 0 0 1 0 10Z"/></svg>
+      </button>
+    </div>
+    <div id="sheet" class="sheet hidden" role="dialog" aria-modal="false">
+      <button class="sheet-close" type="button" aria-label="Fermer">×</button>
+      <div class="sheet-body"></div>
+    </div>
+  </section>
+
+  <!-- CONSEIL -->
+  <section id="v-conseil" class="view">
+    <div class="pad">
+      <h2>Où aller ?</h2>
+      <div class="row wrap">
+        <label class="field">Jour
+          <select id="c-day"></select>
+        </label>
+        <label class="field">Créneau
+          <select id="c-slot">
+            <option value="jour">Toute la journée</option>
+            <option value="matin">Matin</option>
+            <option value="aprem">Après-midi</option>
+          </select>
+        </label>
+        <label class="field">Cible
+          <select id="c-type">
+            <option value="sj">Saint-Jacques</option>
+            <option value="homard">Homards / crustacés</option>
+            <option value="poisson">Poissons</option>
+          </select>
+        </label>
+        <label class="field">Niveau
+          <select id="c-level">
+            <option value="debutant">Débutant</option>
+            <option value="intermediaire">Intermédiaire</option>
+            <option value="confirme">Confirmé</option>
+          </select>
+        </label>
+      </div>
+      <button id="c-go" class="btn primary" type="button">Calculer</button>
+      <p id="c-status" class="muted"></p>
+      <div id="c-tide" class="card hidden"></div>
+      <div id="c-sectors" class="sectors"></div>
+      <ol id="c-results" class="results"></ol>
+      <p class="muted small">Le score combine la profondeur réelle au créneau (sonde + marée), le vent et la houle selon l'exposition du spot, le courant et la houle des 48 h passées (risque d'eau trouble). Il ne remplace ni l'avis d'un moniteur ni l'observation sur place.</p>
+    </div>
+  </section>
+
+  <!-- CARNET -->
+  <section id="v-carnet" class="view">
+    <div class="pad">
+      <div class="row between">
+        <h2>Carnet de prises</h2>
+        <button id="k-add" class="btn primary" type="button">+ Prise</button>
+      </div>
+      <div id="k-today" class="card"></div>
+      <div id="k-stats" class="card"></div>
+      <ul id="k-list" class="list"></ul>
+    </div>
+  </section>
+
+  <!-- SORTIES -->
+  <section id="v-sorties" class="view">
+    <div class="pad">
+      <h2>Sorties</h2>
+      <div id="o-current" class="card"></div>
+      <div class="row wrap">
+        <button id="o-start" class="btn primary" type="button">Démarrer une sortie</button>
+        <label class="btn" for="o-gpx">Importer un GPX</label>
+        <input id="o-gpx" type="file" accept=".gpx,application/gpx+xml,application/xml,text/xml" hidden>
+      </div>
+      <p class="muted small">Le suivi GPS du téléphone ne fonctionne qu'écran allumé, app ouverte. Pour la trace complète, enregistrez la sortie en « nage en eau libre » sur la montre, exportez le GPX depuis Garmin Connect et importez-le ici.</p>
+      <ul id="o-list" class="list"></ul>
+    </div>
+  </section>
+
+  <!-- RÉGLAGES -->
+  <section id="v-reglages" class="view">
+    <div class="pad">
+      <h2>Réglages</h2>
+      <label class="field">Mon niveau
+        <select id="s-level">
+          <option value="debutant">Débutant</option>
+          <option value="intermediaire">Intermédiaire</option>
+          <option value="confirme">Confirmé</option>
+        </select>
+      </label>
+      <h3>Sauvegarde</h3>
+      <p class="muted small">Vos prises, sorties, spots et observations restent dans ce téléphone. Exportez régulièrement une sauvegarde.</p>
+      <div class="row wrap">
+        <button id="s-export" class="btn" type="button">Exporter (JSON)</button>
+        <button id="s-csv" class="btn" type="button">Exporter les prises (CSV)</button>
+        <label class="btn" for="s-import">Importer une sauvegarde</label>
+        <input id="s-import" type="file" accept="application/json,.json" hidden>
+      </div>
+      <h3>Règles de pêche</h3>
+      <p class="muted small">Tailles minimales, quotas et périodes utilisés par le carnet. Vérifiez-les chaque saison auprès de la DDTM de la Manche et corrigez-les ici si besoin.</p>
+      <textarea id="s-rules" rows="12" spellcheck="false"></textarea>
+      <div class="row wrap">
+        <button id="s-rules-save" class="btn" type="button">Enregistrer les règles</button>
+        <button id="s-rules-reset" class="btn" type="button">Revenir aux valeurs par défaut</button>
+      </div>
+      <h3>Sources et limites</h3>
+      <div id="s-about" class="small"></div>
+      <h3>Données</h3>
+      <button id="s-wipe" class="btn danger" type="button">Effacer toutes mes données</button>
+    </div>
+  </section>
+</main>
+
+<nav id="tabs">
+  <button data-view="v-carte" class="active" type="button">
+    <svg viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="m15 5-6-2-6 2v16l6-2 6 2 6-2V3l-6 2Zm0 13.9-6-2V5.1l6 2v11.8Z"/></svg>Carte</button>
+  <button data-view="v-conseil" type="button">
+    <svg viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="M3 14c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 3 2v2c-.5 0-1.2-.5-3-.5-2 0-2.5 2-5 2s-2.5-2-5-2-2.5 2-5 2v-2Zm0 4c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 3 2v2c-.5 0-1.2-.5-3-.5-2 0-2.5 2-5 2s-2.5-2-5-2-2.5 2-5 2v-2ZM12 2l1.5 4.5L18 8l-4.5 1.5L12 14l-1.5-4.5L6 8l4.5-1.5L12 2Z"/></svg>Conseil</button>
+  <button data-view="v-carnet" type="button">
+    <svg viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="M3 12c3-4 7-6 11-6 2.5 0 4.6.9 6 2l2-2v12l-2-2c-1.4 1.1-3.5 2-6 2-4 0-8-2-11-6Zm13-1.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Z"/></svg>Carnet</button>
+  <button data-view="v-sorties" type="button">
+    <svg viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="M12 2a7 7 0 0 1 7 7c0 5-7 13-7 13S5 14 5 9a7 7 0 0 1 7-7Zm0 4.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5Z"/></svg>Sorties</button>
+</nav>
+
+<div id="modal" class="modal hidden" role="dialog" aria-modal="true">
+  <div class="modal-box"></div>
+</div>
+<div id="toast" class="toast hidden" role="status"></div>
+
+<script src="vendor/leaflet/leaflet.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

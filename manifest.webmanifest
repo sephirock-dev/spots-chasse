@@ -1,0 +1,17 @@
+{
+  "name": "Spots chasse – Nord-Cotentin",
+  "short_name": "Spots chasse",
+  "description": "Spots de chasse sous-marine et de Saint-Jacques, carnet de prises, sorties et conseil météo-marée.",
+  "lang": "fr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0b3954",
+  "theme_color": "#0b3954",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
