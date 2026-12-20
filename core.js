@@ -519,6 +519,18 @@
     }).join(' · ');
   }
 
+  // textes de notification : l'essentiel dans le titre, Android n'affichant qu'une ligne de texte
+  function notifWeekend(sum) {
+    if (!sum.length) return { title: 'Ce week-end', body: 'Rien de favorable sur vos spots, pour votre niveau.' };
+    const it = sum.map(d => { const b = d.top[0]; return `${weekday(midnight(d.day) + 12 * H).slice(0, 3)}. ${fmtTime(b.best.t)} ${b.p.name} (${Math.round(b.best.score)}/100)`; });
+    return { title: 'Ce week-end : ' + it[0], body: it.length > 1 ? it.slice(1).join(' · ') : `Visibilité ${visTxt(sum[0].top[0].best.vis.m)}` };
+  }
+  function notifGreen(list) {
+    if (!list.length) return { title: 'Ça passe au vert', body: 'Aucun créneau favorable dans les 4 prochains jours.' };
+    const g = list[0], n = list.length - 1;
+    return { title: `Ça passe au vert : ${g.p.name}`, body: `${dayLabel(g.best.t)} à ${fmtTime(g.best.t)}, ${Math.round(g.best.score)}/100, visibilité ${visTxt(g.best.vis.m)}` + (n ? ` · et ${n} autre${n > 1 ? 's' : ''}` : '') };
+  }
+
   // ------------------------------------------------------------------ bande des 300 m (comptée depuis le bord de l'eau)
   const EDGE_H = [0, 1.5, 3, 4.5, 6];
   function edgeAt(p, ms) { // distance (m) du spot au bord de l'eau à l'heure dite
@@ -556,7 +568,7 @@
     }
     return out.sort((a, b) => a.best.t - b.best.t);
   }
-  const dayLabel = t => `${weekday(t)} ${+ymd(t).slice(8)}`;
+  function dayLabel(t) { return `${weekday(t)} ${+ymd(t).slice(8)}`; }
   function greenText(list) {
     return list.slice(0, 3).map(g => `${g.p.name} : ${dayLabel(g.best.t)} à ${fmtTime(g.best.t)} (${Math.round(g.best.score)}/100, visibilité ${visTxt(g.best.vis.m)})`).join(' · ')
       + (list.length > 3 ? ` · et ${list.length - 3} autre${list.length > 4 ? 's' : ''}` : '');
@@ -564,5 +576,5 @@
 
   G.Core = { getJSON, clamp, TZ, H, fr1, tzOffset, ymd, midnight, mmdd, fmtTime, haversine, DIRS16, DIRS8, dirName, LEVEL, LV_ORDER, TYPE_LABEL,
     Tides, Cur, SECTORS, sectorOf, Wx, openness, exposureText, currentText, VIS_CAT, visCat, visToIdx, ageText, nearbyObs, visiAt, LV, scoreAt,
-    dayBest, weekendDays, weekendSummary, summaryText, visiModel, Sat, idxToVis, visTxt, edgeAt, GREEN, ORANGE, verdict, daysStrip, greenSlots, greenText, dayLabel, weekday, WX_DAYS };
+    dayBest, weekendDays, weekendSummary, summaryText, visiModel, Sat, idxToVis, visTxt, edgeAt, GREEN, ORANGE, verdict, daysStrip, greenSlots, greenText, dayLabel, weekday, WX_DAYS, notifWeekend, notifGreen };
 })();

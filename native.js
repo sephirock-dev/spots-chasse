@@ -6,11 +6,26 @@
   const C = window.Capacitor;
   const isNative = !!(C && typeof C.isNativePlatform === 'function' && C.isNativePlatform());
   const cache = {};
+  // noms des modules natifs tels que le pont Capacitor les expose (Capacitor.Plugins[nom])
+  const NAMES = { BackgroundRunner: ['CapacitorBackgroundRunner', 'BackgroundRunner'] };
   const P = name => {
     if (!isNative) return null;
-    if (!cache[name]) cache[name] = (C.Plugins && C.Plugins[name]) || (C.registerPlugin && C.registerPlugin(name));
-    return cache[name];
+    if (!cache[name]) {
+      const names = NAMES[name] || [name];
+      for (const n of names) if (C.Plugins && C.Plugins[n]) { cache[name] = C.Plugins[n]; break; }
+      if (!cache[name] && C.registerPlugin) cache[name] = C.registerPlugin(names[0]);
+    }
+    return cache[name] || null;
   };
+  // appel sans exception immédiate : toujours une promesse, rejetée avec un message clair si le module manque
+  const call = (name, method, args) => {
+    try {
+      const pl = P(name);
+      if (!pl || typeof pl[method] !== 'function') return Promise.reject(new Error(`module ${name} introuvable dans l'app`));
+      return Promise.resolve(pl[method](args));
+    } catch (e) { return Promise.reject(e); }
+  };
+  const withTimeout = (pr, ms, msg) => Promise.race([pr, new Promise((_, rej) => setTimeout(() => rej(new Error(msg)), ms))]);
   const RUNNER = 'io.github.sephirockdev.spotschasse.weekend';
   const DIR = 'SpotsChasse/';
 
@@ -69,8 +84,9 @@
     openUrl(url) { return P('AppLauncher').openUrl({ url }).catch(() => window.open(url, '_blank')); },
 
     // ---------------------------------------------------------------- alerte du week-end (tâche de fond Background Runner)
-    runnerConfig(details) { return P('BackgroundRunner').dispatchEvent({ label: RUNNER, event: 'config', details }); },
-    runnerTest(what = 'weekend') { return P('BackgroundRunner').dispatchEvent({ label: RUNNER, event: 'test', details: { what } }); },
+    runnerConfig(details) { return withTimeout(call('BackgroundRunner', 'dispatchEvent', { label: RUNNER, event: 'config', details }), 20000, 'pas de réponse de la tâche de fond'); },
+    runnerTest(what = 'weekend') { return withTimeout(call('BackgroundRunner', 'dispatchEvent', { label: RUNNER, event: 'test', details: { what } }), 120000, 'pas de réponse de la tâche de fond en 2 min'); },
+    runnerAvailable() { return !!P('BackgroundRunner'); },
 
     // ---------------------------------------------------------------- barres système : icônes claires sur l'en-tête bleu nuit, sombres sur les onglets blancs
     systemBars() {

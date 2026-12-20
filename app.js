@@ -748,10 +748,13 @@
         : 'Pas de créneau favorable dans les 7 jours pour votre niveau.'}</div>`;
     el.onclick = e => { const b = e.target.closest('.sday'); if (!b) return; $('#c-day').value = b.dataset.day; runConseil(); };
   }
-  function greenCompute() {
-    const { cands } = stripCands();
-    return Core.greenSlots(cands, S.settings.level, CTX, Date.now(), 4);
+  function alertCands() { // mêmes spots que la tâche de fond : les favoris, sinon le choix « Spots à suivre »
+    const lvl = S.settings.level, type = S.settings.alert?.type || 'fav';
+    const favs = S.spots.map(f => f.properties).filter(p => S.favs.has(p.id));
+    return type === 'fav' && favs.length ? favs
+      : S.spots.map(f => f.properties).filter(p => (type === 'fav' || p.type === type) && LV_ORDER.indexOf(p.level) <= LV_ORDER.indexOf(lvl));
   }
+  function greenCompute() { return Core.greenSlots(alertCands(), S.settings.level, CTX, Date.now(), 4); }
 
   // ------------------------------------------------------------------ observations après plongée
   // ------------------------------------------------------------------ observations après plongée
@@ -1454,14 +1457,38 @@
     map.fitBounds(L.geoJSON(f).getBounds(), { maxZoom: 16, padding: [40, 40] });
     openSpot(id);
   }
-  function runnerSync() { // envoie à la tâche de fond Android les réglages, les favoris et les visibilités récentes
-    if (!Native.isNative) return;
-    const since = Date.now() - 4 * 24 * H, obs = [];
-    for (const [id, e] of S.edits) {
-      const h = (e.history || []).filter(o => o.visi != null && o.date >= since).map(o => ({ date: o.date, visi: o.visi }));
-      if (h.length) obs.push({ id, history: h });
+  function runnerSync() { // envoie à la tâche de fond Android les réglages, les favoris et les visibilités récentes ; renvoie null ou un message d'erreur
+    if (!Native.isNative) return Promise.resolve(null);
+    try {
+      const since = Date.now() - 4 * 24 * H, obs = [];
+      for (const [id, e] of S.edits) {
+        const h = (e.history || []).filter(o => o.visi != null && o.date >= since).map(o => ({ date: o.date, visi: o.visi }));
+        if (h.length) obs.push({ id, history: h });
+      }
+      return Native.runnerConfig({ on: !!S.settings.alert?.on, green: !!S.settings.green?.on, type: S.settings.alert?.type || 'fav', level: S.settings.level, favs: [...S.favs], obs, k: Sat.k, kN: Sat.kN })
+        .then(() => null, e => { console.warn('tâche de fond', e); return e?.message || String(e); });
+    } catch (e) { console.warn('tâche de fond', e); return Promise.resolve(e?.message || String(e)); }
+  }
+  async function testAlert(what) { // calcule tout de suite dans l'app, puis vérifie la tâche de fond qui envoie la vraie notification
+    const green = what === 'green', st = $(green ? '#s-green-status' : '#s-alert-status');
+    toast('Calcul en cours…');
+    try { await Wx.load(); } catch { }
+    let n;
+    try { n = green ? Core.notifGreen(greenCompute()) : Core.notifWeekend(weekendCompute().sum); }
+    catch (e) { toast('Calcul impossible : ' + (e?.message || e), 6000); return; }
+    toast(`${n.title} · ${n.body}`, 9000);
+    if (!Native.isNative) {
+      if ('Notification' in window && Notification.permission === 'granted') { try { const r = await navigator.serviceWorker?.ready; await r?.showNotification(n.title, { body: n.body, icon: 'icons/icon-192.png', tag: what }); } catch { } }
+      return;
     }
-    Native.runnerConfig({ on: !!S.settings.alert?.on, green: !!S.settings.green?.on, type: S.settings.alert?.type || 'fav', level: S.settings.level, favs: [...S.favs], obs, k: Sat.k, kN: Sat.kN }).catch(() => { });
+    if (!(await Native.notifPermission().catch(() => false))) { st.textContent = 'Notifications refusées : autorisez-les dans les réglages Android (Applications › Spots chasse › Notifications).'; return; }
+    st.textContent = 'Vérification de la tâche de fond (celle qui envoie les alertes quand l\'app est fermée)…';
+    const t0 = Date.now(), err = await runnerSync();
+    if (err) { st.textContent = 'Tâche de fond injoignable : ' + err; return; }
+    try {
+      await Native.runnerTest(green ? 'green' : 'weekend');
+      st.textContent = `Tâche de fond : OK, notification envoyée (calcul en ${Math.max(1, Math.round((Date.now() - t0) / 1000))} s).`;
+    } catch (e) { st.textContent = 'Tâche de fond : ' + (e?.message || e); }
   }
   async function greenToggle(on) {
     S.settings.green = { on };
@@ -1470,8 +1497,8 @@
     const who = S.favs.size ? `vos ${S.favs.size} favori${S.favs.size > 1 ? 's' : ''}` : 'les spots choisis pour l\'alerte du week-end (vous n\'avez pas encore de favori)';
     if (Native.isNative) {
       if (on && !(await Native.notifPermission().catch(() => false))) { st.textContent = 'Notifications refusées : autorisez-les dans les réglages Android de Spots chasse.'; return; }
-      runnerSync();
-      st.textContent = on ? `Alerte activée sur ${who} : vérification en arrière-plan toutes les 6 h environ, une notification par spot et par jour.` : 'Alerte désactivée.';
+      const err = await runnerSync();
+      st.textContent = err ? 'Tâche de fond injoignable : ' + err : on ? `Alerte activée sur ${who} : vérification en arrière-plan toutes les 6 h environ, une notification par spot et par jour.` : 'Alerte désactivée.';
       return;
     }
     if (!on) { if (!S.settings.alert?.on) { try { const r = await navigator.serviceWorker?.ready; await r?.periodicSync?.unregister('weekend'); } catch { } } st.textContent = 'Alerte désactivée.'; return; }
@@ -1489,8 +1516,8 @@
     const st = $('#s-alert-status');
     if (Native.isNative) {
       if (on && !(await Native.notifPermission().catch(() => false))) { st.textContent = 'Notifications refusées : autorisez-les dans les réglages Android de Spots chasse.'; return; }
-      runnerSync();
-      st.textContent = on ? 'Alerte activée : l\'app vérifie en arrière-plan toutes les 6 h environ (Android choisit le moment exact) et vous prévient entre jeudi 17h et samedi matin. Si rien n\'arrive, mettez la batterie de Spots chasse sur « Non restreinte ».' : 'Alerte désactivée.';
+      const err = await runnerSync();
+      st.textContent = err ? 'Tâche de fond injoignable : ' + err : on ? 'Alerte activée : l\'app vérifie en arrière-plan toutes les 6 h environ (Android choisit le moment exact) et vous prévient entre jeudi 17h et samedi matin. Si rien n\'arrive, mettez la batterie de Spots chasse sur « Non restreinte ».' : 'Alerte désactivée.';
       return;
     }
     if (!on) { if (!S.settings.green?.on) { try { const r = await navigator.serviceWorker?.ready; await r?.periodicSync?.unregister('weekend'); } catch { } } st.textContent = 'Alerte désactivée.'; return; }
@@ -1873,28 +1900,9 @@
     $('#s-backup').onclick = backupNow;
     $('#s-alert').onchange = e => alertToggle(e.target.checked);
     $('#s-alert-type').onchange = () => { S.settings.alert = { ...(S.settings.alert || {}), type: $('#s-alert-type').value }; kvSet('settings', S.settings); runnerSync(); };
-    $('#s-alert-test').onclick = async () => {
-      if (Native.isNative) {
-        runnerSync(); toast('Calcul en arrière-plan…');
-        try { const r = await Native.runnerTest(); toast(r?.body || 'Notification envoyée', 7000); } catch (e) { toast('Tâche de fond : ' + (e?.message || e), 6000); }
-        return;
-      }
-      try { await Wx.load(); } catch { }
-      const { sum } = weekendCompute(), body = Core.summaryText(sum);
-      if ('Notification' in window && Notification.permission === 'granted') { const r = await navigator.serviceWorker?.ready; if (r) return r.showNotification('Ce week-end', { body, icon: 'icons/icon-192.png', tag: 'weekend' }); }
-      toast(body, 7000);
-    };
+    $('#s-alert-test').onclick = () => testAlert('weekend');
     $('#s-green').onchange = e => greenToggle(e.target.checked);
-    $('#s-green-test').onclick = async () => {
-      if (Native.isNative) {
-        runnerSync(); toast('Calcul en arrière-plan…');
-        try { const r = await Native.runnerTest('green'); toast(r?.body || 'Rien de favorable', 7000); } catch (e) { toast('Tâche de fond : ' + (e?.message || e), 6000); }
-        return;
-      }
-      try { await Wx.load(); } catch { }
-      const g = greenCompute();
-      toast(g.length ? 'Ça passe au vert : ' + Core.greenText(g) : 'Aucun créneau favorable dans les 4 prochains jours sur ces spots.', 8000);
-    };
+    $('#s-green-test').onclick = () => testAlert('green');
     $('#s-offline-clear').onclick = async () => { if (!confirm('Supprimer les zones téléchargées pour le hors ligne ?')) return; await caches.delete('offline-v1'); await kvSet('offline', []); renderOfflineList(); toast('Zones hors ligne supprimées'); };
     $('#rt-undo').onclick = () => Route.undo();
     $('#rt-close').onclick = () => Route.stop();
@@ -1982,7 +1990,8 @@
     for (const f of S.spots) { f.properties.sector = sectorOf(f.properties.lat, f.properties.lon); S.byId.set(f.properties.id, f); }
     zonesLayer.addData(zones); epavesLayer.addData(epaves); cablesLayer.addData(cables);
     buildFilters(); refreshSpots(); renderMySpots(); renderTracks(); fillDays(); renderCurrent();
-    indexCatches(); renderCatches(); initExtras();
+    indexCatches(); renderCatches();
+    try { initExtras(); } catch (e) { console.error('compléments', e); }
     loadClarte().catch(e => console.warn('clarté satellite', e));
     $('#c-go').onclick = runConseil;
     $('#c-level').onchange = () => { S.settings.level = $('#c-level').value; kvSet('settings', S.settings); };

@@ -35,10 +35,10 @@ async function weekend(force, data) {
   if (!force && kvGet('alertSent') === key) return 'déjà envoyée pour ce week-end';
   const d = data || await loadData(C, cfg);
   const sum = C.weekendSummary(d.cands, d.level, d.ctx, now);
-  const body = C.summaryText(sum);
-  CapacitorNotifications.schedule([{ id: 4242, title: 'Ce week-end', body, largeBody: body, smallIcon: 'ic_stat_spots', autoCancel: true }]);
+  const n = C.notifWeekend(sum);
+  CapacitorNotifications.schedule([{ id: 4242, title: n.title, body: n.body, smallIcon: 'ic_stat_spots', autoCancel: true }]);
   if (!force) CapacitorKV.set('alertSent', key);
-  return body;
+  return n.title + ' · ' + n.body;
 }
 
 // dès qu'un créneau favorable apparaît sur un favori dans les 4 jours : une notification par spot et par jour
@@ -53,10 +53,10 @@ async function green(force, data) {
   for (const k of Object.keys(sent)) if (sent[k] < now - 6 * 24 * C.H) delete sent[k];
   const fresh = force ? list : list.filter(g => !sent[g.key]);
   if (!fresh.length) { if (!force) CapacitorKV.set('greenSent', JSON.stringify(sent)); return force ? 'Aucun créneau favorable dans les 4 prochains jours.' : 'rien de nouveau'; }
-  const body = C.greenText(fresh);
-  CapacitorNotifications.schedule([{ id: 4243, title: 'Ça passe au vert', body, largeBody: body, smallIcon: 'ic_stat_spots', autoCancel: true }]);
+  const n = C.notifGreen(fresh);
+  CapacitorNotifications.schedule([{ id: 4243, title: n.title, body: n.body, smallIcon: 'ic_stat_spots', autoCancel: true }]);
   if (!force) { for (const g of fresh) sent[g.key] = now; CapacitorKV.set('greenSent', JSON.stringify(sent)); }
-  return body;
+  return n.title + ' · ' + n.body;
 }
 
 // tâche périodique (toutes les 6 h environ, quand Android le permet)
@@ -73,9 +73,9 @@ addEventListener('weekend', (resolve) => {
 // boutons de test des réglages
 addEventListener('test', (resolve, reject, args) => {
   const what = args && args.what === 'green' ? green : weekend;
-  what(true).then(body => resolve({ body })).catch(e => reject(String(e && e.message || e)));
+  what(true).then(body => resolve({ body })).catch(e => reject({ name: 'Erreur', message: String(e && e.message || e) }));
 });
 // réglages envoyés par l'app
 addEventListener('config', (resolve, reject, args) => {
-  try { CapacitorKV.set('config', JSON.stringify(args || {})); resolve(); } catch (e) { reject(String(e)); }
+  try { CapacitorKV.set('config', JSON.stringify(args || {})); resolve({ ok: true }); } catch (e) { reject({ name: 'Erreur', message: String(e && e.message || e) }); }
 });
