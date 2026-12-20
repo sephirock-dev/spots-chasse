@@ -195,7 +195,7 @@
     myspots: { name: 'Mes spots', layer: () => mySpotsLayer },
     zones: { name: 'Zones réglementées', layer: () => zonesLayer },
     nav: { name: 'Bande des 300 m et chenaux', layer: () => navLayer() },
-    courants: { name: 'Courants (animation)', layer: () => curAnimLayer() },
+    courants: { name: 'Courants de marée (flèches)', layer: () => curAnimLayer() },
     epaves: { name: 'Épaves et obstructions', layer: () => epavesLayer },
     cables: { name: 'Câbles sous-marins', layer: () => cablesLayer },
     tracks: { name: 'Mes sorties', layer: () => tracksLayer },
@@ -395,7 +395,7 @@
     };
     $('#btn-filters').onclick = () => filtersDialog();
     window.addEventListener('resize', () => drawTbTide());
-    setInterval(() => { if (S.mapTime == null && document.visibilityState === 'visible') { drawTimeBar(); renderLabels(); updateLegend(); } }, 60000);
+    setInterval(() => { if (S.mapTime == null && document.visibilityState === 'visible') { drawTimeBar(); renderLabels(); updateLegend(); if (CurAnim.layer) { CurAnim.t = mapT(); CurAnim.layer.draw(); } } }, 60000);
     drawTimeBar();
   }
 
@@ -549,6 +549,7 @@
       <div class="checks">${Object.entries(BASES).map(([k, d]) => `<label><input type="radio" name="base" value="${k}" ${S.settings.base === k ? 'checked' : ''}> ${d.name}</label>`).join('')}</div>
       <h3>Couches</h3>
       <div class="checks">${Object.entries(OVERLAYS).map(([k, d]) => `<label><input type="checkbox" name="ov" value="${k}" ${S.settings.overlays.includes(k) ? 'checked' : ''}> ${d.name}</label>`).join('')}</div>
+      <p class="small"><b>Courants</b> : chaque flèche montre où va l'eau à l'heure choisie en haut de la carte (faites glisser la courbe de marée pour les voir tourner), sa couleur la force : ${CUR_KEY}. Vitesse en nœuds en zoomant. Atlas Shom, maille 2 km : près des pointes, le courant peut être bien plus fort.</p>
       <p class="muted small">Le relief Litto3D (Shom, lidar 2016-2018) montre très bien la roche (texture rugueuse) et le sable (lisse). La transparence satellite (Copernicus, maille 1 km) est l'image de la veille, souvent masquée par les nuages : jaune = eau claire, violet = eau trouble. Couches en ligne seulement.</p>
       <div class="actions"><button class="btn primary" data-close type="button">OK</button></div>`, box => {
       box.addEventListener('change', () => {
@@ -774,7 +775,7 @@
   }
 
   // ------------------------------------------------------------------ courants animés (atlas Shom)
-  const CurAnim = { t: null, playing: false, timer: null, layer: null };
+  const CurAnim = { t: null, layer: null };
   const curColor = kn => kn < 0.5 ? '#3bc9db' : kn < 1.5 ? '#1c7ed6' : kn < 3 ? '#f59f00' : '#e03131';
   function curAnimLayer() {
     const Lyr = L.Layer.extend({
@@ -783,9 +784,9 @@
         m.getPanes().overlayPane.appendChild(this._c);
         m.on('moveend zoomend resize', this._reset, this);
         CurAnim.layer = this; CurAnim.t = mapT();
-        this._reset(); curPanel(true);
+        this._reset();
       },
-      onRemove(m) { this._c.remove(); m.off('moveend zoomend resize', this._reset, this); curPanel(false); CurAnim.layer = null; },
+      onRemove(m) { this._c.remove(); m.off('moveend zoomend resize', this._reset, this); CurAnim.layer = null; },
       _reset() {
         const m = this._map, sz = m.getSize(), dpr = window.devicePixelRatio || 1;
         L.DomUtil.setPosition(this._c, m.containerPointToLayerPoint([0, 0]));
@@ -797,7 +798,6 @@
         const g = c.getContext('2d'), dpr = window.devicePixelRatio || 1, W = c.width / dpr, Hh = c.height / dpr;
         g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, Hh);
         const fr = Cur.ready ? Cur.frame(CurAnim.t) : null;
-        curLabel(fr);
         if (!fr) return;
         const scale = clamp(10 * Math.pow(2, (m.getZoom() - 10) * 0.6), 6, 40); // pixels par nœud (racine)
         g.lineCap = 'round'; g.lineJoin = 'round';
@@ -819,30 +819,7 @@
     });
     return new Lyr();
   }
-  function curLabel(fr) {
-    const el = $('#cp-label'); if (!el) return;
-    if (!fr) { el.textContent = Cur.ready ? 'Hors de la période de l\'atlas' : 'Chargement…'; return; }
-    const d = Math.round(fr.dt), sg = d < 0 ? '−' : '+', a = Math.abs(d);
-    el.innerHTML = `${esc(dayLabel(CurAnim.t))} · ${fmtTime(CurAnim.t)} <span class="small muted">· PM Cherbourg ${sg}${Math.floor(a / 60)}h${String(a % 60).padStart(2, '0')} · coef. ${fr.coef}</span>`;
-  }
-  function curPanel(on) {
-    const el = $('#cur-panel'); if (!el) return;
-    el.classList.toggle('hidden', !on);
-    if (!on) { curPlay(false); return; }
-    $('#cp-play').onclick = () => curPlay(!CurAnim.playing);
-    $('#cp-now').onclick = () => { curPlay(false); setMapTime(null); };
-    $('#cp-close').onclick = () => { S.settings.overlays = S.settings.overlays.filter(k => k !== 'courants'); applyLayers(); kvSet('settings', S.settings); };
-  }
-  function curPlay(on) {
-    CurAnim.playing = on; clearInterval(CurAnim.timer);
-    const b = $('#cp-play'); if (b) b.textContent = on ? '❚❚ Pause' : '▶ Lecture';
-    if (!on) return;
-    const t0 = mapT();
-    CurAnim.timer = setInterval(() => { // fait avancer l'heure affichée de 15 min, sur 24 h
-      let t = mapT() + Q15; if (t > t0 + 24 * H) t = t0;
-      setMapTime(t, { light: true, keep: true });
-    }, 450);
-  }
+  const CUR_KEY = `<span class="legend-cur">${[[0.2, '&lt; 0,5 nd'], [1, '0,5–1,5'], [2, '1,5–3'], [4, '&gt; 3']].map(([k, t]) => `<i style="background:${curColor(k)}"></i>${t}`).join(' ')}</span>`;
 
   // ------------------------------------------------------------------ compte-rendu de sortie
   const VIS_CHIPS = [{ label: '< 1,5 m', v: 1 }, { label: '1,5 à 3 m', v: 2.2 }, { label: '3 à 5 m', v: 4 }, { label: '> 5 m', v: 6 }];

@@ -177,8 +177,7 @@ table.cal thead th { text-align: center; padding: 0; }
 table.cal td { width: 20px; height: 20px; border-radius: 3px; }
 /* courants animés */
 .cur-canvas { position: absolute; left: 0; top: 0; pointer-events: none; }
-#cur-panel input[type=range] { width: 100%; margin: 6px 0; }
-#cur-panel #cp-label { flex: 1; margin: 0 8px; }
+.legend-cur { white-space: nowrap; }
 .legend-cur i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin: 0 3px 0 6px; vertical-align: 0; }
 
 
