@@ -129,7 +129,7 @@
   const S = {
     spots: [], byId: new Map(), edits: new Map(), myspots: [], catches: [], outings: [],
     settings: { level: 'debutant', base: 'ortho', overlays: ['spots', 'myspots', 'zones'] },
-    rules: DEFAULT_RULES, filters: { types: new Set(['sj', 'homard', 'poisson']), shallow: false, levels: new Set(['debutant', 'intermediaire', 'confirme']), verified: false, favs: false },
+    rules: DEFAULT_RULES, filters: { types: new Set(['sj', 'homard', 'poisson']), shallow: false, levels: new Set(['debutant', 'intermediaire', 'confirme']), verified: false, favs: false, labels: 'visi' }, mapTime: null,
     current: null, watchId: null, wakeLock: null, zones: null, epaves: null, cables: null, favs: new Set(), catchIdx: new Map(),
   };
   const TYPE = { sj: { label: 'Saint-Jacques', color: '#e0a100' }, homard: { label: 'Homard', color: '#d9480f' }, poisson: { label: 'Poisson', color: '#1971c2' } };
@@ -215,91 +215,287 @@
 
   function spotStyle(f) {
     const p = f.properties, ed = S.edits.get(p.id);
-    if (S.filters.visi && p._vis) {
-      const c = p._vis.cat.color;
-      return { color: c, weight: ed ? 3.5 : 2.5, opacity: 1, fillColor: c, fillOpacity: 0.62 };
-    }
     const op = { debutant: 0.38, intermediaire: 0.26, confirme: 0.14 }[p.level];
     return {
       color: TYPE[p.type].color, weight: S.favs.has(p.id) ? 3.5 : ed ? 3 : 1.6, opacity: 0.95, fillColor: TYPE[p.type].color, fillOpacity: op,
       dashArray: !ed && p.bottom_conf === 'relief' ? '5 4' : null,
     };
   }
+  const depthAt = (p, t) => { const h = Tides.height(p.port, t); return h == null ? null : p.sond_med + h; };
   function spotVisible(p) {
     const F = S.filters;
-    if (F.shallow) { if (p.sond_med > 2) return false; } else if (!F.types.has(p.type)) return false;
-    if (F.shallow && !F.types.has(p.type)) return false;
+    if (!F.types.has(p.type)) return false;
     if (!F.levels.has(p.level)) return false;
     if (F.verified && !S.edits.has(p.id)) return false;
     if (F.favs && !S.favs.has(p.id)) return false;
+    if (F.shallow) { const d = depthAt(p, mapT()); if (d == null || d > 2) return false; }
     return true;
   }
   function refreshSpots() {
     const feats = S.spots.filter(f => spotVisible(f.properties));
-    if (S.filters.visi) { const now = Date.now(); for (const f of feats) f.properties._vis = visiAt(f.properties, now); }
     S.shown = feats;
     spotsLayer.clearLayers();
     spotsLayer.addData({ type: 'FeatureCollection', features: feats });
-    const lg = $('#legend-count');
-    if (S.filters.visi) {
-      lg.innerHTML = `Visibilité estimée maintenant${Wx.data ? '' : ' (sans météo)'}${map && map.getZoom() < VIS_LBL_ZOOM ? ' · zoomez pour les mètres' : ''}<br>${VIS_CAT.map(c => `<span style="color:${c.color}">●</span>&nbsp;${c.label}`).join(' ')}`;
-      lg.classList.add('two');
-    } else { lg.textContent = `${feats.length} spots affichés`; lg.classList.remove('two'); }
-    renderVisLabels();
+    renderLabels(); updateLegend();
   }
-  // mode visibilité : la visibilité estimée en mètres sur chaque spot (à partir d'un certain zoom)
-  const VIS_LBL_ZOOM = 12, visLabels = L.layerGroup();
-  function renderVisLabels() {
-    visLabels.clearLayers();
+
+  // ------------------------------------------------------------------ heure affichée sur la carte (null = maintenant, suivi en direct)
+  const Q15 = 15 * 60000, mapT = () => S.mapTime ?? Date.now();
+  const cap = x => x.charAt(0).toUpperCase() + x.slice(1);
+  function whenTxt(t, live = S.mapTime == null) {
+    if (live) return 'maintenant';
+    const d = ymd(t), today = ymd(Date.now());
+    const day = d === today ? '' : d === ymd(Date.now() + 24 * H) ? 'demain ' : `${Core.weekday(t).slice(0, 3)}. ${+d.slice(8)} `;
+    return `${day}${fmtTime(t)}`;
+  }
+  let tbTimer = 0, tbRaf = 0, tbPending = null;
+  function setMapTime(t, opt = {}) {
+    S.mapTime = t == null ? null : Math.round(t / Q15) * Q15;
+    if (S.mapTime != null && !opt.keep && Math.abs(S.mapTime - Date.now()) < 8 * 60000) S.mapTime = null; // l'heure de maintenant : suivi en direct
+    drawTimeBar();
+    if (CurAnim.layer) { CurAnim.t = mapT(); CurAnim.layer.draw(); }
+    clearTimeout(tbTimer);
+    const full = () => { if (S.filters.shallow) refreshSpots(); else { renderLabels(); updateLegend(); } };
+    if (opt.light) { renderLabels(); updateLegend(); tbTimer = setTimeout(full, 350); } else full();
+  }
+  const TB = { open: false, strip: null, stripKey: '', drag: false };
+  const CHEVRON = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
+  function tbPort() { // port de marée le plus proche du centre de la carte
+    const c = map ? map.getCenter() : { lat: 49.65, lng: -1.63 };
+    let best = 'cherbourg', bd = 1e9;
+    for (const [k, p] of Object.entries(Tides.ports || {})) { const d = (p.lat - c.lat) ** 2 + ((p.lon - c.lng) * 0.65) ** 2; if (d < bd) { bd = d; best = k; } }
+    return best;
+  }
+  function dayName(d) { return `${cap(Core.weekday(midnight(d) + 12 * H).slice(0, 3))}. ${+d.slice(8)}`; }
+  function drawTimeBar() {
+    if (!$('#tbar') || !Tides.ports) return;
+    const t = mapT(), live = S.mapTime == null, day = ymd(t), port = tbPort();
+    const h = Tides.height(port, t), h2 = Tides.height(port, t + 10 * 60000), coef = Tides.coefAt(t);
+    const st = TB.strip?.days?.find(d => d.day === day);
+    $('#tb-day').innerHTML = `<i class="vdot" style="background:${st ? st.v.color : '#ced4da'}"></i><span>${dayName(day)}</span>${CHEVRON}`;
+    $('#tb-time').textContent = fmtTime(t);
+    const up = h != null && h2 != null ? h2 > h : null;
+    $('#tb-sub').textContent = [live ? 'maintenant' : null, coef ? `coef. ${coef}` : null, up == null ? null : up ? 'mer ↗' : 'mer ↘'].filter(Boolean).join(' · ');
+    $('#tb-sub').title = up == null ? '' : up ? 'Marée montante' : 'Marée descendante';
+    $('#tb-now').classList.toggle('hidden', live);
+    drawTbTide();
+    if (TB.open) renderTbPanel();
+  }
+  function tbRange(day) { const m = midnight(day); return TB.open ? [m, m + 24 * H] : [m + 6 * H, m + 22 * H]; }
+  function drawTbTide() {
+    const cv = $('#tb-tide'); if (!cv) return;
+    const W = cv.clientWidth, Hh = TB.open ? 110 : 46, dpr = window.devicePixelRatio || 1;
+    cv.style.height = Hh + 'px';
+    if (!W) return;
+    cv.width = Math.round(W * dpr); cv.height = Math.round(Hh * dpr);
+    const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, Hh);
+    const t = mapT(), day = ymd(t), [a, b] = tbRange(day), port = tbPort(), P = Tides.ports[port] || { lat: 49.65, lon: -1.63 };
+    const top = TB.open ? 16 : 6, bot = Hh - 14;
+    let lo = 99, hi = -99;
+    for (let m = a; m <= b; m += 30 * 60000) { const v = Tides.height(port, m); if (v != null) { lo = Math.min(lo, v); hi = Math.max(hi, v); } }
+    if (hi < lo) { lo = 0; hi = 7; }
+    const mid = (lo + hi) / 2, span = Math.max(hi - lo, 3.5) + 0.4; // échelle du jour, sans trop grossir les mortes-eaux
+    const X = ms => (ms - a) / (b - a) * W, Y = v => bot - clamp((v - (mid - span / 2)) / span, 0, 1) * (bot - top);
+    const sun = Wx.sun(sectorOf(P.lat, P.lon), midnight(day)) || Core.sunTimes(P.lat, P.lon, midnight(day));
+    g.fillStyle = '#e9eef2';
+    if (sun) { if (sun.rise > a) g.fillRect(0, 0, X(sun.rise), bot); if (sun.set < b) g.fillRect(X(sun.set), 0, W - X(sun.set), bot); }
+    const pts = [];
+    for (let m = a; m <= b; m += 10 * 60000) { const v = Tides.height(port, m); if (v != null) pts.push([X(m), Y(v)]); }
+    if (pts.length) {
+      g.beginPath(); g.moveTo(pts[0][0], bot); pts.forEach(q => g.lineTo(q[0], q[1])); g.lineTo(pts[pts.length - 1][0], bot); g.closePath();
+      g.fillStyle = 'rgba(20,92,130,.16)'; g.fill();
+      g.beginPath(); pts.forEach((q, i) => i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1])); g.strokeStyle = '#145c82'; g.lineWidth = 2; g.stroke();
+    }
+    const tx = X(t);
+    g.font = '700 11px system-ui, sans-serif'; g.lineJoin = 'round';
+    for (const e of Tides.extremes(port, a, b)) {
+      const x = X(e.t), y = Y(e.h);
+      g.fillStyle = '#145c82'; g.beginPath(); g.arc(x, y, 3, 0, 7); g.fill();
+      const txt = `${e.type} ${fmtTime(e.t)}`, w = g.measureText(txt).width, lx = clamp(x - w / 2, 2, W - w - 2);
+      let ly = e.type === 'PM' ? y + 14 : y - 6;
+      if (ly > bot - 1) ly = y - 6; if (ly < 11) ly = y + 14;
+      if (Math.abs(tx - (lx + w / 2)) < w / 2 + 8) continue; // pas d'étiquette sous le curseur
+      g.lineWidth = 3; g.strokeStyle = 'rgba(255,255,255,.9)'; g.strokeText(txt, lx, ly); g.fillStyle = '#0b3954'; g.fillText(txt, lx, ly);
+    }
+    g.font = '11px system-ui, sans-serif'; g.fillStyle = '#5b6b76'; g.textBaseline = 'alphabetic';
+    const step = TB.open ? 6 : 3, h0 = TB.open ? 0 : 6, h1 = TB.open ? 24 : 21;
+    for (let hh = h0; hh <= h1; hh += step) {
+      const x = X(midnight(day) + hh * H), txt = `${hh}h`, w = g.measureText(txt).width;
+      g.fillText(txt, clamp(x - w / 2, 0, W - w), Hh - 2);
+    }
+    if (t >= a && t <= b) {
+      const v = Tides.height(port, t);
+      g.strokeStyle = '#0b3954'; g.lineWidth = 2.5; g.beginPath(); g.moveTo(tx, 0); g.lineTo(tx, bot); g.stroke();
+      if (v != null) { g.fillStyle = '#0b3954'; g.beginPath(); g.arc(tx, Y(v), TB.open ? 8 : 6, 0, 7); g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 2; g.stroke(); }
+    }
+    cv.setAttribute('aria-valuetext', `${dayName(day)} ${fmtTime(t)}`);
+  }
+  function tbFromPointer(e) {
+    const cv = $('#tb-tide'), r = cv.getBoundingClientRect(), [a, b] = tbRange(ymd(mapT()));
+    tbPending = a + clamp((e.clientX - r.left) / r.width, 0, 1) * (b - a);
+    if (!tbRaf) tbRaf = requestAnimationFrame(() => { tbRaf = 0; if (tbPending != null) setMapTime(tbPending, { light: true, keep: true }); });
+  }
+  function renderTbPanel() {
+    $('#tbar').classList.toggle('open', TB.open);
+    $('#tb-panel').classList.toggle('hidden', !TB.open);
+    $('#tb-quick').classList.toggle('hidden', !TB.open);
+    $('#tb-day').setAttribute('aria-expanded', String(TB.open));
+    if (!TB.open) return;
+    const sel = ymd(mapT()), st = TB.strip, now = Date.now();
+    $('#tb-days').innerHTML = [...Array(WX_DAYS).keys()].map(k => ymd(now + k * 24 * H)).map(d => {
+      const e = st?.days?.find(x => x.day === d), on = d === sel;
+      const txt = e ? (e.wx && e.top ? Math.round(e.top.best.score) : '–') : (st ? '–' : '…');
+      const col = e && e.v.key !== 'na' ? e.v.color : '#dee2e6', fg = !e || e.v.key === 'na' ? '#495057' : e.v.key === 'orange' ? '#1d1600' : '#fff';
+      return `<button type="button" class="tday${on ? ' on' : ''}" data-day="${d}" aria-pressed="${on}"><span>${Core.weekday(midnight(d) + 12 * H).slice(0, 3)}.</span><b>${+d.slice(8)}</b><i style="background:${col};color:${fg}">${txt}</i></button>`;
+    }).join('');
+    $('#tb-days-note').textContent = !st ? 'Calcul des notes…' : st.empty ? 'Pas de note : aucun spot affiché ici.'
+      : `Note : meilleur créneau du jour ${st.favs ? 'sur vos favoris' : 'sur les spots affichés à l\'écran'}, comme dans le Conseil.`;
+    const port = tbPort(), m = midnight(sel);
+    $('#tb-quick').innerHTML = Tides.extremes(port, m + 5 * H, m + 22 * H).map(e => `<button type="button" class="chip" data-t="${Math.round(e.t)}">${e.type === 'BM' ? 'Basse mer' : 'Pleine mer'} · ${fmtTime(e.t)}</button>`).join('')
+      + '<button type="button" class="chip now" data-now="1">Maintenant</button>';
+  }
+  function computeStrip(force) { // notes des 7 jours : favoris, sinon spots affichés à l'écran
+    if (!Wx.data || !map) return;
+    const favs = S.spots.map(f => f.properties).filter(p => S.favs.has(p.id));
+    let cands = favs, isFav = true;
+    if (!favs.length) {
+      if (!force && !TB.open) return;
+      isFav = false;
+      const bb = map.getBounds();
+      cands = (S.shown || []).map(f => f.properties).filter(p => bb.contains([p.lat, p.lon])).slice(0, 150);
+    }
+    const key = [Wx.at, S.settings.level, cands.map(p => p.id).join(',')].join('|');
+    if (TB.stripKey === key) return;
+    TB.stripKey = key;
+    TB.strip = cands.length ? { favs: isFav, days: Core.daysStrip(cands, S.settings.level, CTX, Date.now(), WX_DAYS) } : { favs: isFav, days: [], empty: true };
+  }
+  function initTimeBar() {
+    const cv = $('#tb-tide');
+    cv.addEventListener('pointerdown', e => { TB.drag = true; try { cv.setPointerCapture(e.pointerId); } catch { } tbFromPointer(e); });
+    cv.addEventListener('pointermove', e => { if (TB.drag) tbFromPointer(e); });
+    const end = () => { if (!TB.drag) return; TB.drag = false; setTimeout(() => setMapTime(mapT()), 0); };
+    cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
+    cv.addEventListener('keydown', e => {
+      const k = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1 }[e.key]; if (!k) return;
+      e.preventDefault(); setMapTime(mapT() + k * Q15, { keep: true });
+    });
+    $('#tb-day').onclick = () => {
+      TB.open = !TB.open; drawTimeBar(); renderTbPanel();
+      if (TB.open && !TB.strip?.favs) setTimeout(() => { computeStrip(true); if (TB.open) { renderTbPanel(); drawTimeBar(); } }, 30);
+    };
+    $('#tb-now').onclick = () => setMapTime(null);
+    $('#tb-panel').onclick = e => {
+      const b = e.target.closest('[data-day]'); if (!b) return;
+      const t = mapT(), hm = t - midnight(ymd(t));
+      setMapTime(midnight(b.dataset.day) + hm, { keep: true });
+    };
+    $('#tb-quick').onclick = e => {
+      const b = e.target.closest('.chip'); if (!b) return;
+      if (b.dataset.now) setMapTime(null); else setMapTime(+b.dataset.t, { keep: true });
+    };
+    $('#btn-filters').onclick = () => filtersDialog();
+    window.addEventListener('resize', () => drawTbTide());
+    setInterval(() => { if (S.mapTime == null && document.visibilityState === 'visible') { drawTimeBar(); renderLabels(); updateLegend(); } }, 60000);
+    drawTimeBar();
+  }
+
+  // ------------------------------------------------------------------ étiquettes sur les zones (visibilité, profondeur, score)
+  const LBL_ZOOM = 12, lblLayer = L.layerGroup(), LBL_W = { visi: 64, prof: 60, score: 48 };
+  const depthCol = d => d <= 0.2 ? '#adb5bd' : d < 2 ? '#99e9f2' : d < 5 ? '#4dabf7' : d < 10 ? '#1c7ed6' : '#1864ab';
+  function isDay(t) {
+    const c = map ? map.getCenter() : { lat: 49.65, lng: -1.63 }, d = ymd(t);
+    const sun = Wx.sun(sectorOf(c.lat, c.lng), midnight(d)) || Core.sunTimes(c.lat, c.lng, midnight(d));
+    return !sun || (t >= sun.rise && t <= sun.set);
+  }
+  function labelOf(p, t, mode) {
+    if (mode === 'visi') { const v = visiAt(p, t); return { txt: v.m >= 8 ? '8 m +' : `${fr1(Math.round(v.m * 2) / 2)} m`, dot: v.cat.color }; }
+    if (mode === 'prof') { const d = depthAt(p, t); if (d == null) return null; return { txt: d <= 0.2 ? 'à sec' : `${fr1(Math.round(d * 2) / 2)} m`, dot: depthCol(d) }; }
+    if (mode === 'score') { const r = scoreAt(p, t, S.settings.level); if (!r) return null; return { txt: String(Math.round(r.score)), dot: verdict(r.score).color }; }
+    return null;
+  }
+  function renderLabels() {
+    lblLayer.clearLayers();
     if (!map) return;
-    if (!map.hasLayer(visLabels)) visLabels.addTo(map);
-    if (!S.filters.visi || map.getZoom() < VIS_LBL_ZOOM) return;
-    const b = map.getBounds().pad(0.1), pts = [];
-    for (const f of S.shown || []) { const p = f.properties; if (p._vis && b.contains([p.lat, p.lon])) pts.push(p); }
-    // favoris puis grands spots d'abord ; une étiquette qui en chevaucherait une autre n'est pas affichée
-    pts.sort((a, c) => (S.favs.has(c.id) - S.favs.has(a.id)) || ((c.area || 0) - (a.area || 0)));
-    const boxes = [];
+    if (!map.hasLayer(lblLayer)) lblLayer.addTo(map);
+    const mode = S.filters.labels || 'visi', t = mapT();
+    if (mode === 'none' || map.getZoom() < LBL_ZOOM || (mode === 'score' && !isDay(t))) return;
+    const bb = map.getBounds().pad(0.1), pts = [];
+    for (const f of S.shown || []) { const p = f.properties; if (bb.contains([p.lat, p.lon])) pts.push(p); }
+    pts.sort((a, c) => (S.favs.has(c.id) - S.favs.has(a.id)) || ((c.area || 0) - (a.area || 0))); // favoris et grands spots d'abord
+    const boxes = [], w = LBL_W[mode] || 60, hh = 22;
     for (const p of pts) {
-      const v = p._vis, txt = v.m >= 8 ? '8 m +' : `${fr1(Math.round(v.m * 2) / 2)} m`, dark = v.cat.key === 'moyenne';
-      const c = map.latLngToContainerPoint([p.lat, p.lon]), w = txt.length * 7.5 + 18, h = 22;
-      const bx = [c.x - w / 2, c.y - h / 2, c.x + w / 2, c.y + h / 2];
-      if (boxes.some(o => bx[0] < o[2] && bx[2] > o[0] && bx[1] < o[3] && bx[3] > o[1])) continue;
+      const c = map.latLngToContainerPoint([p.lat, p.lon]), bx = [c.x - w / 2, c.y - hh / 2, c.x + w / 2, c.y + hh / 2];
+      if (boxes.some(o => bx[0] < o[2] && bx[2] > o[0] && bx[1] < o[3] && bx[3] > o[1])) continue; // pas d'étiquettes qui se chevauchent
+      const l = labelOf(p, t, mode); if (!l) continue;
       boxes.push(bx);
       L.marker([p.lat, p.lon], { interactive: false, keyboard: false,
-        icon: L.divIcon({ className: 'vis-lbl', iconSize: null, html: `<span style="background:${v.cat.color};color:${dark ? '#212529' : '#fff'}">${txt}</span>` }) }).addTo(visLabels);
+        icon: L.divIcon({ className: 'map-lbl', iconSize: null, html: `<span><i style="background:${l.dot}"></i>${l.txt}</span>` }) }).addTo(lblLayer);
       if (boxes.length >= 150) break;
     }
   }
-  async function toggleVisi() {
-    S.filters.visi = !S.filters.visi;
-    buildFilters();
-    if (S.filters.visi) { try { await Wx.load(); } catch { toast('Météo indisponible : estimation à partir de la marée et de vos observations seulement'); } }
-    refreshSpots();
+  function updateLegend() {
+    const lg = $('#legend-count'); if (!lg) return;
+    const mode = S.filters.labels || 'visi', n = (S.shown || []).length, t = mapT();
+    if (mode === 'none') { lg.textContent = `${n} spots affichés`; lg.classList.remove('two', 'lgd'); return; }
+    const dots = arr => arr.map(([c, l]) => `<span><i style="background:${c}"></i>${l}</span>`).join('');
+    const head = { visi: 'Visibilité', prof: 'Profondeur', score: 'Score' }[mode];
+    const night = mode === 'score' && !isDay(t), zoom = map && map.getZoom() < LBL_ZOOM;
+    const leg = mode === 'visi' ? dots(VIS_CAT.map((c, i) => [c.color, ['> 5 m', '3–5', '1,5–3', '< 1,5'][i]]))
+      : mode === 'prof' ? dots([['#99e9f2', '< 2 m'], ['#4dabf7', '2–5'], ['#1c7ed6', '5–10'], ['#1864ab', '> 10']])
+      : dots([['#2b8a3e', '≥ 50'], ['#f59f00', '30–50'], ['#e03131', '< 30']]);
+    lg.innerHTML = `<b>${head} ${esc(whenTxt(t))}</b>${night ? ' · de jour seulement' : zoom ? ' · zoomez pour voir les valeurs' : ''}<br>${leg}`;
+    lg.classList.add('two', 'lgd');
   }
+
+  // ------------------------------------------------------------------ filtres
+  function filterCount() { const F = S.filters; return (F.levels.size < LV_ORDER.length ? 1 : 0) + (F.favs ? 1 : 0) + (F.verified ? 1 : 0) + (F.shallow ? 1 : 0); }
   function buildFilters() {
     const t = $('#f-type');
-    t.innerHTML = Object.entries(TYPE).map(([k, v]) => `<button class="chip" data-type="${k}" aria-pressed="${S.filters.types.has(k)}" type="button"><span class="dot" style="background:${v.color}"></span>${v.label}</button>`).join('')
-      + `<button class="chip" data-shallow="1" aria-pressed="${S.filters.shallow}" type="button">Faible profondeur</button>`
-      + `<button class="chip" data-favs="1" aria-pressed="${!!S.filters.favs}" type="button">★ Favoris</button>`
-      + `<button class="chip" data-verified="1" aria-pressed="${S.filters.verified}" type="button">Vérifiés</button>`
-      + `<button class="chip" data-visi="1" aria-pressed="${!!S.filters.visi}" type="button">Visibilité</button>`;
-    const l = $('#f-level');
-    l.innerHTML = LV_ORDER.map(k => `<button class="chip" data-level="${k}" aria-pressed="${S.filters.levels.has(k)}" type="button">${LEVEL[k]}</button>`).join('');
-    t.onclick = l.onclick = e => {
+    t.innerHTML = Object.entries(TYPE).map(([k, v]) => `<button class="chip tchip" data-type="${k}" aria-pressed="${S.filters.types.has(k)}" type="button"><span class="dot" style="background:${v.color}"></span>${k === 'sj' ? 'St-Jacques' : v.label}</button>`).join('');
+    t.onclick = e => {
       const b = e.target.closest('.chip'); if (!b) return;
-      const F = S.filters;
-      if (b.dataset.visi) return toggleVisi();
-      if (b.dataset.type) { F.types.has(b.dataset.type) ? F.types.delete(b.dataset.type) : F.types.add(b.dataset.type); }
-      if (b.dataset.shallow) F.shallow = !F.shallow;
-      if (b.dataset.verified) F.verified = !F.verified;
-      if (b.dataset.favs) F.favs = !F.favs;
-      if (b.dataset.level) { F.levels.has(b.dataset.level) ? F.levels.delete(b.dataset.level) : F.levels.add(b.dataset.level); }
+      const F = S.filters; F.types.has(b.dataset.type) ? F.types.delete(b.dataset.type) : F.types.add(b.dataset.type);
       buildFilters(); refreshSpots(); saveFilters();
     };
+    const n = filterCount(), bd = $('#f-badge');
+    if (bd) { bd.textContent = n; bd.classList.toggle('hidden', !n); }
+    $('#btn-filters')?.setAttribute('aria-label', `Filtres et étiquettes${n ? `, ${n} filtre${n > 1 ? 's' : ''} actif${n > 1 ? 's' : ''}` : ''}`);
   }
   function saveFilters() {
     const F = S.filters;
-    kvSet('filters', { types: [...F.types], levels: [...F.levels], shallow: F.shallow, verified: F.verified, favs: !!F.favs }).catch(() => { });
+    kvSet('filters', { types: [...F.types], levels: [...F.levels], shallow: F.shallow, verified: F.verified, favs: !!F.favs, labels: F.labels || 'visi' }).catch(() => { });
+  }
+  const LBL_HELP = { visi: "Visibilité estimée en mètres, à l'heure affichée.", prof: "Profondeur au milieu du spot (sonde + marée), à l'heure affichée.",
+    score: "Note du Conseil pour votre niveau, à l'heure affichée (de jour seulement).", none: 'Pas d\'étiquette : seulement les zones.' };
+  function filtersDialog() {
+    const F = S.filters;
+    const sw = (k, label, sub) => `<label class="swrow"><span>${label}${sub ? `<br><small class="muted">${sub}</small>` : ''}</span><input type="checkbox" role="switch" data-f="${k}"${F[k] ? ' checked' : ''}></label>`;
+    openModal(`<div class="fs-head"><h2>Filtres et étiquettes</h2><button class="btn link" id="fs-reset" type="button">Réinitialiser</button></div>
+      <h3>Niveau</h3><div class="seg3">${LV_ORDER.map(k => `<button type="button" class="chip" data-level="${k}" aria-pressed="${F.levels.has(k)}">${LEVEL[k]}</button>`).join('')}</div>
+      <h3>Afficher seulement</h3>${sw('favs', '★ Mes favoris')}${sw('verified', 'Spots vérifiés', 'avec vos observations')}${sw('shallow', 'Faible profondeur', "moins de 2 m à l'heure affichée")}
+      <h3>Étiquettes sur les zones</h3>
+      <div class="segm" role="radiogroup" aria-label="Étiquettes sur les zones">${[['visi', 'Visibilité'], ['prof', 'Profondeur'], ['score', 'Score'], ['none', 'Aucune']].map(([k, l]) => `<button type="button" role="radio" data-lbl="${k}" aria-checked="${(F.labels || 'visi') === k}">${l}</button>`).join('')}</div>
+      <p class="small muted" id="fs-help"></p>
+      <div class="actions"><button class="btn primary" data-close type="button" id="fs-ok">OK</button></div>`, box => {
+      const sync = () => {
+        refreshSpots(); saveFilters(); buildFilters();
+        $('#fs-ok', box).textContent = `Afficher ${(S.shown || []).length} spots`;
+        $('#fs-help', box).textContent = LBL_HELP[F.labels || 'visi'];
+      };
+      const base = box.onclick;
+      box.onclick = e => {
+        base?.(e);
+        const lv = e.target.closest('[data-level]'), lb = e.target.closest('[data-lbl]');
+        if (lv) { const k = lv.dataset.level; F.levels.has(k) ? F.levels.delete(k) : F.levels.add(k); lv.setAttribute('aria-pressed', String(F.levels.has(k))); sync(); }
+        if (lb) { F.labels = lb.dataset.lbl; $$('[data-lbl]', box).forEach(x => x.setAttribute('aria-checked', String(x === lb))); sync(); }
+      };
+      box.onchange = e => { const k = e.target.dataset?.f; if (k) { F[k] = e.target.checked; sync(); } };
+      $('#fs-reset', box).onclick = () => {
+        F.types = new Set(Object.keys(TYPE)); F.levels = new Set(LV_ORDER); F.favs = F.verified = F.shallow = false; F.labels = 'visi';
+        refreshSpots(); saveFilters(); buildFilters(); filtersDialog();
+      };
+      sync();
+    });
   }
 
   function initMap() {
@@ -308,12 +504,7 @@
     try { view = JSON.parse(localStorage.getItem('view') || 'null'); } catch { }
     if (view) map.setView([view.lat, view.lng], view.z); else map.fitBounds([[49.53, -1.98], [49.75, -1.20]]);
     map.on('moveend', () => { try { const c = map.getCenter(); localStorage.setItem('view', JSON.stringify({ lat: c.lat, lng: c.lng, z: map.getZoom() })); } catch { } });
-    map.on('moveend zoomend', () => {
-      if (!S.filters.visi) return;
-      renderVisLabels();
-      const lg = $('#legend-count'), hint = ' · zoomez pour les mètres', has = lg.innerHTML.includes(hint), want = map.getZoom() < VIS_LBL_ZOOM;
-      if (has !== want) refreshSpots();
-    });
+    map.on('moveend', () => { renderLabels(); updateLegend(); drawTimeBar(); });
     L.control.zoom({ position: 'bottomleft' }).addTo(map);
     L.control.scale({ imperial: false, position: 'bottomleft' }).addTo(map);
     spotsLayer = L.geoJSON(null, {
@@ -417,6 +608,7 @@
         ${ed.history.length > 1 ? `<div class="small muted">${ed.history.length} observations enregistrées</div>` : ''}</div>` : '';
     openSheet(`<h2>${esc(p.name)}</h2>
       <div>${typeTag}${lvl}${conf}${cur}${navTag}</div>
+      ${atTimeHtml(p)}
       <p class="small">${why}</p>
       ${depthNowHtml(p)}
       <div class="card" id="cur-card"></div>
@@ -501,7 +693,7 @@
       if (live.secchi) { map.removeLayer(live.secchi); delete live.secchi; applyLayers(); }
     }
     await updateSatPairs();
-    if (S.filters.visi) refreshSpots();
+    renderLabels(); updateLegend();
   }
   async function updateSatPairs() { // couples (visibilité notée, valeur satellite du jour) : calent le rapport visibilité / Secchi
     if (!Sat.data) return;
@@ -524,6 +716,17 @@
     if (!n) { Sat.k = 0.6; Sat.kN = 0; return; }
     const med = n % 2 ? r[n >> 1] : (r[n / 2 - 1] + r[n / 2]) / 2;
     Sat.k = clamp((2 * 0.6 + n * med) / (2 + n), 0.2, 1.5); Sat.kN = n;
+  }
+
+  function atTimeHtml(p) { // conditions à l'heure choisie sur la carte (si ce n'est pas maintenant)
+    if (S.mapTime == null) return '';
+    const t = S.mapTime, d = depthAt(p, t), v = visiAt(p, t), c = Cur.at(p, t), sc = isDay(t) ? scoreAt(p, t, S.settings.level) : null, e = edgeAt(p, t), parts = [];
+    if (d != null) parts.push(`profondeur ${d <= 0.2 ? 'à sec' : `≈ ${fr1(d)} m`}`);
+    if (c) parts.push(`courant ${fr1(c.kn)} nd vers ${Core.dirName(c.dir)}`);
+    parts.push(`visibilité ${visTxt(v.m)}`);
+    if (sc) parts.push(`score ${Math.round(sc.score)}/100`);
+    if (e != null && e > 300) parts.push('hors bande des 300 m');
+    return `<div class="card attime"><b>À l'heure affichée : ${esc(whenTxt(t))}</b><br><span class="small">${parts.join(' · ')}</span></div>`;
   }
 
   // ------------------------------------------------------------------ bande des 300 m et chenaux
@@ -579,8 +782,7 @@
         this._c = L.DomUtil.create('canvas', 'cur-canvas leaflet-zoom-hide');
         m.getPanes().overlayPane.appendChild(this._c);
         m.on('moveend zoomend resize', this._reset, this);
-        CurAnim.layer = this;
-        if (CurAnim.t == null) CurAnim.t = Math.floor(Date.now() / (15 * 60000)) * 15 * 60000;
+        CurAnim.layer = this; CurAnim.t = mapT();
         this._reset(); curPanel(true);
       },
       onRemove(m) { this._c.remove(); m.off('moveend zoomend resize', this._reset, this); curPanel(false); CurAnim.layer = null; },
@@ -622,28 +824,24 @@
     if (!fr) { el.textContent = Cur.ready ? 'Hors de la période de l\'atlas' : 'Chargement…'; return; }
     const d = Math.round(fr.dt), sg = d < 0 ? '−' : '+', a = Math.abs(d);
     el.innerHTML = `${esc(dayLabel(CurAnim.t))} · ${fmtTime(CurAnim.t)} <span class="small muted">· PM Cherbourg ${sg}${Math.floor(a / 60)}h${String(a % 60).padStart(2, '0')} · coef. ${fr.coef}</span>`;
-    const sl = $('#cp-slider'); if (sl) sl.value = Math.round((CurAnim.t - curT0()) / (15 * 60000));
   }
-  const curT0 = () => Math.floor(Date.now() / (15 * 60000)) * 15 * 60000 - 2 * H;
   function curPanel(on) {
     const el = $('#cur-panel'); if (!el) return;
     el.classList.toggle('hidden', !on);
     if (!on) { curPlay(false); return; }
-    const sl = $('#cp-slider');
-    sl.oninput = () => { CurAnim.t = curT0() + sl.value * 15 * 60000; curPlay(false); CurAnim.layer?.draw(); };
     $('#cp-play').onclick = () => curPlay(!CurAnim.playing);
-    $('#cp-now').onclick = () => { curPlay(false); CurAnim.t = Math.floor(Date.now() / (15 * 60000)) * 15 * 60000; CurAnim.layer?.draw(); };
+    $('#cp-now').onclick = () => { curPlay(false); setMapTime(null); };
     $('#cp-close').onclick = () => { S.settings.overlays = S.settings.overlays.filter(k => k !== 'courants'); applyLayers(); kvSet('settings', S.settings); };
   }
   function curPlay(on) {
     CurAnim.playing = on; clearInterval(CurAnim.timer);
     const b = $('#cp-play'); if (b) b.textContent = on ? '❚❚ Pause' : '▶ Lecture';
     if (!on) return;
-    CurAnim.timer = setInterval(() => {
-      const t0 = curT0(), max = t0 + 50 * H;
-      CurAnim.t += 15 * 60000; if (CurAnim.t > max) CurAnim.t = t0;
-      CurAnim.layer?.draw();
-    }, 350);
+    const t0 = mapT();
+    CurAnim.timer = setInterval(() => { // fait avancer l'heure affichée de 15 min, sur 24 h
+      let t = mapT() + Q15; if (t > t0 + 24 * H) t = t0;
+      setMapTime(t, { light: true, keep: true });
+    }, 450);
   }
 
   // ------------------------------------------------------------------ compte-rendu de sortie
@@ -903,7 +1101,8 @@
 
   // ------------------------------------------------------------------ modale
   function openModal(html, init) {
-    const m = $('#modal'), box = $('.modal-box', m);
+    const m = $('#modal'), old = $('.modal-box', m), box = old.cloneNode(false);
+    old.replaceWith(box);
     box.innerHTML = html; m.classList.remove('hidden'); box.scrollTop = 0;
     box.onclick = e => { if (e.target.closest('[data-close]')) closeModal(); };
     m.onclick = e => { if (e.target === m) closeModal(); };
@@ -1235,7 +1434,7 @@
       else if (p.chenal_m < 300) chips.push(`<span class="tag warn">Chenal à ${p.chenal_m} m</span>`);
       if (eg != null && eg > 300) chips.push(`<span class="tag warn">Hors bande des 300 m (≈ ${eg} m du bord) : bouée bien visible</span>`);
       const ed = S.edits.get(p.id); if (ed) chips.push(`<span class="tag ok">Vérifié${ed.last.visi ? ` · visi ${fr1(ed.last.visi)} m` : ''}</span>`);
-      return `<li data-id="${esc(p.id)}"><div class="head"><span class="score">${Math.round(b.score)}</span><div><b>${esc(p.name)}</b><br>
+      return `<li data-id="${esc(p.id)}" data-t="${Math.round(b.t)}"><div class="head"><span class="score">${Math.round(b.score)}</span><div><b>${esc(p.name)}</b><br>
         <span class="small">Meilleur créneau <b>${fmtTime(r.w0)}–${fmtTime(r.w1)}</b> · ${LEVEL[p.level]}</span></div></div>
         <div class="why">${chips.join('')}</div>
         <div class="actions"><button class="btn" data-act="map" type="button">Voir sur la carte</button></div></li>`;
@@ -1245,8 +1444,9 @@
       const f = S.byId.get(li.dataset.id);
       showView('v-carte');
       if (!S.settings.overlays.includes('spots')) { S.settings.overlays.push('spots'); applyLayers(); }
-      S.filters.types.add(f.properties.type); S.filters.levels.add(f.properties.level); buildFilters(); refreshSpots();
-      map.fitBounds(L.geoJSON(f).getBounds(), { maxZoom: 16, padding: [40, 40] });
+      S.filters.types.add(f.properties.type); S.filters.levels.add(f.properties.level); buildFilters();
+      setMapTime(+li.dataset.t, { keep: true });
+      map.fitBounds(L.geoJSON(f).getBounds(), { maxZoom: 16, paddingTopLeft: [40, 170], paddingBottomRight: [40, 40] });
       openSpot(f.properties.id);
     };
     void rule;
@@ -1485,7 +1685,7 @@
     showView('v-carte');
     if (!S.settings.overlays.includes('spots')) { S.settings.overlays.push('spots'); applyLayers(); }
     S.filters.types.add(f.properties.type); S.filters.levels.add(f.properties.level); S.filters.favs = false; buildFilters(); refreshSpots();
-    map.fitBounds(L.geoJSON(f).getBounds(), { maxZoom: 16, padding: [40, 40] });
+    map.fitBounds(L.geoJSON(f).getBounds(), { maxZoom: 16, paddingTopLeft: [40, 170], paddingBottomRight: [40, 40] });
     openSpot(id);
   }
   function runnerSync() { // envoie à la tâche de fond Android les réglages, les favoris et les visibilités récentes ; renvoie null ou un message d'erreur
@@ -1614,9 +1814,9 @@
       };
     };
     if (!d) { pop.setContent(`<b>Pas de profondeur connue ici</b><br><span class="small">Terre, ou hors de la zone couverte.</span><div class="actions"><button class="btn" data-pop="spot" type="button">Nouveau spot ici</button></div>`); wire(); return; }
-    const port = Depth.port(ll.lat, ll.lng), now = Date.now(), th = Tides.height(port, now);
+    const port = Depth.port(ll.lat, ll.lng), now = mapT(), th = Tides.height(port, now);
     const ex = Tides.extremes(port, now, now + 13 * H), lw = ex.find(e => e.type === 'BM'), hw = ex.find(e => e.type === 'PM');
-    pop.setContent(`<b>Maintenant (${fmtTime(now)}) : ${depthWord(d.sond + th)}</b>
+    pop.setContent(`<b>${S.mapTime == null ? `Maintenant (${fmtTime(now)})` : `À l'heure affichée (${esc(whenTxt(now))})`} : ${depthWord(d.sond + th)}</b>
       ${lw ? `<br>Basse mer ${fmtTime(lw.t)} : ${depthWord(d.sond + lw.h)}` : ''}${hw ? `<br>Pleine mer ${fmtTime(hw.t)} : ${depthWord(d.sond + hw.h)}` : ''}
       <br><span class="small muted">${d.sond >= 0 ? `Sonde ${fr1(d.sond)} m sous le zéro` : `Découvre de ${fr1(-d.sond)} m`} · ${d.src === 'laser' ? 'relevé laser 2016-2018' : `levé Shom de ${d.year}, moins précis`} · marée ${esc(Tides.ports[port]?.name || port)}</span>
       <div class="actions"><button class="btn" data-pop="route" type="button">Tracer un trajet d'ici</button><button class="btn" data-pop="spot" type="button">Nouveau spot</button></div>`);
@@ -1644,8 +1844,8 @@
       $('#route-panel')?.classList.add('hidden'); $('#v-carte')?.classList.remove('route-open');
     },
     tideTime() {
-      const p0 = this.pts[0] || [0, 0], port = Depth.port(p0[0], p0[1]), now = Date.now();
-      if (this.when === 'now') return { t: now, port, label: `Maintenant (${fmtTime(now)})` };
+      const p0 = this.pts[0] || [0, 0], port = Depth.port(p0[0], p0[1]), now = mapT();
+      if (this.when === 'now') return { t: now, port, label: S.mapTime == null ? `Maintenant (${fmtTime(now)})` : `À l'heure affichée (${whenTxt(now)})` };
       const e = Tides.extremes(port, now, now + 13 * H).find(x => x.type === (this.when === 'bm' ? 'BM' : 'PM'));
       return e ? { t: e.t, port, label: `À la ${this.when === 'bm' ? 'basse mer' : 'pleine mer'} de ${fmtTime(e.t)}` } : { t: now, port, label: 'Maintenant' };
     },
@@ -2001,7 +2201,7 @@
       S.settings = { ...S.settings, ...(await kvGet('settings', {})) };
       S.rules = await kvGet('rules', DEFAULT_RULES);
       const fl = await kvGet('filters', null);
-      if (fl) { S.filters.types = new Set(fl.types); S.filters.levels = new Set(fl.levels); S.filters.shallow = !!fl.shallow; S.filters.verified = !!fl.verified; S.filters.favs = !!fl.favs; }
+      if (fl) { S.filters.types = new Set(fl.types); S.filters.levels = new Set(fl.levels); S.filters.shallow = !!fl.shallow; S.filters.verified = !!fl.verified; S.filters.favs = !!fl.favs; S.filters.labels = fl.labels || 'visi'; }
       for (const e of await DB.all('edits')) S.edits.set(e.id, e);
       S.myspots = await DB.all('myspots');
       S.catches = await DB.all('catches');
@@ -2021,6 +2221,8 @@
     for (const f of S.spots) { f.properties.sector = sectorOf(f.properties.lat, f.properties.lon); S.byId.set(f.properties.id, f); }
     zonesLayer.addData(zones); epavesLayer.addData(epaves); cablesLayer.addData(cables);
     buildFilters(); refreshSpots(); renderMySpots(); renderTracks(); fillDays(); renderCurrent();
+    initTimeBar();
+    Wx.load().then(() => { computeStrip(); drawTimeBar(); renderLabels(); updateLegend(); }).catch(() => { });
     indexCatches(); renderCatches();
     try { initExtras(); } catch (e) { console.error('compléments', e); }
     loadClarte().catch(e => console.warn('clarté satellite', e));
@@ -2058,6 +2260,6 @@
 
   // exposé pour les tests
   window.__app = { S, Tides, Wx, Cur, Sat, Depth, Route, Access, scoreAt, visiAt, sectorOf, seasonState, catchWarnings, runConseil, openSpot, showView, depthPopup, conditionsAt, placeCatches, positionAt, backupNow,
-    get map() { return map; }, live, weekendNow: () => weekendCompute(), greenNow: () => greenCompute(), loadClarte, updateSatPairs, reportDialog, spotTimes, calendarDialog, seasonHtml, edgeAt, CurAnim, applyLayers };
+    get map() { return map; }, live, setMapTime, mapT, filtersDialog, renderLabels, TB, computeStrip, weekendNow: () => weekendCompute(), greenNow: () => greenCompute(), loadClarte, updateSatPairs, reportDialog, spotTimes, calendarDialog, seasonHtml, edgeAt, CurAnim, applyLayers };
   boot().catch(e => { console.error(e); toast('Erreur au démarrage : ' + e.message, 8000); });
 })();

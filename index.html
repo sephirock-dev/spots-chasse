@@ -26,9 +26,27 @@
   <!-- CARTE -->
   <section id="v-carte" class="view active">
     <div id="map"></div>
-    <div id="filters">
-      <div class="chips" id="f-type"></div>
-      <div class="chips" id="f-level"></div>
+    <div id="mapbar">
+      <section id="tbar" aria-label="Jour et heure affichés sur la carte">
+        <div class="tb-row">
+          <button id="tb-day" type="button" aria-expanded="false" aria-controls="tb-panel"><i class="vdot"></i><span>Aujourd'hui</span></button>
+          <div class="tb-t"><b id="tb-time">–</b><span id="tb-sub"></span></div>
+          <button id="tb-now" type="button" class="hidden">Maintenant</button>
+        </div>
+        <div id="tb-panel" class="hidden">
+          <div class="tb-days" id="tb-days"></div>
+          <div class="small muted" id="tb-days-note"></div>
+        </div>
+        <canvas id="tb-tide" role="slider" tabindex="0" aria-label="Heure affichée : glissez sur la courbe de marée" aria-valuetext=""></canvas>
+        <div id="tb-quick" class="tb-quick hidden"></div>
+      </section>
+      <div id="fbar">
+        <div class="chips" id="f-type"></div>
+        <button id="btn-filters" class="fbtn" type="button" aria-label="Filtres et étiquettes">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg>
+          <span id="f-badge" class="badge hidden"></span>
+        </button>
+      </div>
     </div>
     <div id="legend-count" class="count"></div>
     <div class="fabs">
@@ -42,7 +60,7 @@
     <div id="route-panel" class="routep hidden">
       <div class="row between"><b>Trajet</b>
         <select id="rt-when" aria-label="Profondeur à quel moment">
-          <option value="now">Profondeur maintenant</option>
+          <option value="now">Profondeur à l'heure affichée</option>
           <option value="bm">À la prochaine basse mer</option>
           <option value="pm">À la prochaine pleine mer</option>
         </select></div>
@@ -52,7 +70,6 @@
     </div>
     <div id="cur-panel" class="routep hidden">
       <div class="row between"><b>Courants</b> <span id="cp-label" class="small"></span><button id="cp-close" class="btn" type="button" aria-label="Fermer l'animation des courants">✕</button></div>
-      <input type="range" id="cp-slider" min="0" max="200" step="1" value="8" aria-label="Heure">
       <div class="row wrap"><button id="cp-play" class="btn" type="button">▶ Lecture</button><button id="cp-now" class="btn" type="button">Maintenant</button>
         <span class="small legend-cur">Flèche = vers où va le courant · <i style="background:#3bc9db"></i>&lt; 0,5 nd <i style="background:#1c7ed6"></i>0,5–1,5 <i style="background:#f59f00"></i>1,5–3 <i style="background:#e03131"></i>&gt; 3</span></div>
       <div class="small muted">Atlas Shom (maille 2 km), au large du spot : près des pointes, le courant peut être bien plus fort.</div>

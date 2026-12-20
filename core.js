@@ -531,6 +531,21 @@
     return { title: `Ça passe au vert : ${g.p.name}`, body: `${dayLabel(g.best.t)} à ${fmtTime(g.best.t)}, ${Math.round(g.best.score)}/100, visibilité ${visTxt(g.best.vis.m)}` + (n ? ` · et ${n} autre${n > 1 ? 's' : ''}` : '') };
   }
 
+  // lever et coucher du soleil (UTC, ms) sans réseau : équation du lever du soleil (précision de l'ordre de la minute)
+  function sunTimes(lat, lon, dayMs) {
+    const rad = Math.PI / 180, jd = Math.floor(dayMs / 86400000) + 0.5 + 2440587.5;
+    const n = Math.round(jd - 2451545.0 + 0.0008), js = n - lon / 360;
+    const M = (357.5291 + 0.98560028 * js) % 360, Mr = M * rad;
+    const C = 1.9148 * Math.sin(Mr) + 0.02 * Math.sin(2 * Mr) + 0.0003 * Math.sin(3 * Mr);
+    const lam = ((M + C + 180 + 102.9372) % 360) * rad;
+    const jt = 2451545.0 + js + 0.0053 * Math.sin(Mr) - 0.0069 * Math.sin(2 * lam);
+    const sd = Math.sin(lam) * Math.sin(23.4397 * rad), cd = Math.cos(Math.asin(sd));
+    const cw = (Math.sin(-0.833 * rad) - Math.sin(lat * rad) * sd) / (Math.cos(lat * rad) * cd);
+    if (cw <= -1 || cw >= 1) return null;
+    const w = Math.acos(cw) / rad / 360, toMs = j => (j - 2440587.5) * 86400000;
+    return { rise: toMs(jt - w), set: toMs(jt + w) };
+  }
+
   // ------------------------------------------------------------------ bande des 300 m (comptée depuis le bord de l'eau)
   const EDGE_H = [0, 1.5, 3, 4.5, 6];
   function edgeAt(p, ms) { // distance (m) du spot au bord de l'eau à l'heure dite
@@ -576,5 +591,5 @@
 
   G.Core = { getJSON, clamp, TZ, H, fr1, tzOffset, ymd, midnight, mmdd, fmtTime, haversine, DIRS16, DIRS8, dirName, LEVEL, LV_ORDER, TYPE_LABEL,
     Tides, Cur, SECTORS, sectorOf, Wx, openness, exposureText, currentText, VIS_CAT, visCat, visToIdx, ageText, nearbyObs, visiAt, LV, scoreAt,
-    dayBest, weekendDays, weekendSummary, summaryText, visiModel, Sat, idxToVis, visTxt, edgeAt, GREEN, ORANGE, verdict, daysStrip, greenSlots, greenText, dayLabel, weekday, WX_DAYS, notifWeekend, notifGreen };
+    dayBest, weekendDays, weekendSummary, summaryText, visiModel, Sat, idxToVis, visTxt, edgeAt, GREEN, ORANGE, verdict, daysStrip, greenSlots, greenText, dayLabel, weekday, WX_DAYS, notifWeekend, notifGreen, sunTimes };
 })();
