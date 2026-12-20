@@ -144,7 +144,7 @@
         <input id="o-gpx" type="file" accept=".gpx,application/gpx+xml,application/xml,text/xml" hidden>
       </div>
       <button id="o-offline" class="btn" type="button">Préparer hors ligne la zone affichée sur la carte</button>
-      <p class="muted small">Le suivi GPS du téléphone ne fonctionne qu'écran allumé, app ouverte. Pour la trace complète, enregistrez la sortie en « nage en eau libre » sur la montre, exportez le GPX depuis Garmin Connect et importez-le ici.</p>
+      <p id="o-gps-note" class="muted small">Le suivi GPS du téléphone ne fonctionne qu'écran allumé, app ouverte. Pour la trace complète, enregistrez la sortie en « nage en eau libre » sur la montre, exportez le GPX depuis Garmin Connect et importez-le ici.</p>
       <ul id="o-list" class="list"></ul>
     </div>
   </section>
@@ -169,6 +169,12 @@
         <button id="s-csv" class="btn" type="button">Exporter les prises (CSV)</button>
         <label class="btn" for="s-import">Importer une sauvegarde</label>
         <input id="s-import" type="file" accept="application/json,.json,text/plain,.txt" hidden>
+      </div>
+      <div id="s-rel" class="hidden">
+        <h3>Trace GPS écran éteint</h3>
+        <p class="muted small">Le téléphone reste dans son boîtier sur la bouée : ces réglages d'Android peuvent couper la trace ou retarder les alertes. L'appli les vérifie aussi au début de chaque sortie, et reprend la trace si elle a été fermée pendant la sortie.</p>
+        <div id="s-rel-list"></div>
+        <p id="s-rel-samsung" class="muted small hidden">Sur Samsung, vérifiez aussi dans Paramètres › Batterie › Limites utilisation arrière-plan que Spots chasse n'est ni dans les applications en veille, ni en veille profonde, et ajoutez-la aux applications jamais en veille.</p>
       </div>
       <h3>Alerte du week-end</h3>
       <p class="muted small">Le jeudi soir, une notification donne les meilleurs créneaux du week-end sur vos spots favoris (ou, sans favoris, sur les spots de votre niveau).</p>

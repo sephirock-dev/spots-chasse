@@ -1077,15 +1077,18 @@
   }
 
   // ------------------------------------------------------------------ modale
-  function openModal(html, init) {
+  let modalOnClose = null;
+  function openModal(html, init, onClose) {
+    if (modalOnClose) { const f = modalOnClose; modalOnClose = null; f(); }   // une fenêtre en remplace une autre
     const m = $('#modal'), old = $('.modal-box', m), box = old.cloneNode(false);
     old.replaceWith(box);
     box.innerHTML = html; m.classList.remove('hidden'); box.scrollTop = 0;
     box.onclick = e => { if (e.target.closest('[data-close]')) closeModal(); };
     m.onclick = e => { if (e.target === m) closeModal(); };
+    modalOnClose = onClose || null;
     if (init) init(box);
   }
-  function closeModal() { $('#modal').classList.add('hidden'); $('.modal-box').innerHTML = ''; }
+  function closeModal() { $('#modal').classList.add('hidden'); $('.modal-box').innerHTML = ''; const f = modalOnClose; modalOnClose = null; if (f) f(); }
 
   // ------------------------------------------------------------------ carnet de prises
   const ruleOf = id => S.rules.find(r => r.id === id) || { id, nom: id };
@@ -1208,38 +1211,114 @@
     return [...ids];
   }
   function fmtDur(ms) { const m = Math.round(ms / 60000); return m >= 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}` : `${m} min`; }
+  // ------------------------------------------------------------------ trace GPS écran éteint : réglages d'Android qui peuvent la couper
+  const LOC_OFF = [1, 2];   // économie d'énergie : GPS coupé (1) ou toute position coupée (2) écran éteint
+  function reliabilityIssues(st) {
+    if (!st) return [];
+    const out = [], appSettings = () => Native.openAppDetails();
+    if (st.restricted) out.push({ id: 'restricted', bad: true, txt: 'Batterie de l\'appli sur « Restreinte » : Android l\'arrête écran éteint, la trace et les alertes sont coupées.', how: 'Batterie › Non restreinte', btn: 'Ouvrir les réglages', act: appSettings });
+    else if (!st.ignoring) out.push({ id: 'battery', bad: true, txt: 'Optimisation de la batterie active : Android peut mettre l\'appli en veille écran éteint, couper la trace et retarder les alertes.', btn: 'Autoriser en arrière-plan', act: () => Native.requestBatteryExemption() });
+    if (st.coarse && !st.fine) out.push({ id: 'fine', bad: true, txt: 'Position approximative seulement : la trace sera décalée de plusieurs centaines de mètres.', how: 'Autorisations › Position › Utiliser la position exacte', btn: 'Ouvrir les réglages', act: appSettings });
+    if (st.powerSave) {
+      const off = LOC_OFF.includes(st.locationSaveMode);
+      out.push({ id: 'saver', bad: off, txt: off ? 'Économie d\'énergie activée : elle coupe le GPS écran éteint.' : 'Économie d\'énergie activée : elle peut limiter le GPS et l\'appli écran éteint.', how: 'à désactiver le temps de la sortie', btn: 'Économie d\'énergie', act: () => Native.openBatterySaver() });
+    }
+    if (!st.notifications) out.push({ id: 'notif', bad: false, txt: 'Notifications désactivées : ni « Sortie en cours », ni heure de retour dépassée, ni alertes.', how: 'Notifications › Autoriser', btn: 'Ouvrir les réglages', act: appSettings });
+    return out;
+  }
+  const relListHtml = iss => `<ul class="rel">${iss.map(x => `<li class="${x.bad ? 'bad' : 'warn'}"><span>${esc(x.txt)}${x.how ? ` <span class="muted">(${esc(x.how)})</span>` : ''}</span><button class="btn" data-fix="${x.id}" type="button">${esc(x.btn)}</button></li>`).join('')}</ul>`;
+  async function relFix(id, st) {   // ouvre la fenêtre Android du problème, renvoie l'état au retour dans l'appli
+    const x = reliabilityIssues(st).find(i => i.id === id);
+    if (x) { try { await x.act(); } catch (e) { toast('Réglage : ' + (e?.message || e)); } }
+    return (await Native.reliability()) || st;
+  }
+  async function reliabilityDialog() {   // avant une sortie : true pour démarrer, false pour annuler
+    let st = await Native.reliability();
+    if (!reliabilityIssues(st).length) return true;
+    return new Promise(resolve => {
+      let done = false;
+      const finish = (v, close) => { if (done) return; done = true; if (close) closeModal(); resolve(v); };
+      openModal(`<h2>Avant la sortie</h2><div class="rel-body"></div>
+        <div class="actions"><button class="btn" data-act="cancel" type="button">Annuler</button><button class="btn primary" data-act="go" type="button">Démarrer la sortie</button></div>`, box => {
+        const draw = () => {
+          const iss = reliabilityIssues(st);
+          $('.rel-body', box).innerHTML = iss.length ? `<p class="small">Pour que la trace continue écran éteint, téléphone dans son boîtier :</p>${relListHtml(iss)}`
+            : '<p class="rel-ok">✓ Tout est prêt : rien ne bloque plus la trace écran éteint.</p>';
+          $('[data-act=go]', box).textContent = iss.some(x => x.bad) ? 'Démarrer quand même' : 'Démarrer la sortie';
+        };
+        draw();
+        box.addEventListener('click', async e => {
+          const b = e.target.closest('button'); if (!b) return;
+          if (b.dataset.act === 'go') return finish(true, true);
+          if (b.dataset.act === 'cancel') return finish(false, true);
+          if (b.dataset.fix) { b.disabled = true; st = await relFix(b.dataset.fix, st); if (!done) draw(); }
+        });
+      }, () => finish(false));
+    });
+  }
+  async function renderReliability() {   // Réglages › Trace GPS écran éteint (app Android)
+    const wrap = $('#s-rel'); if (!wrap) return;
+    wrap.classList.toggle('hidden', !Native.isNative);
+    if (!Native.isNative) return;
+    const st = await Native.reliability(), el = $('#s-rel-list');
+    $('#s-rel-samsung').classList.toggle('hidden', !/samsung/i.test(st?.manufacturer || ''));
+    if (!st) { el.innerHTML = '<p class="small muted">État indisponible dans cette version de l\'appli.</p>'; return; }
+    const iss = reliabilityIssues(st);
+    el.innerHTML = iss.length ? relListHtml(iss) : '<p class="rel-ok">✓ Aucun réglage d\'Android ne bloque la trace écran éteint.</p>';
+    el.onclick = async e => { const b = e.target.closest('button[data-fix]'); if (!b) return; b.disabled = true; await relFix(b.dataset.fix, st); renderReliability(); };
+  }
+
+  function trackPoint(lat, lon, t) {
+    if (!S.current) return;
+    const pt = [lat, lon, t || Date.now()];
+    const tr = S.current.track, last = tr[tr.length - 1];
+    if (!last || haversine(last, pt) > 6 || pt[2] - last[2] > 20000) {
+      tr.push(pt);
+      if (tr.length % 10 === 0) DB.put('outings', S.current).catch(() => { });
+      if (!liveTrack) liveTrack = L.polyline([], { color: '#e8590c', weight: 4 }).addTo(map);
+      liveTrack.addLatLng([pt[0], pt[1]]);
+      renderCurrent();
+    }
+  }
   async function startOuting() {
-    if (S.current) return;
+    if (S.current || S.starting) return;
     if (!Native.isNative && !navigator.geolocation) return toast('GPS indisponible sur cet appareil');
+    if (Native.isNative) {
+      S.starting = true;   // pas de double départ pendant la vérification
+      try { if (!(await reliabilityDialog())) return; } finally { S.starting = false; }
+    }
     S.current = { id: uid('sortie'), start: Date.now(), end: null, track: [], source: 'gps', note: '' };
     await DB.put('outings', S.current);
-    const onPoint = (lat, lon, t) => {
-      if (!S.current) return;
-      const pt = [lat, lon, t || Date.now()];
-      const tr = S.current.track, last = tr[tr.length - 1];
-      if (!last || haversine(last, pt) > 6 || pt[2] - last[2] > 20000) {
-        tr.push(pt);
-        if (tr.length % 10 === 0) DB.put('outings', S.current).catch(() => { });
-        if (!liveTrack) liveTrack = L.polyline([], { color: '#e8590c', weight: 4 }).addTo(map);
-        liveTrack.addLatLng([pt[0], pt[1]]);
-        renderCurrent();
-      }
-    };
+    await beginTrack();
+  }
+  const RESUME_MAX = 3 * H;   // une sortie restée ouverte moins de 3 h reprend au lancement de l'appli
+  async function resumeOuting(o) {   // l'appli a été fermée pendant la sortie (par Android, ou balayée) : la trace reprend
+    if (S.current) return;
+    S.current = o;
+    const last = o.track.length ? o.track[o.track.length - 1][2] : o.start;
+    if (o.track.length) liveTrack = L.polyline(o.track.map(p => [p[0], p[1]]), { color: '#e8590c', weight: 4 }).addTo(map);
+    await beginTrack(Math.max(0, Date.now() - last));
+  }
+  async function beginTrack(gap) {   // gap : durée de la coupure quand la sortie reprend
+    const resumed = gap != null;
+    const cut = resumed ? `Sortie reprise : l'appli avait été fermée${gap > 2 * 60000 ? `, trace interrompue ${fmtDur(gap)}` : ''}.` : '';
     if (Native.isNative) {
       await Native.notifPermission().catch(() => false);   // Android 13+ : notification du suivi en arrière-plan
       try {
-        S.watchId = await Native.startTrack(p => onPoint(p.lat, p.lon, p.t), e => {
+        S.watchId = await Native.startTrack(p => trackPoint(p.lat, p.lon, p.t), e => {
           if (e?.code === 'NOT_AUTHORIZED') { if (confirm('Spots chasse a besoin de votre position pour la trace. Ouvrir les réglages de l\'app ?')) Native.openAppSettings(); }
           else toast('GPS : ' + (e?.message || e?.code || e));
         });
       } catch (e) { toast('GPS : ' + (e?.message || e)); }
-      renderSorties(); toast('Sortie démarrée : la trace continue écran éteint (notification « Sortie en cours »)', 4500);
-      return;
+      renderSorties();
+      if (!resumed) return toast('Sortie démarrée : la trace continue écran éteint (notification « Sortie en cours »)', 4500);
+      const iss = reliabilityIssues(await Native.reliability());
+      return toast(cut + (iss.some(x => x.bad) ? ' Pour éviter ces coupures : Réglages › Trace GPS écran éteint.' : ''), 8000);
     }
-    S.watchId = navigator.geolocation.watchPosition(p => onPoint(p.coords.latitude, p.coords.longitude, Date.now()),
+    S.watchId = navigator.geolocation.watchPosition(p => trackPoint(p.coords.latitude, p.coords.longitude, Date.now()),
       e => toast('GPS : ' + e.message), { enableHighAccuracy: true, maximumAge: 5000, timeout: 30000 });
     try { S.wakeLock = await navigator.wakeLock?.request('screen'); } catch { }
-    renderSorties(); toast('Sortie démarrée : gardez l\'app ouverte, écran allumé');
+    renderSorties(); toast(resumed ? cut + ' Gardez l\'app ouverte, écran allumé.' : 'Sortie démarrée : gardez l\'app ouverte, écran allumé', resumed ? 6000 : undefined);
   }
   async function stopOuting() {
     if (!S.current) return;
@@ -1434,7 +1513,7 @@
     $('#s-level').value = S.settings.level;
     $('#s-alert').checked = !!S.settings.alert?.on; $('#s-alert-type').value = S.settings.alert?.type || 'fav';
     $('#s-green').checked = !!S.settings.green?.on;
-    renderBackupStatus(); renderOfflineList();
+    renderBackupStatus(); renderOfflineList(); renderReliability();
     $('#s-rules').value = JSON.stringify(S.rules, null, 1);
     $('#s-about').innerHTML = `
       <p><b>Spots</b> : générés automatiquement en croisant la carte des natures de fond au 1/50 000 et le relief Litto3D Normandie (lidar 2016-2018, maille 5 m) du Shom. Saint-Jacques = fond meuble peu accidenté de 0,5 à 14 m sous le zéro ; homard = roche accidentée de 0 à 10 m ; poisson = roche avec relief de 1 à 15 m. Les zones de cultures marines (+150 m), la rade de Cherbourg, les passes et les zones où la pêche ou la plongée sont interdites sont exclues. Un trait pointillé signale un fond déduit seulement du relief, à vérifier en plongée.</p>
@@ -2122,6 +2201,7 @@
 
   // ------------------------------------------------------------------ app Android (Capacitor)
   function initNative() {
+    $('#o-gps-note').textContent = 'Dans l\'app Android, la trace continue écran éteint (notification « Sortie en cours ») : le téléphone peut rester dans son boîtier étanche sur la bouée. Les réglages d\'Android qui pourraient la couper sont vérifiés au départ. Vous pouvez aussi importer le GPX d\'une montre.';
     document.body.classList.add('native');
     Native.systemBars();
     // liens externes (itinéraires, sites) : ouverts dans l'appli correspondante
@@ -2185,7 +2265,9 @@
       S.outings = await DB.all('outings');
       S.favs = new Set(await kvGet('favs', []));
       const unfinished = S.outings.find(o => !o.end);
-      if (unfinished) { unfinished.end = unfinished.track.length ? unfinished.track[unfinished.track.length - 1][2] : unfinished.start; unfinished.dist = trackDistance(unfinished.track); unfinished.spots = visitedSpots(unfinished.track); DB.put('outings', unfinished); }
+      const lastT = unfinished && (unfinished.track.length ? unfinished.track[unfinished.track.length - 1][2] : unfinished.start);
+      if (unfinished && Date.now() - lastT < RESUME_MAX) S.resume = unfinished;   // reprise une fois la carte prête
+      else if (unfinished) { unfinished.end = lastT; unfinished.dist = trackDistance(unfinished.track); unfinished.spots = visitedSpots(unfinished.track); DB.put('outings', unfinished); }
     } catch (e) { toast('Stockage local indisponible : vos données ne seront pas conservées'); }
     $('#c-level').value = S.settings.level;
     applyLayers();
@@ -2199,6 +2281,7 @@
     zonesLayer.addData(zones); epavesLayer.addData(epaves); cablesLayer.addData(cables);
     buildFilters(); refreshSpots(); renderMySpots(); renderTracks(); fillDays(); renderCurrent();
     initTimeBar();
+    if (S.resume) { const o = S.resume; S.resume = null; resumeOuting(o).catch(e => console.warn('reprise de la sortie', e)); }
     Wx.load().then(() => { computeStrip(); drawTimeBar(); renderLabels(); updateLegend(); }).catch(() => { });
     indexCatches(); renderCatches();
     try { initExtras(); } catch (e) { console.error('compléments', e); }
@@ -2224,6 +2307,8 @@
     };
     document.addEventListener('visibilitychange', async () => { if (!Native.isNative && document.visibilityState === 'visible' && S.current && !S.wakeLock) { try { S.wakeLock = await navigator.wakeLock?.request('screen'); } catch { } } });
     setInterval(() => { if (S.current) renderCurrent(); }, 30000);
+    // retour depuis les réglages d'Android : l'état de la trace écran éteint est relu
+    document.addEventListener('visibilitychange', () => { if (Native.isNative && document.visibilityState === 'visible' && $('#v-reglages').classList.contains('active')) renderReliability(); });
   }
 
   // hors ligne / installation
@@ -2237,6 +2322,6 @@
 
   // exposé pour les tests
   window.__app = { S, Tides, Wx, Cur, Sat, Depth, Route, Access, scoreAt, visiAt, sectorOf, seasonState, catchWarnings, runConseil, openSpot, showView, depthPopup, conditionsAt, placeCatches, positionAt, backupNow,
-    get map() { return map; }, live, setMapTime, mapT, filtersDialog, renderLabels, TB, computeStrip, weekendNow: () => weekendCompute(), greenNow: () => greenCompute(), loadClarte, updateSatPairs, reportDialog, spotTimes, calendarDialog, seasonHtml, edgeAt, CurAnim, applyLayers };
+    get map() { return map; }, reliabilityIssues, resumeOuting, live, setMapTime, mapT, filtersDialog, renderLabels, TB, computeStrip, weekendNow: () => weekendCompute(), greenNow: () => greenCompute(), loadClarte, updateSatPairs, reportDialog, spotTimes, calendarDialog, seasonHtml, edgeAt, CurAnim, applyLayers };
   boot().catch(e => { console.error(e); toast('Erreur au démarrage : ' + e.message, 8000); });
 })();

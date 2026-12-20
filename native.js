@@ -49,6 +49,13 @@
     stopTrack(id) { return id != null ? P('BackgroundGeolocation').removeWatcher({ id }) : Promise.resolve(); },
     openAppSettings() { return P('BackgroundGeolocation').openSettings(); },
 
+    // ---------------------------------------------------------------- trace écran éteint : réglages d'Android (module local Fiabilite)
+    // état : { ignoring, restricted, powerSave, locationSaveMode, fine, coarse, notifications, manufacturer, sdk }, ou null sans le module
+    reliability() { return withTimeout(call('Fiabilite', 'status'), 5000, 'délai dépassé').catch(() => null); },
+    requestBatteryExemption() { return call('Fiabilite', 'requestIgnore'); },   // résolu au retour, avec le nouvel état
+    openAppDetails() { return call('Fiabilite', 'openAppSettings').catch(() => call('BackgroundGeolocation', 'openSettings')); },
+    openBatterySaver() { return call('Fiabilite', 'openBatterySaver'); },
+
     // ---------------------------------------------------------------- notifications locales
     async notifPermission() {
       const LN = P('LocalNotifications');

@@ -36,7 +36,7 @@ Les données personnelles (prises, photos, sorties, observations) restent dans l
 
 Le même code (`index.html`, `core.js`, `native.js`, `app.js`, données) tourne aussi dans une app Android native. Une modification du site passe dans l'app à la compilation suivante. Ce que l'app ajoute par rapport au site :
 
-- **Sortie GPS écran éteint** : service au premier plan, notification « Sortie en cours » ; le téléphone peut rester dans une pochette sur la bouée.
+- **Sortie GPS écran éteint** : service au premier plan, notification « Sortie en cours » ; le téléphone peut rester dans un boîtier étanche sur la bouée. Au début de chaque sortie (et dans Réglages › Trace GPS écran éteint), l'app vérifie les réglages d'Android qui peuvent couper la trace (optimisation de la batterie, batterie « Restreinte », économie d'énergie, position approximative, notifications) et ouvre en une touche la fenêtre qui les corrige ; module natif `FiabilitePlugin` (MainActivity). Si l'app est fermée pendant une sortie, la trace reprend à la réouverture (sortie restée ouverte moins de 3 h).
 - **Alertes fiables** : tâche de fond (Background Runner) lancée par Android toutes les 6 h environ : alerte du week-end (entre jeudi 17h et samedi 9h) et alerte « ça passe au vert ». Elle télécharge les spots, marées et courants depuis le site GitHub Pages, la clarté satellite depuis la branche `clarte` et la météo depuis Open-Meteo.
 - **Rappel « heure de retour dépassée »** : notification programmée 10 min après l'heure de retour indiquée dans « Je pars ».
 - **Sauvegarde automatique** dans `Documents/SpotsChasse` du téléphone (`sauvegarde-auto.json` et une copie datée par jour), conservée même si l'app est désinstallée.

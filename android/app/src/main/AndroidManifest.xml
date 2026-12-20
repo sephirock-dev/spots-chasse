@@ -49,6 +49,8 @@
     <!-- Position : carte, « Je pars », sorties GPS (écran éteint grâce à un service au premier plan) -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <!-- Trace GPS écran éteint : fenêtre système « toujours autoriser en arrière-plan » (exemption d'optimisation de la batterie) -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- Notifications : suivi en cours, heure de retour dépassée, alerte du week-end -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Sauvegardes dans Documents/SpotsChasse sur Android 10 et moins -->
