@@ -217,7 +217,7 @@
     const p = f.properties, ed = S.edits.get(p.id);
     if (S.filters.visi && p._vis) {
       const c = p._vis.cat.color;
-      return { color: c, weight: ed ? 3 : 1.6, opacity: 0.95, fillColor: c, fillOpacity: 0.45 };
+      return { color: c, weight: ed ? 3.5 : 2.5, opacity: 1, fillColor: c, fillOpacity: 0.62 };
     }
     const op = { debutant: 0.38, intermediaire: 0.26, confirme: 0.14 }[p.level];
     return {
@@ -237,13 +237,38 @@
   function refreshSpots() {
     const feats = S.spots.filter(f => spotVisible(f.properties));
     if (S.filters.visi) { const now = Date.now(); for (const f of feats) f.properties._vis = visiAt(f.properties, now); }
+    S.shown = feats;
     spotsLayer.clearLayers();
     spotsLayer.addData({ type: 'FeatureCollection', features: feats });
     const lg = $('#legend-count');
     if (S.filters.visi) {
-      lg.innerHTML = `Visibilité estimée maintenant${Wx.data ? '' : ' (sans météo)'}<br>${VIS_CAT.map(c => `<span style="color:${c.color}">●</span>&nbsp;${c.label}`).join(' ')}`;
+      lg.innerHTML = `Visibilité estimée maintenant${Wx.data ? '' : ' (sans météo)'}${map && map.getZoom() < VIS_LBL_ZOOM ? ' · zoomez pour les mètres' : ''}<br>${VIS_CAT.map(c => `<span style="color:${c.color}">●</span>&nbsp;${c.label}`).join(' ')}`;
       lg.classList.add('two');
     } else { lg.textContent = `${feats.length} spots affichés`; lg.classList.remove('two'); }
+    renderVisLabels();
+  }
+  // mode visibilité : la visibilité estimée en mètres sur chaque spot (à partir d'un certain zoom)
+  const VIS_LBL_ZOOM = 12, visLabels = L.layerGroup();
+  function renderVisLabels() {
+    visLabels.clearLayers();
+    if (!map) return;
+    if (!map.hasLayer(visLabels)) visLabels.addTo(map);
+    if (!S.filters.visi || map.getZoom() < VIS_LBL_ZOOM) return;
+    const b = map.getBounds().pad(0.1), pts = [];
+    for (const f of S.shown || []) { const p = f.properties; if (p._vis && b.contains([p.lat, p.lon])) pts.push(p); }
+    // favoris puis grands spots d'abord ; une étiquette qui en chevaucherait une autre n'est pas affichée
+    pts.sort((a, c) => (S.favs.has(c.id) - S.favs.has(a.id)) || ((c.area || 0) - (a.area || 0)));
+    const boxes = [];
+    for (const p of pts) {
+      const v = p._vis, txt = v.m >= 8 ? '8 m +' : `${fr1(Math.round(v.m * 2) / 2)} m`, dark = v.cat.key === 'moyenne';
+      const c = map.latLngToContainerPoint([p.lat, p.lon]), w = txt.length * 7.5 + 18, h = 22;
+      const bx = [c.x - w / 2, c.y - h / 2, c.x + w / 2, c.y + h / 2];
+      if (boxes.some(o => bx[0] < o[2] && bx[2] > o[0] && bx[1] < o[3] && bx[3] > o[1])) continue;
+      boxes.push(bx);
+      L.marker([p.lat, p.lon], { interactive: false, keyboard: false,
+        icon: L.divIcon({ className: 'vis-lbl', iconSize: null, html: `<span style="background:${v.cat.color};color:${dark ? '#212529' : '#fff'}">${txt}</span>` }) }).addTo(visLabels);
+      if (boxes.length >= 150) break;
+    }
   }
   async function toggleVisi() {
     S.filters.visi = !S.filters.visi;
@@ -283,6 +308,12 @@
     try { view = JSON.parse(localStorage.getItem('view') || 'null'); } catch { }
     if (view) map.setView([view.lat, view.lng], view.z); else map.fitBounds([[49.53, -1.98], [49.75, -1.20]]);
     map.on('moveend', () => { try { const c = map.getCenter(); localStorage.setItem('view', JSON.stringify({ lat: c.lat, lng: c.lng, z: map.getZoom() })); } catch { } });
+    map.on('moveend zoomend', () => {
+      if (!S.filters.visi) return;
+      renderVisLabels();
+      const lg = $('#legend-count'), hint = ' · zoomez pour les mètres', has = lg.innerHTML.includes(hint), want = map.getZoom() < VIS_LBL_ZOOM;
+      if (has !== want) refreshSpots();
+    });
     L.control.zoom({ position: 'bottomleft' }).addTo(map);
     L.control.scale({ imperial: false, position: 'bottomleft' }).addTo(map);
     spotsLayer = L.geoJSON(null, {
