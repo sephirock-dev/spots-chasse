@@ -234,15 +234,31 @@
   function spotStyle(f) {
     const p = f.properties, ed = S.edits.get(p.id);
     const op = { debutant: 0.38, intermediaire: 0.26, confirme: 0.14 }[p.level];
+    const col = S.filters.species ? ESP_COL : TYPE[p.type].color;
     return {
-      color: TYPE[p.type].color, weight: S.favs.has(p.id) ? 3.5 : ed ? 3 : 1.6, opacity: 0.95, fillColor: TYPE[p.type].color, fillOpacity: op,
+      color: col, weight: S.favs.has(p.id) ? 3.5 : ed ? 3 : 1.6, opacity: 0.95, fillColor: col, fillOpacity: op,
       dashArray: !ed && p.bottom_conf === 'relief' ? '5 4' : null,
     };
   }
   const depthAt = (p, t) => { const h = Tides.height(p.port, t); return h == null ? null : p.sond_med + h; };
+  // « Voir les spots » d'une fiche espèce : zones choisies par type ou par nature du fond (parts en %)
+  const ESP_COL = '#0c8599';
+  const share = (b, ks) => ks.reduce((a, k) => a + (b[k] || 0), 0);
+  const FOND = {
+    sable: { label: 'sable ou vase', long: 'fonds de sable ou de vase', test: b => share(b, ['sable', 'sable fin', 'vase']) >= 50 },
+    sable_gravier: { label: 'sable ou gravier', long: 'fonds de sable ou de gravier', test: b => share(b, ['sable', 'sable fin', 'gravier']) >= 50 },
+    mele: { label: 'roche et sable', long: 'fonds mêlés de roche et de sable', test: b => (b.roche || 0) >= 15 && (b.roche || 0) <= 85 && share(b, ['sable', 'sable fin', 'vase', 'gravier', 'cailloutis']) >= 15 },
+  };
+  const TYPE_SP = { sj: ['sable et gravier', 'zones à Saint-Jacques (sable et gravier)'], homard: ['roches à trous', 'roches à trous et failles'], poisson: ['roches et courants', 'roches, tombants et courants'] };
+  function spSpec(sp) {   // libellés court (bouton de la barre) et long (message) du choix de zones
+    if (sp.fond) return { label: FOND[sp.fond].label, long: FOND[sp.fond].long };
+    if (sp.types.length > 1) return { label: 'roches', long: 'roches, trous et épaves' };
+    return { label: TYPE_SP[sp.types[0]][0], long: TYPE_SP[sp.types[0]][1] };
+  }
+  const spMatch = (sp, p) => sp.fond ? FOND[sp.fond].test(p.bottom || {}) : sp.types.includes(p.type);
   function spotVisible(p) {
     const F = S.filters;
-    if (!F.types.has(p.type)) return false;
+    if (F.species ? !spMatch(F.species.spots, p) : !F.types.has(p.type)) return false;
     if (!F.levels.has(p.level)) return false;
     if (F.verified && !S.edits.has(p.id)) return false;
     if (F.favs && !S.favs.has(p.id)) return false;
@@ -470,9 +486,15 @@
   function buildFilters() {
     const t = $('#f-type');
     t.innerHTML = Object.entries(TYPE).map(([k, v]) => `<button class="chip tchip" data-type="${k}" aria-pressed="${S.filters.types.has(k)}" type="button"><span class="dot" style="background:${v.color}"></span>${k === 'sj' ? 'St-Jacques' : v.label}</button>`).join('');
+    if (S.filters.species) {   // mode espèce : un seul bouton, qui ramène aux types
+      const sp = S.filters.species;
+      t.innerHTML = `<button class="chip schip" data-act="sp-off" type="button" title="Revenir aux types de zones"><span class="dot" style="background:${ESP_COL}"></span>${esc(sp.nom)} · ${esc(spSpec(sp.spots).label)} <span class="x" aria-label="Fermer">✕</span></button>`;
+    }
     t.onclick = e => {
       const b = e.target.closest('.chip'); if (!b) return;
-      const F = S.filters; F.types.has(b.dataset.type) ? F.types.delete(b.dataset.type) : F.types.add(b.dataset.type);
+      const F = S.filters;
+      if (b.dataset.act === 'sp-off') { F.species = null; buildFilters(); refreshSpots(); return; }
+      F.types.has(b.dataset.type) ? F.types.delete(b.dataset.type) : F.types.add(b.dataset.type);
       buildFilters(); refreshSpots(); saveFilters();
     };
     const n = filterCount(), bd = $('#f-badge');
@@ -509,7 +531,7 @@
       };
       box.onchange = e => { const k = e.target.dataset?.f; if (k) { F[k] = e.target.checked; sync(); } };
       $('#fs-reset', box).onclick = () => {
-        F.types = new Set(Object.keys(TYPE)); F.levels = new Set(LV_ORDER); F.favs = F.verified = F.shallow = false; F.labels = 'visi';
+        F.types = new Set(Object.keys(TYPE)); F.levels = new Set(LV_ORDER); F.favs = F.verified = F.shallow = false; F.labels = 'visi'; F.species = null;
         refreshSpots(); saveFilters(); buildFilters(); filtersDialog();
       };
       sync();
@@ -1034,14 +1056,17 @@
       ${!danger && e.conseil ? `<div class="card"><b>Conseil</b><br>${esc(e.conseil)}</div>` : ''}
       ${danger ? '' : myCatchesOf(id)}
       <div class="links small">${e.doris ? `<a href="${esc(e.doris)}" target="_blank" rel="noopener">Fiche DORIS</a>` : ''}${e.wikipedia ? `<a href="${esc(e.wikipedia)}" target="_blank" rel="noopener">Wikipédia</a>` : ''}</div>
-      <div class="actions">${e.spots?.length ? '<button class="btn" data-act="spots" type="button">Voir les spots</button>' : ''}${!danger && r ? '<button class="btn" data-act="prise" type="button">Ajouter une prise</button>' : ''}<button class="btn primary" data-close type="button">Fermer</button></div>
+      <div class="actions">${e.spots ? '<button class="btn" data-act="spots" type="button">Voir les spots</button>' : ''}${!danger && r ? '<button class="btn" data-act="prise" type="button">Ajouter une prise</button>' : ''}<button class="btn primary" data-close type="button">Fermer</button></div>
     </div>`, box => {
       box.addEventListener('click', ev => {
         const b = ev.target.closest('button[data-act]'); if (!b) return;
         if (b.dataset.act === 'prise') return catchDialog({ species: id });
         if (b.dataset.act === 'spots') {
-          closeModal(); S.filters.types = new Set(e.spots); S.filters.favs = false; buildFilters(); saveFilters(); refreshSpots(); showView('v-carte');
-          toast(`Spots ${e.spots.map(t => TYPE[t]?.label || t).join(' et ')} affichés`);
+          closeModal(); S.filters.species = { id: e.id, nom: e.nom.replace(/ \(.*\)$/, ''), spots: e.spots }; S.filters.favs = false;
+          buildFilters(); refreshSpots(); showView('v-carte');
+          const all = S.spots.filter(f => spotVisible(f.properties)), inView = all.filter(f => map.getBounds().contains([f.properties.lat, f.properties.lon]));
+          if (all.length && !inView.length) map.fitBounds(L.latLngBounds(all.map(f => [f.properties.lat, f.properties.lon])), { paddingTopLeft: [20, 170], paddingBottomRight: [20, 40] });
+          toast(`${e.nom} : ${all.length} spots sur ${spSpec(e.spots).long}. Touchez ✕ en haut pour revenir aux types.`, 6000);
         }
       });
     });
@@ -1620,7 +1645,7 @@
       const f = S.byId.get(li.dataset.id);
       showView('v-carte');
       if (!S.settings.overlays.includes('spots')) { S.settings.overlays.push('spots'); applyLayers(); }
-      S.filters.types.add(f.properties.type); S.filters.levels.add(f.properties.level); buildFilters();
+      S.filters.species = null; S.filters.types.add(f.properties.type); S.filters.levels.add(f.properties.level); buildFilters();
       setMapTime(+li.dataset.t, { keep: true });
       map.fitBounds(L.geoJSON(f).getBounds(), { maxZoom: 16, paddingTopLeft: [40, 170], paddingBottomRight: [40, 40] });
       openSpot(f.properties.id);
@@ -1860,7 +1885,7 @@
     const f = S.byId.get(id); if (!f) return;
     showView('v-carte');
     if (!S.settings.overlays.includes('spots')) { S.settings.overlays.push('spots'); applyLayers(); }
-    S.filters.types.add(f.properties.type); S.filters.levels.add(f.properties.level); S.filters.favs = false; buildFilters(); refreshSpots();
+    S.filters.species = null; S.filters.types.add(f.properties.type); S.filters.levels.add(f.properties.level); S.filters.favs = false; buildFilters(); refreshSpots();
     map.fitBounds(L.geoJSON(f).getBounds(), { maxZoom: 16, paddingTopLeft: [40, 170], paddingBottomRight: [40, 40] });
     openSpot(id);
   }

@@ -56,9 +56,11 @@
    "technique": "Nager lentement en surface en balayant le fond, repérer le creux et le liseré de la coquille, descendre à la verticale et la prendre à la main.",
    "mesure": "Plus grande longueur de la coquille.",
    "conseil": "Reposer les petites sur le fond, la valve bombée en dessous.",
-   "spots": [
-    "sj"
-   ]
+   "spots": {
+    "types": [
+     "sj"
+    ]
+   }
   },
   {
    "id": "ormeau",
@@ -77,7 +79,7 @@
    "technique": "Retourner les blocs, décoller l'ormeau d'un geste avec un couteau à bout rond sans le blesser (un ormeau entaillé meurt), puis remettre chaque bloc dans son sens.",
    "mesure": "Plus grande longueur de la coquille.",
    "conseil": "Dans la Manche, la pêche sous-marine de l'ormeau est interdite : à pied uniquement, la tête toujours hors de l'eau.",
-   "spots": []
+   "spots": null
   },
   {
    "id": "seiche",
@@ -96,10 +98,9 @@
    "technique": "Approche lente et sans à-coup ; elle lâche un nuage d'encre en dernier recours. Dans la Manche, les engins prévus sont l'épuisette, la fourche, la ligne, le piquot et le casier ; le fusil-harpon est prévu pour les poissons.",
    "mesure": null,
    "conseil": "Épargner les pontes au printemps : ce sont les seiches de l'année suivante.",
-   "spots": [
-    "poisson",
-    "sj"
-   ]
+   "spots": {
+    "fond": "mele"
+   }
   },
   {
    "id": "homard",
@@ -118,9 +119,11 @@
    "technique": "Repérer les antennes, puis le saisir à la main derrière les pinces, avec des gants. Ne jamais forcer dans un trou où l'on ne voit pas le fond.",
    "mesure": "Longueur de la carapace, de l'arrière de l'orbite de l'œil au bord arrière de la carapace.",
    "conseil": "Relâcher les femelles grainées (œufs sous la queue), même si ce n'est pas obligatoire.",
-   "spots": [
-    "homard"
-   ]
+   "spots": {
+    "types": [
+     "homard"
+    ]
+   }
   },
   {
    "id": "tourteau",
@@ -138,9 +141,11 @@
    "technique": "À la main, par l'arrière de la carapace pour rester hors de portée des pinces. Coincé dans un trou, il se décolle en le faisant pivoter.",
    "mesure": "Largeur de la carapace, dans sa plus grande dimension.",
    "conseil": null,
-   "spots": [
-    "homard"
-   ]
+   "spots": {
+    "types": [
+     "homard"
+    ]
+   }
   },
   {
    "id": "araignee",
@@ -159,9 +164,11 @@
    "technique": "À la main, en la saisissant par l'arrière de la carapace.",
    "mesure": "Longueur de la carapace, du milieu des cornes au bord arrière.",
    "conseil": null,
-   "spots": [
-    "homard"
-   ]
+   "spots": {
+    "types": [
+     "homard"
+    ]
+   }
   },
   {
    "id": "etrille",
@@ -180,9 +187,11 @@
    "technique": "À la main, avec des gants : elle pince fort et vite.",
    "mesure": "Largeur de la carapace, dans sa plus grande dimension.",
    "conseil": null,
-   "spots": [
-    "homard"
-   ]
+   "spots": {
+    "types": [
+     "homard"
+    ]
+   }
   },
   {
    "id": "bar",
@@ -201,9 +210,11 @@
    "technique": "À l'agachon dans l'écume ou à la coulée : il vient voir un chasseur immobile. Tirer un poisson de travers, à courte distance.",
    "mesure": "Du bout du museau à l'extrémité de la nageoire caudale.",
    "conseil": "Du 1er février au 31 mars, repos biologique : aucun bar ne peut être gardé.",
-   "spots": [
-    "poisson"
-   ]
+   "spots": {
+    "types": [
+     "poisson"
+    ]
+   }
   },
   {
    "id": "lieu",
@@ -222,9 +233,11 @@
    "technique": "À la coulée le long des tombants ou à l'agachon au-dessus des laminaires : curieux, il s'approche.",
    "mesure": "Du bout du museau à l'extrémité de la nageoire caudale.",
    "conseil": null,
-   "spots": [
-    "poisson"
-   ]
+   "spots": {
+    "types": [
+     "poisson"
+    ]
+   }
   },
   {
    "id": "vieille",
@@ -243,9 +256,11 @@
    "technique": "Facile à approcher dans les algues.",
    "mesure": null,
    "conseil": "Elle grandit lentement et naît femelle avant de devenir mâle : relâcher les petites (moins de 30 cm, conseil sans obligation).",
-   "spots": [
-    "poisson"
-   ]
+   "spots": {
+    "types": [
+     "poisson"
+    ]
+   }
   },
   {
    "id": "dorade",
@@ -264,9 +279,9 @@
    "technique": "À l'agachon sur fond mixte : les bancs tournent autour d'un chasseur immobile.",
    "mesure": "Du bout du museau à l'extrémité de la nageoire caudale.",
    "conseil": null,
-   "spots": [
-    "poisson"
-   ]
+   "spots": {
+    "fond": "mele"
+   }
   },
   {
    "id": "dorade_royale",
@@ -285,9 +300,11 @@
    "technique": "Très méfiante : agachon long et bien camouflé près des moulières.",
    "mesure": "Du bout du museau à l'extrémité de la nageoire caudale.",
    "conseil": null,
-   "spots": [
-    "poisson"
-   ]
+   "spots": {
+    "types": [
+     "poisson"
+    ]
+   }
   },
   {
    "id": "mulet",
@@ -306,9 +323,11 @@
    "technique": "Bancs méfiants : approche lente à la coulée ou agachon près du bord.",
    "mesure": "Du bout du museau à l'extrémité de la nageoire caudale (tous les mulets).",
    "conseil": "Ceux des ports et des embouchures ont souvent un goût de vase : préférer la côte ouverte.",
-   "spots": [
-    "poisson"
-   ]
+   "spots": {
+    "types": [
+     "poisson"
+    ]
+   }
   },
   {
    "id": "congre",
@@ -327,10 +346,12 @@
    "technique": "Tir à la tête, à courte distance. Un gros congre est très puissant et se coince dans son trou : fusil solide, et jamais la main dans le trou.",
    "mesure": "Du bout du museau à l'extrémité de la queue.",
    "conseil": null,
-   "spots": [
-    "homard",
-    "poisson"
-   ]
+   "spots": {
+    "types": [
+     "homard",
+     "poisson"
+    ]
+   }
   },
   {
    "id": "plie",
@@ -348,9 +369,9 @@
    "technique": "Chercher le contour et les yeux qui dépassent du sable, en nageant lentement au-dessus des fonds de sable.",
    "mesure": "Du bout du museau à l'extrémité de la nageoire caudale.",
    "conseil": null,
-   "spots": [
-    "sj"
-   ]
+   "spots": {
+    "fond": "sable"
+   }
   },
   {
    "id": "sole",
@@ -369,9 +390,9 @@
    "technique": "Repérer la forme et les yeux dans le sable, par eau très claire, en nageant lentement.",
    "mesure": "Du bout du museau à l'extrémité de la nageoire caudale.",
    "conseil": null,
-   "spots": [
-    "sj"
-   ]
+   "spots": {
+    "fond": "sable"
+   }
   },
   {
    "id": "turbot",
@@ -389,9 +410,9 @@
    "technique": "Prospection lente au-dessus du sable : on le repère à ses yeux et à son contour.",
    "mesure": "Du bout du museau à l'extrémité de la nageoire caudale.",
    "conseil": null,
-   "spots": [
-    "sj"
-   ]
+   "spots": {
+    "fond": "sable_gravier"
+   }
   },
   {
    "id": "rouget",
@@ -410,9 +431,9 @@
    "technique": "À l'agachon au pied des roches : il fouille le sable, souvent suivi d'autres poissons.",
    "mesure": "Du bout du museau à l'extrémité de la nageoire caudale.",
    "conseil": null,
-   "spots": [
-    "poisson"
-   ]
+   "spots": {
+    "fond": "mele"
+   }
   },
   {
    "id": "vive",
@@ -430,7 +451,7 @@
    "technique": null,
    "mesure": null,
    "conseil": "Piqûre très douloureuse, qui augmente pendant la première heure. Le venin est sensible à la chaleur : tremper la zone 30 à 90 minutes dans de l'eau chaude mais supportable, sans se brûler, puis désinfecter. Consulter si la douleur persiste, et appeler les secours (15, 112, ou 196 en mer) en cas de malaise ou de réaction allergique.",
-   "spots": []
+   "spots": null
   },
   {
    "id": "meduse",
@@ -449,7 +470,7 @@
    "technique": null,
    "mesure": null,
    "conseil": "Sortir de l'eau, rincer à l'eau de mer (jamais d'eau douce) sans frotter, retirer les filaments avec une carte rigide. Consulter en cas de malaise, de gêne respiratoire ou de piqûre étendue, et appeler les secours (15, 112, ou 196 en mer) si besoin.",
-   "spots": []
+   "spots": null
   }
  ]
 }

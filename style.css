@@ -235,3 +235,5 @@ button.esp img { width: 96px; height: 72px; object-fit: cover; border-radius: 8p
 .mbar span { font-size: 10.5px; text-align: center; padding: 3px 0; border-radius: 4px; color: #1d2b36; }
 .mbar span.now { outline: 2px solid var(--sea2); outline-offset: 1px; font-weight: 700; }
 .mbar span.lv3 { color: #fff; }
+#fbar .schip { background: #e3fafc; border-color: #99e9f2; color: #0b7285; font-weight: 600; white-space: nowrap; }
+#fbar .schip .x { margin-left: 4px; font-weight: 700; }
