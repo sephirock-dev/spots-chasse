@@ -132,6 +132,13 @@
   </section>
 
   <!-- SORTIES -->
+  <section id="v-especes" class="view">
+    <h2>Espèces</h2>
+    <input id="e-q" type="search" placeholder="Chercher une espèce" autocomplete="off">
+    <details id="e-rules" class="card"></details>
+    <div id="e-list"></div>
+    <p class="small muted">Photos : Wikimedia Commons, licences libres (auteur et licence sur chaque fiche).</p>
+  </section>
   <section id="v-sorties" class="view">
     <div class="pad">
       <h2>Sorties</h2>
@@ -222,6 +229,8 @@
     <svg viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="M3 12c3-4 7-6 11-6 2.5 0 4.6.9 6 2l2-2v12l-2-2c-1.4 1.1-3.5 2-6 2-4 0-8-2-11-6Zm13-1.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Z"/></svg>Carnet</button>
   <button data-view="v-sorties" type="button">
     <svg viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="M12 2a7 7 0 0 1 7 7c0 5-7 13-7 13S5 14 5 9a7 7 0 0 1 7-7Zm0 4.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5Z"/></svg>Sorties</button>
+  <button data-view="v-especes" type="button">
+    <svg viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="M5 3h11a3 3 0 0 1 3 3v15H7a2 2 0 0 1-2-2V3Zm2 15v1h10v-1H7Zm3.5-8.5c1.7-1.6 4-1.9 6 .5-2 2.4-4.3 2.1-6 .5L9 12V8l1.5 1.5Z"/></svg>Espèces</button>
 </nav>
 
 <div id="modal" class="modal hidden" role="dialog" aria-modal="true">

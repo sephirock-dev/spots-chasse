@@ -102,20 +102,38 @@
   const kvSet = (k, v) => DB.put('kv', { k, v });
 
   // ------------------------------------------------------------------ règles de pêche (modifiables)
+  // Pêche de loisir dans la Manche, vérifiée le 21/12/2026 : tailles (arrêté du 26/10/2012 modifié le 6/1/2026),
+  // périodes et quantités par jour (arrêté préfectoral Manche n°116/2026), bar et lieu jaune (règles 2026), marquage (arrêté du 17/5/2011 modifié).
+  const RULES_CHECKED = '2026-12-21';
   const DEFAULT_RULES = [
     { id: 'sj', nom: 'Coquille Saint-Jacques', taille_min_cm: 11, quota_jour: 30, ouverture: '10-01', fermeture: '05-14', note: 'Quota par pêcheur, pied et apnée cumulés.' },
-    { id: 'homard', nom: 'Homard', taille_min_cm: 9, mesure: 'céphalothorax', quota_jour: 2, note: 'À la main uniquement. Marquage obligatoire (queue).' },
-    { id: 'tourteau', nom: 'Tourteau', taille_min_cm: 15, quota_jour: null, note: 'À la main uniquement.' },
-    { id: 'araignee', nom: 'Araignée', taille_min_cm: 12, quota_jour: null, note: 'À la main uniquement. Période à vérifier.' },
-    { id: 'etrille', nom: 'Étrille', taille_min_cm: 6.5, quota_jour: null, note: 'À la main uniquement.' },
-    { id: 'bar', nom: 'Bar', taille_min_cm: 42, quota_jour: 3, fermeture_debut: '02-01', fermeture_fin: '03-31', note: 'Marquage et déclaration RecFishing.' },
-    { id: 'lieu', nom: 'Lieu jaune', taille_min_cm: 42, quota_jour: 2, fermeture_debut: '01-01', fermeture_fin: '04-30', note: 'Déclaration RecFishing.' },
-    { id: 'vieille', nom: 'Vieille', taille_min_cm: null, quota_jour: null },
-    { id: 'dorade', nom: 'Dorade grise', taille_min_cm: null, quota_jour: null, note: 'Taille minimale à vérifier.' },
-    { id: 'mulet', nom: 'Mulet', taille_min_cm: null, quota_jour: null, note: 'Taille minimale à vérifier.' },
-    { id: 'seiche', nom: 'Seiche', taille_min_cm: null, quota_jour: null },
+    { id: 'ormeau', nom: 'Ormeau', taille_min_cm: 9, quota_jour: 12, ouverture: '09-16', fermeture: '04-30', note: 'À pied seulement, la tête hors de l\'eau, aux marées de coefficient 100 ou plus. Pêche sous-marine interdite.' },
+    { id: 'homard', nom: 'Homard', taille_min_cm: 9, mesure: 'carapace', quota_jour: 2, marquage: true, note: 'À la main uniquement. 2 par jour en apnée, 4 à pied.' },
+    { id: 'tourteau', nom: 'Tourteau', taille_min_cm: 15, mesure: 'largeur', quota_jour: 10, note: 'À la main uniquement.' },
+    { id: 'araignee', nom: 'Araignée', taille_min_cm: 12, mesure: 'carapace', quota_jour: 20, note: 'À la main uniquement.' },
+    { id: 'etrille', nom: 'Étrille', taille_min_cm: 6.5, mesure: 'largeur', quota_jour: 40, note: 'À la main uniquement.' },
+    { id: 'bar', nom: 'Bar', taille_min_cm: 42, quota_jour: 3, fermeture_debut: '02-01', fermeture_fin: '03-31', marquage: true, recfishing: true, note: 'Du 1er février au 31 mars, seul le pêcher-relâcher à la ligne est permis : aucun bar gardé.' },
+    { id: 'lieu', nom: 'Lieu jaune', taille_min_cm: 42, quota_jour: 2, fermeture_debut: '01-01', fermeture_fin: '04-30', marquage: true, recfishing: true, note: 'Pêcher-relâcher interdit toute l\'année.' },
+    { id: 'vieille', nom: 'Vieille', taille_min_cm: null, quota_jour: null, note: 'Pas de taille minimale légale.' },
+    { id: 'dorade', nom: 'Dorade grise', taille_min_cm: 23, quota_jour: null },
+    { id: 'dorade_royale', nom: 'Dorade royale', taille_min_cm: 23, quota_jour: null, marquage: true },
+    { id: 'mulet', nom: 'Mulet', taille_min_cm: 30, quota_jour: null },
+    { id: 'congre', nom: 'Congre', taille_min_cm: 60, quota_jour: null },
+    { id: 'plie', nom: 'Plie (carrelet)', taille_min_cm: 27, quota_jour: null },
+    { id: 'sole', nom: 'Sole', taille_min_cm: 25, quota_jour: null, marquage: true },
+    { id: 'turbot', nom: 'Turbot', taille_min_cm: 30, quota_jour: null, note: 'Barbue : 30 cm aussi.' },
+    { id: 'rouget', nom: 'Rouget barbet', taille_min_cm: 15, quota_jour: null },
+    { id: 'seiche', nom: 'Seiche', taille_min_cm: null, quota_jour: null, note: 'Consommation familiale. Engins prévus : épuisette, fourche, ligne, piquot, casier.' },
     { id: 'autre', nom: 'Autre', taille_min_cm: null, quota_jour: null },
   ];
+  // règles enregistrées : celles d'avant la vérification sont remplacées, les espèces ajoutées à la main sont gardées
+  function loadRules(saved, version) {
+    if (!Array.isArray(saved) || !saved.length) return DEFAULT_RULES;
+    const known = new Set(DEFAULT_RULES.map(r => r.id)), extra = saved.filter(r => r && r.id && !known.has(r.id));
+    if (version !== RULES_CHECKED) return [...DEFAULT_RULES.filter(r => r.id !== 'autre'), ...extra, DEFAULT_RULES.find(r => r.id === 'autre')];
+    const byId = new Map(saved.map(r => [r.id, r]));
+    return [...DEFAULT_RULES.map(d => byId.has(d.id) ? { ...d, ...byId.get(d.id) } : d), ...extra];
+  }
   const mmdd = ms => ymd(ms).slice(5);
   function inPeriod(md, a, b) { return a <= b ? (md >= a && md <= b) : (md >= a || md <= b); }
   function seasonState(rule, ms) {
@@ -889,6 +907,9 @@
     araignee: [0, 0, 1, 2, 3, 3, 3, 3, 2, 1, 1, 0], etrille: [2, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 2], bar: [1, 1, 1, 2, 3, 3, 3, 3, 3, 3, 2, 1],
     lieu: [1, 1, 1, 2, 2, 3, 3, 3, 3, 2, 2, 1], vieille: [1, 1, 1, 2, 3, 3, 3, 3, 3, 2, 2, 1], dorade: [0, 0, 0, 1, 2, 3, 3, 3, 3, 2, 1, 0],
     mulet: [1, 1, 1, 2, 2, 3, 3, 3, 3, 3, 2, 1], seiche: [0, 0, 1, 3, 3, 3, 2, 1, 1, 1, 0, 0],
+    ormeau: [3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3], dorade_royale: [0, 0, 0, 0, 1, 1, 2, 3, 3, 2, 1, 0], congre: [2, 2, 2, 2, 2, 3, 3, 3, 3, 2, 2, 2],
+    plie: [1, 1, 2, 2, 3, 3, 3, 3, 2, 2, 1, 1], sole: [1, 1, 1, 2, 2, 3, 3, 3, 2, 2, 1, 1], turbot: [0, 0, 0, 1, 2, 3, 3, 3, 2, 1, 0, 0],
+    rouget: [0, 0, 0, 0, 1, 2, 3, 3, 3, 2, 1, 0],
   };
   const CAL_NOTE = {
     sj: 'Sédentaire : présente toute l\'année, pêche limitée à la saison d\'ouverture.',
@@ -902,8 +923,15 @@
     dorade: 'Arrive au printemps (nids sur le gravier), repart à l\'automne.',
     mulet: 'Près des côtes et des ports de la fin du printemps à l\'automne.',
     seiche: 'Vient pondre près des côtes d\'avril à juin.',
+    ormeau: 'Sédentaire sous les blocs du bas de l\'estran : seulement aux grandes marées, pendant la saison d\'ouverture.',
+    dorade_royale: 'Visiteuse de l\'été et de l\'automne, moins fréquente au nord du Cotentin.',
+    congre: 'Sédentaire dans les trous et les épaves, toute l\'année.',
+    plie: 'Sur le sable des baies, plus près du bord à la belle saison.',
+    sole: 'Sur le sable, surtout active la nuit ; plus près du bord l\'été.',
+    turbot: 'Sur les bancs de sable et de gravier, près des côtes en été.',
+    rouget: 'Arrive avec l\'eau chaude, de l\'été à l\'automne.',
   };
-  const CAL_TARGET = { sj: ['sj'], homard: ['homard', 'tourteau', 'araignee', 'etrille'], poisson: ['bar', 'lieu', 'vieille', 'dorade', 'mulet', 'seiche'] };
+  const CAL_TARGET = { sj: ['sj', 'plie', 'sole', 'turbot'], homard: ['homard', 'tourteau', 'araignee', 'etrille', 'congre'], poisson: ['bar', 'lieu', 'vieille', 'dorade', 'dorade_royale', 'mulet', 'rouget', 'seiche'] };
   const LV_TXT = ['rare', 'possible', 'bonne période', 'pleine saison'];
   function myCatchMonth(id, mo) { return S.catches.filter(c => c.species === id && +ymd(c.date).slice(5, 7) - 1 === mo).reduce((a, c) => a + (c.count || 1), 0); }
   function seasonHtml(type, dayStr) {
@@ -911,7 +939,7 @@
     const rows = (CAL_TARGET[type] || []).map(id => ({ id, r: ruleOf(id), lv: CAL[id]?.[mo] ?? 0, closed: seasonState(ruleOf(id), ms), mine: myCatchMonth(id, mo) }))
       .sort((a, b) => (!!a.closed - !!b.closed) || b.lv - a.lv);
     return `<b>À chercher en ${MOIS[mo]}</b> · <a href="#" data-act="cal" class="small">calendrier de l'année</a>
-      <ul class="season">${rows.map(x => `<li><span class="lv lv${x.closed ? 'x' : x.lv}"></span><b>${esc(x.r.nom)}</b>
+      <ul class="season">${rows.map(x => `<li><span class="lv lv${x.closed ? 'x' : x.lv}"></span><a href="#" data-esp="${esc(x.id)}"><b>${esc(x.r.nom)}</b></a>
         ${x.closed ? `<span class="tag bad">Pêche ${esc(x.closed)}</span>` : `<span class="small">${LV_TXT[x.lv]}</span>`}
         ${x.r.taille_min_cm ? `<span class="small muted"> · maille ${fr1(x.r.taille_min_cm)} cm${x.r.mesure ? ' (' + esc(x.r.mesure) + ')' : ''}</span>` : ''}${x.r.quota_jour ? `<span class="small muted"> · ${x.r.quota_jour} par jour</span>` : ''}
         ${x.mine ? `<span class="small" style="color:#2b8a3e"> · vos prises en ${MOIS[mo]} : ${x.mine}</span>` : ''}
@@ -923,7 +951,7 @@
     const ids = [...new Set([...Object.values(CAL_TARGET).flat(), ...S.rules.map(r => r.id)])].filter(id => CAL[id]);
     openModal(`<h2>Calendrier de l'année</h2>
       <div class="calwrap"><table class="cal"><thead><tr><th></th>${MOIS.map(m => `<th>${m[0].toUpperCase()}</th>`).join('')}</tr></thead><tbody>
-      ${ids.map(id => `<tr><th>${esc(ruleOf(id).nom)}</th>${CAL[id].map((lv, mo) => {
+      ${ids.map(id => `<tr><th><a href="#" data-esp="${esc(id)}">${esc(ruleOf(id).nom)}</a></th>${CAL[id].map((lv, mo) => {
         const closed = seasonState(ruleOf(id), Date.UTC(year, mo, 15, 12));
         return `<td class="lv${closed ? 'x' : lv}" title="${esc(closed ? 'fermée' : LV_TXT[lv])}"></td>`;
       }).join('')}</tr>`).join('')}</tbody></table></div>
@@ -931,6 +959,98 @@
       <p class="small muted">Présence près des côtes du nord Cotentin : tendances générales, variables selon l'année et la température de l'eau.</p>
       <div class="actions"><button class="btn primary" data-close type="button">Fermer</button></div>`);
   }
+
+  // ------------------------------------------------------------------ espèces : fiches (reconnaître, réglementation, où et quand, vos prises)
+  const Esp = { data: null, q: '' };
+  const norm = s => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  async function loadEspeces() {
+    if (!Esp.data) Esp.data = await fetch('data/especes.json').then(r => r.json());
+    return Esp.data;
+  }
+  const md = s => s.split('-').reverse().join('/');
+  function ruleLines(r, ms) {   // lignes de réglementation d'une espèce, avec l'état du jour
+    if (!r || r.id === 'autre') return [];
+    const out = [], closed = seasonState(r, ms);
+    out.push(closed ? `<span class="tag bad">Fermée aujourd'hui</span> ${esc(closed.replace(/^fermée /, ''))}`
+      : `<span class="tag ok">Ouverte aujourd'hui</span>${r.ouverture ? ` du ${md(r.ouverture)} au ${md(r.fermeture)}` : r.fermeture_debut ? ` (fermée du ${md(r.fermeture_debut)} au ${md(r.fermeture_fin)})` : ''}`);
+    out.push(r.taille_min_cm ? `Taille minimale : <b>${fr1(r.taille_min_cm)} cm</b>` : 'Pas de taille minimale légale');
+    if (r.quota_jour) out.push(`Au plus <b>${r.quota_jour}</b> par pêcheur et par jour`);
+    if (r.marquage) out.push('Marquage obligatoire : bas de la nageoire caudale coupé, dès le retour au rivage');
+    if (r.recfishing) out.push('Enregistrement et déclaration sous 24 h sur l\'appli RecFishing');
+    if (r.note) out.push(esc(r.note));
+    return out;
+  }
+  function espStatus(r, ms) {   // résumé court pour la liste
+    if (!r || r.id === 'autre') return '';
+    const closed = seasonState(r, ms);
+    return closed ? `<span class="tag bad">Fermée</span>` : `<span class="tag ok">Ouverte</span>${r.taille_min_cm ? ` <span class="small">${fr1(r.taille_min_cm)} cm</span>` : ''}${r.quota_jour ? ` <span class="small muted">· ${r.quota_jour}/jour</span>` : ''}`;
+  }
+  async function renderEspeces() {
+    const d = await loadEspeces(), now = Date.now(), mo = +ymd(now).slice(5, 7) - 1, q = norm(Esp.q);
+    const list = d.especes.filter(e => !q || norm(e.nom + ' ' + e.latin).includes(q));
+    $('#e-list').innerHTML = d.groupes.map(([g, label]) => {
+      const items = list.filter(e => e.groupe === g);
+      if (!items.length) return '';
+      return `<h3>${esc(label)}</h3>` + items.map(e => {
+        const r = S.rules.find(x => x.id === e.id), lv = CAL[e.id]?.[mo];
+        return `<button class="esp" data-esp="${e.id}" type="button">
+          <img src="data/especes/${e.id}.jpg" alt="" loading="lazy" width="96" height="72">
+          <span class="esp-t"><b>${esc(e.nom)}</b> <i class="small muted">${esc(e.latin)}</i><br>
+          ${e.groupe === 'danger' ? '<span class="tag bad">À éviter</span>' : espStatus(r, now)}
+          ${lv != null && e.groupe !== 'danger' ? `<span class="small muted"> · ${MOIS[mo]} : ${LV_TXT[lv]}</span>` : ''}</span></button>`;
+      }).join('');
+    }).join('') || '<p class="muted">Aucune espèce ne correspond.</p>';
+    $('#e-rules').innerHTML = `<summary><b>Règles de la chasse sous-marine</b> <span class="small muted">· vérifiées le ${md(d.verifie)}</span></summary>
+      <ul class="small">${d.general.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
+      <p class="small muted">Sources : ${d.sources.map(esc).join(' ; ')}. Les règles changent chaque année : à revérifier en janvier, et en cas de doute auprès de la DDTM de la Manche.</p>`;
+  }
+  function myCatchesOf(id) {
+    const cs = S.catches.filter(c => c.species === id);
+    if (!cs.length) return '';
+    const n = cs.reduce((a, c) => a + (c.count || 1), 0), big = cs.reduce((m, c) => Math.max(m, c.size || 0), 0);
+    const by = (key) => { const m = new Map(); cs.forEach(c => { const k = key(c); if (k != null) m.set(k, (m.get(k) || 0) + (c.count || 1)); }); return [...m].sort((a, b) => b[1] - a[1]); };
+    const spots = by(c => c.spot).slice(0, 3).map(([k, v]) => `${esc(spotName(k))} (${v})`), months = by(c => +ymd(c.date).slice(5, 7) - 1).slice(0, 3).map(([k, v]) => `${MOIS[k]} (${v})`);
+    return `<div class="card"><b>Vos prises</b><br>${n} au total${big ? ` · la plus grande : ${fr1(big)} cm` : ''}
+      ${spots.length ? `<br><span class="small">Meilleurs spots : ${spots.join(', ')}</span>` : ''}${months.length ? `<br><span class="small">Meilleurs mois : ${months.join(', ')}</span>` : ''}</div>`;
+  }
+  async function especeDialog(id) {
+    const d = await loadEspeces(), e = d.especes.find(x => x.id === id); if (!e) return;
+    const r = S.rules.find(x => x.id === id), now = Date.now(), mo = +ymd(now).slice(5, 7) - 1, cal = CAL[id];
+    const li = a => a?.length ? `<ul>${a.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '';
+    const danger = e.groupe === 'danger', ph = e.photo;
+    openModal(`<div class="esp-fiche">
+      <figure><img src="data/especes/${e.id}.jpg" alt="${esc(e.nom)}">
+        ${ph ? `<figcaption>Photo : ${esc(ph.auteur)} · ${esc(ph.licence)} · <a href="${esc(ph.page)}" target="_blank" rel="noopener">Wikimedia Commons</a></figcaption>` : ''}</figure>
+      <h2>${esc(e.nom)} <i class="small muted">${esc(e.latin)}</i></h2>
+      ${danger ? `<div class="card warn-card"><b>En cas de piqûre</b><br>${esc(e.conseil)}</div>` : ''}
+      ${!danger && r ? `<div class="card"><b>Réglementation</b><ul class="rl">${ruleLines(r, now).map(x => `<li>${x}</li>`).join('')}</ul>
+        ${e.mesure && r.taille_min_cm ? `<div class="small">Mesure : ${esc(e.mesure)}</div>` : ''}
+        <div class="small muted">Vérifiée le ${md(d.verifie)} pour la Manche · modifiable dans Réglages.</div></div>` : ''}
+      <div class="card"><b>Reconnaître</b>${li(e.reconnaitre)}${e.confusions ? `<div class="small"><b>Ne pas confondre :</b> ${esc(e.confusions)}</div>` : ''}</div>
+      <div class="card"><b>Où et quand</b><ul><li>${esc(e.habitat)}</li><li>${esc(e.profondeur)}</li><li>${esc(e.moment)}</li></ul>
+        ${cal && !danger ? `<div class="mbar">${cal.map((lv, m) => `<span class="lv${seasonState(r || {}, Date.UTC(+ymd(now).slice(0, 4), m, 15, 12)) ? 'x' : lv}${m === mo ? ' now' : ''}" title="${MOIS[m]}">${MOIS[m][0].toUpperCase()}</span>`).join('')}</div>
+        <div class="small muted">Présence près des côtes du nord Cotentin, mois par mois (rouge : pêche fermée).</div>` : ''}</div>
+      ${e.technique ? `<div class="card"><b>Technique</b><br>${esc(e.technique)}</div>` : ''}
+      ${!danger && e.conseil ? `<div class="card"><b>Conseil</b><br>${esc(e.conseil)}</div>` : ''}
+      ${danger ? '' : myCatchesOf(id)}
+      <div class="links small">${e.doris ? `<a href="${esc(e.doris)}" target="_blank" rel="noopener">Fiche DORIS</a>` : ''}${e.wikipedia ? `<a href="${esc(e.wikipedia)}" target="_blank" rel="noopener">Wikipédia</a>` : ''}</div>
+      <div class="actions">${e.spots?.length ? '<button class="btn" data-act="spots" type="button">Voir les spots</button>' : ''}${!danger && r ? '<button class="btn" data-act="prise" type="button">Ajouter une prise</button>' : ''}<button class="btn primary" data-close type="button">Fermer</button></div>
+    </div>`, box => {
+      box.addEventListener('click', ev => {
+        const b = ev.target.closest('button[data-act]'); if (!b) return;
+        if (b.dataset.act === 'prise') return catchDialog({ species: id });
+        if (b.dataset.act === 'spots') {
+          closeModal(); S.filters.types = new Set(e.spots); S.filters.favs = false; buildFilters(); saveFilters(); refreshSpots(); showView('v-carte');
+          toast(`Spots ${e.spots.map(t => TYPE[t]?.label || t).join(' et ')} affichés`);
+        }
+      });
+    });
+  }
+  // un nom d'espèce cliquable n'importe où (data-esp) ouvre sa fiche
+  document.addEventListener('click', ev => {
+    const el = ev.target.closest('[data-esp]'); if (!el) return;
+    ev.preventDefault(); especeDialog(el.dataset.esp);
+  });
 
   // ------------------------------------------------------------------ bandeau 7 jours et alerte « ça passe au vert »
   function stripCands() {
@@ -1113,7 +1233,7 @@
   }
   function catchDialog(opts = {}) {
     const ex = opts.edit ? S.catches.find(c => c.id === opts.edit) : null;
-    const c = ex ? { ...ex } : { id: uid('prise'), date: Date.now(), species: 'sj', count: 1, size: null, weight: null, spot: opts.spot || null, outing: S.current?.id || null, note: '', photo: null };
+    const c = ex ? { ...ex } : { id: uid('prise'), date: Date.now(), species: opts.species || 'sj', count: 1, size: null, weight: null, spot: opts.spot || null, outing: S.current?.id || null, note: '', photo: null };
     const spotOpts = [...S.myspots.map(s => [s.id, '★ ' + s.name]), ...S.spots.map(f => [f.properties.id, f.properties.name])];
     openModal(`<h2>${ex ? 'Modifier la prise' : 'Nouvelle prise'}</h2>
       <label class="field">Date et heure <input type="datetime-local" id="ca-date" value="${localInputValue(c.date)}"></label>
@@ -2245,6 +2365,7 @@
     if (id === 'v-carte') setTimeout(() => map.invalidateSize(), 50);
     if (id === 'v-carnet') renderCarnet();
     if (id === 'v-sorties') renderSorties();
+    if (id === 'v-especes') renderEspeces().catch(e => { $('#e-list').innerHTML = `<p class="muted">Fiches indisponibles : ${esc(e.message || e)}</p>`; });
     if (id === 'v-reglages') renderSettings();
     if (id === 'v-conseil' && !$('#c-results').children.length) runConseil();
   }
@@ -2256,7 +2377,7 @@
     $('#btn-settings').onclick = () => showView('v-reglages');
     try {
       S.settings = { ...S.settings, ...(await kvGet('settings', {})) };
-      S.rules = await kvGet('rules', DEFAULT_RULES);
+      S.rules = loadRules(await kvGet('rules', null), await kvGet('rulesVersion', null));
       const fl = await kvGet('filters', null);
       if (fl) { S.filters.types = new Set(fl.types); S.filters.levels = new Set(fl.levels); S.filters.shallow = !!fl.shallow; S.filters.verified = !!fl.verified; S.filters.favs = !!fl.favs; S.filters.labels = fl.labels || 'visi'; }
       for (const e of await DB.all('edits')) S.edits.set(e.id, e);
@@ -2281,6 +2402,7 @@
     zonesLayer.addData(zones); epavesLayer.addData(epaves); cablesLayer.addData(cables);
     buildFilters(); refreshSpots(); renderMySpots(); renderTracks(); fillDays(); renderCurrent();
     initTimeBar();
+    $('#e-q').addEventListener('input', e => { Esp.q = e.target.value; renderEspeces(); });
     if (S.resume) { const o = S.resume; S.resume = null; resumeOuting(o).catch(e => console.warn('reprise de la sortie', e)); }
     Wx.load().then(() => { computeStrip(); drawTimeBar(); renderLabels(); updateLegend(); }).catch(() => { });
     indexCatches(); renderCatches();
@@ -2296,10 +2418,10 @@
     $('#s-csv').onclick = exportCSV;
     $('#s-import').onchange = e => { const f = e.target.files[0]; if (f) importAll(f); e.target.value = ''; };
     $('#s-rules-save').onclick = async () => {
-      try { const r = JSON.parse($('#s-rules').value); if (!Array.isArray(r) || !r.every(x => x.id && x.nom)) throw 0; S.rules = r; await kvSet('rules', r); toast('Règles enregistrées'); }
+      try { const r = JSON.parse($('#s-rules').value); if (!Array.isArray(r) || !r.every(x => x.id && x.nom)) throw 0; S.rules = r; await kvSet('rules', r); await kvSet('rulesVersion', RULES_CHECKED); toast('Règles enregistrées'); }
       catch { toast('Format invalide : chaque règle doit avoir au moins « id » et « nom »'); }
     };
-    $('#s-rules-reset').onclick = async () => { S.rules = DEFAULT_RULES; await kvSet('rules', DEFAULT_RULES); renderSettings(); toast('Règles par défaut rétablies'); };
+    $('#s-rules-reset').onclick = async () => { S.rules = DEFAULT_RULES; await kvSet('rules', DEFAULT_RULES); await kvSet('rulesVersion', RULES_CHECKED); renderSettings(); toast('Règles par défaut rétablies'); };
     $('#s-wipe').onclick = async () => {
       if (!confirm('Effacer définitivement prises, sorties, spots et observations de ce téléphone ?')) return;
       for (const s of DB.STORES) await DB.clear(s);
@@ -2322,6 +2444,6 @@
 
   // exposé pour les tests
   window.__app = { S, Tides, Wx, Cur, Sat, Depth, Route, Access, scoreAt, visiAt, sectorOf, seasonState, catchWarnings, runConseil, openSpot, showView, depthPopup, conditionsAt, placeCatches, positionAt, backupNow,
-    get map() { return map; }, reliabilityIssues, resumeOuting, live, setMapTime, mapT, filtersDialog, renderLabels, TB, computeStrip, weekendNow: () => weekendCompute(), greenNow: () => greenCompute(), loadClarte, updateSatPairs, reportDialog, spotTimes, calendarDialog, seasonHtml, edgeAt, CurAnim, applyLayers };
+    get map() { return map; }, especeDialog, renderEspeces, Esp, loadRules, RULES_CHECKED, reliabilityIssues, resumeOuting, live, setMapTime, mapT, filtersDialog, renderLabels, TB, computeStrip, weekendNow: () => weekendCompute(), greenNow: () => greenCompute(), loadClarte, updateSatPairs, reportDialog, spotTimes, calendarDialog, seasonHtml, edgeAt, CurAnim, applyLayers };
   boot().catch(e => { console.error(e); toast('Erreur au démarrage : ' + e.message, 8000); });
 })();

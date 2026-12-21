@@ -1,7 +1,7 @@
 /* Service worker : app utilisable hors ligne (coquille + données), tuiles de carte mises en cache,
  * alerte du week-end et alerte « ça passe au vert » (synchronisation périodique). */
 importScripts('core.js');
-const VERSION = 'v10-2026-12-20';
+const VERSION = 'v11-2026-12-21';
 const SHELL = 'shell-' + VERSION;
 const TILES = 'tiles-v1';
 const DATA = 'data-v1';
@@ -13,7 +13,8 @@ const FILES = ['./', 'index.html', 'style.css', 'core.js', 'native.js', 'app.js'
   'vendor/leaflet/images/marker-icon-2x.png', 'vendor/leaflet/images/marker-shadow.png',
   'icons/icon-192.png', 'icons/icon-512.png',
   'data/spots.geojson', 'data/tides.json', 'data/currents.json', 'data/zones.geojson', 'data/epaves.geojson', 'data/cables.geojson',
-  'data/depth/index.json', 'data/navigation.geojson', 'data/webcams.json'];
+  'data/depth/index.json', 'data/navigation.geojson', 'data/webcams.json', 'data/especes.json',
+  'data/especes/sj.jpg', 'data/especes/ormeau.jpg', 'data/especes/seiche.jpg', 'data/especes/homard.jpg', 'data/especes/tourteau.jpg', 'data/especes/araignee.jpg', 'data/especes/etrille.jpg', 'data/especes/bar.jpg', 'data/especes/lieu.jpg', 'data/especes/vieille.jpg', 'data/especes/dorade.jpg', 'data/especes/dorade_royale.jpg', 'data/especes/mulet.jpg', 'data/especes/congre.jpg', 'data/especes/plie.jpg', 'data/especes/sole.jpg', 'data/especes/turbot.jpg', 'data/especes/rouget.jpg', 'data/especes/vive.jpg', 'data/especes/meduse.jpg'];
 const TILE_HOSTS = ['data.geopf.fr', 'tile.openstreetmap.org', 'services.data.shom.fr', 'tiles.openseamap.org'];
 const MAX_TILES = 3000;
 const noCors = new Set();   // serveurs de tuiles sans CORS : directement en mode opaque
