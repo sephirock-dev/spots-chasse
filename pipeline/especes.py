@@ -109,9 +109,15 @@ def taxon(latin, dprop):
 
 def commons_search(text, n=N_CANDIDATES):
     url = 'https://commons.wikimedia.org/w/api.php?' + urllib.parse.urlencode({
-        'action': 'query', 'list': 'search', 'srnamespace': 6, 'srsearch': f'"{text}" filetype:bitmap',
+        'action': 'query', 'list': 'search', 'srnamespace': 6, 'srsearch': f'{text} filetype:bitmap',
         'srlimit': n, 'format': 'json'})
-    return [r['title'] for r in get(url)['query']['search']]
+    for k in range(4):
+        r = get(url)
+        if 'query' in r:
+            return [x['title'] for x in r['query']['search']]
+        log('  réponse Commons :', json.dumps(r)[:200])
+        time.sleep(10 * (k + 1))
+    return []
 
 
 def plain(v):

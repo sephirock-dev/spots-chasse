@@ -34,13 +34,14 @@ jobs:
           UA='spots-chasse/1.0 (https://github.com/sephirock-dev/spots-chasse)'
           page='https://www.prefectures-regions.gouv.fr/normandie/Documents-publications/Recueil-des-Actes-Administratifs/Recueil-des-actes-administratifs-2026/Recueils-des-actes-administratifs-regionaux-Juillet-2026/recueil-r28-2026-144-recueil-des-actes-administratifs-special'
           curl -sSL -A "$UA" "$page" -o out/recueil.html
-          pdf=$(grep -o 'href="[^"]*\.pdf"' out/recueil.html | sed 's/^href="//;s/"$//' | grep -i 'r28-2026-144' | head -1)
+          grep -oE "[^\"' ]*telechargement[^\"' ]*" out/recueil.html | sort -u | head -20 | tee -a out/log.txt
+          pdf=$(grep -oE "[^\"' ]*telechargement[^\"' ]*" out/recueil.html | grep -i '144' | head -1)
+          [ -n "$pdf" ] || pdf=$(grep -oE "[^\"' ]*telechargement[^\"' ]*" out/recueil.html | head -1)
           case "$pdf" in http*) ;; *) pdf="https://www.prefectures-regions.gouv.fr$pdf" ;; esac
           echo "PDF : $pdf" | tee -a out/log.txt
           curl -sSL -A "$UA" "$pdf" -o recueil.pdf
           sudo apt-get install -y -qq poppler-utils >/dev/null
           pdftotext -layout recueil.pdf out/ar-116-2026.txt && wc -l out/ar-116-2026.txt | tee -a out/log.txt
-          rm -f out/recueil.html
       - name: Publier sur la branche especes
         if: always()
         run: |
