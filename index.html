@@ -18,7 +18,7 @@
   <span id="net" class="pill hidden">Hors ligne</span>
   <button id="btn-install" class="pill hidden" type="button">Installer</button>
   <button id="btn-settings" class="icon-btn" type="button" aria-label="Réglages">
-    <svg viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="M12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Zm7.4-2.5.1-1-.1-1 2.1-1.6-2-3.5-2.5 1a7.6 7.6 0 0 0-1.7-1L15 3h-4l-.4 2.9c-.6.3-1.2.6-1.7 1l-2.5-1-2 3.5L6.5 11l-.1 1 .1 1-2.1 1.6 2 3.5 2.5-1c.5.4 1.1.7 1.7 1L11 21h4l.4-2.9c.6-.3 1.2-.6 1.7-1l2.5 1 2-3.5Z"/></svg>
+    <svg viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" fill-rule="evenodd" d="M9.78 4.73L10.2 2.27L13.8 2.27L14.22 4.73A7.6 7.6 0 0 1 15.57 5.29L17.61 3.84L20.16 6.39L18.71 8.43A7.6 7.6 0 0 1 19.27 9.78L21.73 10.2L21.73 13.8L19.27 14.22A7.6 7.6 0 0 1 18.71 15.57L20.16 17.61L17.61 20.16L15.57 18.71A7.6 7.6 0 0 1 14.22 19.27L13.8 21.73L10.2 21.73L9.78 19.27A7.6 7.6 0 0 1 8.43 18.71L6.39 20.16L3.84 17.61L5.29 15.57A7.6 7.6 0 0 1 4.73 14.22L2.27 13.8L2.27 10.2L4.73 9.78A7.6 7.6 0 0 1 5.29 8.43L3.84 6.39L6.39 3.84L8.43 5.29A7.6 7.6 0 0 1 9.78 4.73ZM15.1 12A3.1 3.1 0 1 0 8.9 12A3.1 3.1 0 1 0 15.1 12Z"/></svg>
   </button>
 </header>
 <div id="depart-banner" class="banner hidden" role="status"></div>
@@ -104,7 +104,19 @@
           </select>
         </label>
       </div>
-      <button id="c-go" class="btn primary" type="button">Calculer</button>
+      <div class="row wrap c-go-row">
+        <label class="field">Distance de chez moi
+          <select id="c-dist">
+            <option value="">Toutes</option>
+            <option value="10">Moins de 10 km</option>
+            <option value="20">Moins de 20 km</option>
+            <option value="30">Moins de 30 km</option>
+            <option value="45">Moins de 45 km</option>
+          </select>
+        </label>
+        <button id="c-go" class="btn primary" type="button">Calculer</button>
+      </div>
+      <p id="c-home-note" class="small muted"></p>
       <p id="c-status" class="muted"></p>
       <div id="c-strip" class="card hidden"></div>
       <div id="c-weekend" class="card hidden"></div>
@@ -167,6 +179,9 @@
           <option value="confirme">Confirmé</option>
         </select>
       </label>
+      <h3>Domicile</h3>
+      <p class="muted small">Sert au filtre « Distance de chez moi » du Conseil (distance à vol d'oiseau). L'adresse reste dans ce téléphone.</p>
+      <div class="row between"><p id="s-home" class="small"></p><button id="s-home-set" class="btn" type="button">Modifier</button></div>
       <h3>Sauvegarde</h3>
       <p class="muted small">Vos prises, sorties, spots et observations restent dans ce téléphone. « Sauvegarder » ouvre le menu de partage : choisissez Drive (ou votre messagerie) pour garder une copie hors du téléphone.</p>
       <p id="s-backup-status" class="small"></p>
@@ -226,7 +241,7 @@
   <button data-view="v-conseil" type="button">
     <svg viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="M3 14c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 3 2v2c-.5 0-1.2-.5-3-.5-2 0-2.5 2-5 2s-2.5-2-5-2-2.5 2-5 2v-2Zm0 4c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 3 2v2c-.5 0-1.2-.5-3-.5-2 0-2.5 2-5 2s-2.5-2-5-2-2.5 2-5 2v-2ZM12 2l1.5 4.5L18 8l-4.5 1.5L12 14l-1.5-4.5L6 8l4.5-1.5L12 2Z"/></svg>Conseil</button>
   <button data-view="v-carnet" type="button">
-    <svg viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="M3 12c3-4 7-6 11-6 2.5 0 4.6.9 6 2l2-2v12l-2-2c-1.4 1.1-3.5 2-6 2-4 0-8-2-11-6Zm13-1.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Z"/></svg>Carnet</button>
+    <svg viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" fill-rule="evenodd" d="M21.5 12c-2.1 3.5-5.3 5.5-8.6 5.5-2.5 0-4.6-.9-6.4-2.5L3 17.6l1.6-5.6L3 6.4l3.5 2.6c1.8-1.6 3.9-2.5 6.4-2.5 3.3 0 6.5 2 8.6 5.5ZM17.4 10.9a1.15 1.15 0 1 0 0 2.3 1.15 1.15 0 0 0 0-2.3Z"/></svg>Carnet</button>
   <button data-view="v-sorties" type="button">
     <svg viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="M12 2a7 7 0 0 1 7 7c0 5-7 13-7 13S5 14 5 9a7 7 0 0 1 7-7Zm0 4.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5Z"/></svg>Sorties</button>
   <button data-view="v-especes" type="button">

@@ -100,7 +100,7 @@ main { position: fixed; top: calc(var(--top) + env(safe-area-inset-top, 0px)); b
 .btn.danger { border-color: #f1b0b0; color: var(--bad); }
 .btn:focus-visible, .chip:focus-visible, .fab:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-visible { outline: 3px solid #74c0fc; outline-offset: 2px; }
 .field { display: grid; gap: 4px; font-size: 14px; color: var(--muted); margin: 6px 0; flex: 1 1 150px; }
-select, input[type=text], input[type=number], input[type=date], input[type=time], input[type=datetime-local], textarea {
+select, input[type=text], input[type=search], input[type=number], input[type=date], input[type=time], input[type=datetime-local], textarea {
   font-size: 16px; min-height: 44px; padding: 8px 10px; border: 1.5px solid var(--line); border-radius: 10px; background: #fff; color: var(--ink); width: 100%; }
 textarea { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; min-height: 160px; }
 
@@ -237,3 +237,13 @@ button.esp img { width: 96px; height: 72px; object-fit: cover; border-radius: 8p
 .mbar span.lv3 { color: #fff; }
 #fbar .schip { background: #e3fafc; border-color: #99e9f2; color: #0b7285; font-weight: 600; white-space: nowrap; }
 #fbar .schip .x { margin-left: 4px; font-weight: 700; }
+
+/* Conseil : distance de chez moi + bouton Calculer sur la même ligne ; domicile */
+.c-go-row { align-items: flex-end; gap: 12px; }
+.c-go-row .btn { margin: 6px 0; }
+#c-home-note { margin: 2px 0 0; }
+.home-res ul { list-style: none; padding: 0; margin: 6px 0; }
+.home-res li { margin: 6px 0; }
+.home-res button { width: 100%; text-align: left; }
+#s-home { margin: 0; flex: 1; }
+.results .km { font-weight: 600; }

@@ -1566,14 +1566,76 @@
     g.strokeStyle = '#145c82'; g.lineWidth = 2.5; g.stroke();
     g.lineTo(X(b), Y(0)); g.lineTo(X(a), Y(0)); g.closePath(); g.fillStyle = 'rgba(20,92,130,.12)'; g.fill();
   }
+  // ------------------------------------------------------------------ domicile (filtre de distance du Conseil)
+  // Géocodeur de la Base Adresse Nationale (IGN, Géoplateforme), ancienne adresse en secours. L'adresse reste locale.
+  const GEOCODERS = ['https://data.geopf.fr/geocodage/search', 'https://api-adresse.data.gouv.fr/search/'];
+  async function geocode(q) {
+    let err = null;
+    for (const base of GEOCODERS) {
+      try {
+        const r = await fetch(`${base}?q=${encodeURIComponent(q)}&limit=5`);
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        const d = await r.json();
+        return (d.features || []).filter(f => f.geometry?.coordinates).map(f => ({ label: f.properties.label, lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0] }));
+      } catch (e) { err = e; }
+    }
+    throw err;
+  }
+  const homeKm = p => { const h = S.settings.home; return h ? haversine([h.lat, h.lon], [p.lat, p.lon]) / 1000 : null; };
+  function setHome(h) {
+    if (h) S.settings.home = { lat: Math.round(h.lat * 1e5) / 1e5, lon: Math.round(h.lon * 1e5) / 1e5, label: h.label };
+    else delete S.settings.home;
+    kvSet('settings', S.settings); renderHome();
+  }
+  function renderHome() {
+    const h = S.settings.home;
+    if ($('#s-home')) $('#s-home').innerHTML = h ? esc(h.label) : '<span class="muted">Non renseigné</span>';
+    if ($('#c-home-note')) $('#c-home-note').innerHTML = h ? `Distances à vol d'oiseau depuis ${esc(h.label)} · <a href="#" data-act="home">modifier</a>`
+      : `<a href="#" data-act="home">Indiquez votre domicile</a> pour filtrer les spots par distance.`;
+  }
+  function homeDialog(after) {
+    const h = S.settings.home;
+    let found = [];
+    openModal(`<h2>Mon domicile</h2>
+      <p class="small muted">Sert à calculer la distance de chaque spot, à vol d'oiseau. L'adresse reste dans ce téléphone : elle n'est envoyée qu'au service d'adresses de l'IGN pour la retrouver.</p>
+      <form class="row" autocomplete="off"><input type="search" name="q" placeholder="Numéro, rue, code postal, commune" value="${esc(h?.label || '')}" enterkeyhint="search" style="flex:1;min-width:0"><button class="btn primary" type="submit">Chercher</button></form>
+      <div class="home-res"></div>
+      <div class="actions"><button class="btn" data-act="gps" type="button">Ma position actuelle</button>${h ? '<button class="btn" data-act="clear" type="button">Effacer</button>' : ''}<button class="btn" data-close type="button">Fermer</button></div>`, box => {
+      const res = $('.home-res', box);
+      const pick = r => { setHome(r); closeModal(); toast('Domicile enregistré'); if (after) after(); };
+      $('form', box).onsubmit = async e => {
+        e.preventDefault();
+        const q = e.target.q.value.trim(); if (q.length < 3) return;
+        res.innerHTML = '<p class="small muted">Recherche…</p>';
+        try { found = await geocode(q); }
+        catch { res.innerHTML = '<p class="small">Recherche impossible pour l\'instant (réseau ?). Réessayez plus tard, ou utilisez « Ma position actuelle » depuis chez vous.</p>'; return; }
+        res.innerHTML = found.length ? `<p class="small">Choisissez l'adresse :</p><ul>${found.map((r, i) => `<li><button class="btn" data-i="${i}" type="button">${esc(r.label)}</button></li>`).join('')}</ul>`
+          : '<p class="small">Aucune adresse trouvée : ajoutez le code postal ou la commune.</p>';
+      };
+      box.addEventListener('click', e => {
+        const b = e.target.closest('button'); if (!b) return;
+        if (b.dataset.i != null) pick(found[+b.dataset.i]);
+        else if (b.dataset.act === 'clear') { setHome(null); closeModal(); toast('Domicile effacé'); if (after) after(); }
+        else if (b.dataset.act === 'gps') {
+          if (!navigator.geolocation) return toast('Position indisponible');
+          b.disabled = true; b.textContent = 'Position…';
+          navigator.geolocation.getCurrentPosition(p => pick({ lat: p.coords.latitude, lon: p.coords.longitude, label: `Position relevée le ${fmtDate(Date.now())}` }),
+            () => { b.disabled = false; b.textContent = 'Ma position actuelle'; toast('Position indisponible'); }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 60000 });
+        }
+      });
+    });
+  }
+
   async function runConseil() {
     const day = $('#c-day').value, slot = $('#c-slot').value, type = $('#c-type').value, level = $('#c-level').value;
+    const home = S.settings.home, maxKm = home ? +($('#c-dist').value || 0) : 0;
     const st = $('#c-status'); st.textContent = 'Récupération de la météo…';
     $('#c-results').innerHTML = '';
     let wxOk = true;
     try { await Wx.load(); } catch (e) { wxOk = false; }
     st.textContent = (wxOk ? (Wx.stale ? `Météo hors ligne (données du ${fmtDT(Wx.at)}).` : `Météo Météo-France, puis ECMWF au-delà de 4 jours (Open-Meteo), mise à jour ${fmtTime(Wx.at)}.`) : 'Météo indisponible : classement sur la marée et le relief seulement.')
-      + (midnight(day) - midnight(ymd(Date.now())) >= 4 * 24 * H ? ' Au-delà de 4 jours : modèle ECMWF, prévision moins fiable.' : midnight(day) - midnight(ymd(Date.now())) >= 2 * 24 * H ? ' Prévision à plus de 2 jours : moins fiable.' : '');
+      + (midnight(day) - midnight(ymd(Date.now())) >= 4 * 24 * H ? ' Au-delà de 4 jours : modèle ECMWF, prévision moins fiable.' : midnight(day) - midnight(ymd(Date.now())) >= 2 * 24 * H ? ' Prévision à plus de 2 jours : moins fiable.' : '')
+      + (!home && $('#c-dist').value ? ' Distance non appliquée : domicile non renseigné.' : '');
     renderStrip(); renderWeekend();
     const se = $('#c-season'); se.classList.remove('hidden'); se.innerHTML = seasonHtml(type, day);
     se.onclick = e => { if (e.target.closest('[data-act=cal]')) { e.preventDefault(); calendarDialog(); } };
@@ -1594,7 +1656,7 @@
     if (closed) { $('#c-results').innerHTML = `<li><b>Saison des Saint-Jacques ${esc(closed)}.</b><br><span class="small">Choisissez une autre cible ou modifiez les règles dans les réglages.</span></li>`; return; }
     // créneaux de jour uniquement (pêche sous-marine interdite de nuit)
     const lvIdx = LV_ORDER.indexOf(level);
-    const cands = S.spots.map(f => f.properties).filter(p => p.type === type && LV_ORDER.indexOf(p.level) <= lvIdx);
+    const cands = S.spots.map(f => f.properties).filter(p => p.type === type && LV_ORDER.indexOf(p.level) <= lvIdx && (!maxKm || homeKm(p) <= maxKm));
     const results = [];
     for (const p of cands) {
       const sun = Wx.sun(p.sector, a) || { rise: a + 8.5 * H, set: a + 17.5 * H };
@@ -1636,10 +1698,10 @@
       if (eg != null && eg > 300) chips.push(`<span class="tag warn">Hors bande des 300 m (≈ ${eg} m du bord) : bouée bien visible</span>`);
       const ed = S.edits.get(p.id); if (ed) chips.push(`<span class="tag ok">Vérifié${ed.last.visi ? ` · visi ${fr1(ed.last.visi)} m` : ''}</span>`);
       return `<li data-id="${esc(p.id)}" data-t="${Math.round(b.t)}"><div class="head"><span class="score">${Math.round(b.score)}</span><div><b>${esc(p.name)}</b><br>
-        <span class="small">Meilleur créneau <b>${fmtTime(r.w0)}–${fmtTime(r.w1)}</b> · ${LEVEL[p.level]}</span></div></div>
+        <span class="small">Meilleur créneau <b>${fmtTime(r.w0)}–${fmtTime(r.w1)}</b> · ${LEVEL[p.level]}${home ? ` · <span class="km">${Math.round(homeKm(p))} km</span>` : ''}</span></div></div>
         <div class="why">${chips.join('')}</div>
         <div class="actions"><button class="btn" data-act="map" type="button">Voir sur la carte</button></div></li>`;
-    }).join('') || `<li>Aucun spot adapté sur ce créneau. Essayez un autre jour, un autre créneau ou un autre niveau.</li>`;
+    }).join('') || `<li>Aucun spot adapté${maxKm ? ` à moins de ${maxKm} km` : ''} sur ce créneau. Essayez un autre jour, un autre créneau${maxKm ? ', une distance plus grande' : ''} ou un autre niveau.</li>`;
     $('#c-results').onclick = e => {
       const li = e.target.closest('li[data-id]'); if (!li || !e.target.closest('[data-act=map]')) return;
       const f = S.byId.get(li.dataset.id);
@@ -1655,7 +1717,7 @@
 
   // ------------------------------------------------------------------ réglages, sauvegarde
   function renderSettings() {
-    $('#s-level').value = S.settings.level;
+    $('#s-level').value = S.settings.level; renderHome();
     $('#s-alert').checked = !!S.settings.alert?.on; $('#s-alert-type').value = S.settings.alert?.type || 'fav';
     $('#s-green').checked = !!S.settings.green?.on;
     renderBackupStatus(); renderOfflineList(); renderReliability();
@@ -2434,6 +2496,11 @@
     try { initExtras(); } catch (e) { console.error('compléments', e); }
     loadClarte().catch(e => console.warn('clarté satellite', e));
     $('#c-go').onclick = runConseil;
+    $('#c-dist').value = S.settings.maxDist || '';
+    $('#c-dist').onchange = () => { S.settings.maxDist = $('#c-dist').value; kvSet('settings', S.settings); if (S.settings.maxDist && !S.settings.home) homeDialog(); };
+    $('#c-home-note').onclick = e => { if (e.target.closest('[data-act=home]')) { e.preventDefault(); homeDialog(); } };
+    $('#s-home-set').onclick = () => homeDialog();
+    renderHome();
     $('#c-level').onchange = () => { S.settings.level = $('#c-level').value; kvSet('settings', S.settings); };
     $('#k-add').onclick = () => catchDialog();
     $('#o-start').onclick = () => S.current ? stopOuting() : startOuting();
