@@ -1,5 +1,4 @@
-# Photos libres (Wikimedia Commons) et liens DORIS / Wikipédia des fiches espèces, plus le texte de
-# l'arrêté « pêche de loisir à pied et sous-marine » de la Manche (AR 116-2026) pour vérification.
+# Photos libres (Wikimedia Commons) et liens DORIS / Wikipédia des fiches espèces.
 # Résultat publié sur la branche « especes », relu puis recopié dans l'app.
 name: Fiches espèces
 on:
@@ -28,20 +27,6 @@ jobs:
       - name: Photos et liens
         continue-on-error: true
         run: python pipeline/especes.py out
-      - name: Arrêté Manche AR 116-2026 (texte)
-        continue-on-error: true
-        run: |
-          UA='spots-chasse/1.0 (https://github.com/sephirock-dev/spots-chasse)'
-          page='https://www.prefectures-regions.gouv.fr/normandie/Documents-publications/Recueil-des-Actes-Administratifs/Recueil-des-actes-administratifs-2026/Recueils-des-actes-administratifs-regionaux-Juillet-2026/recueil-r28-2026-144-recueil-des-actes-administratifs-special'
-          curl -sSL -A "$UA" "$page" -o out/recueil.html
-          grep -oE "[^\"' ]*telechargement[^\"' ]*" out/recueil.html | sort -u | head -20 | tee -a out/log.txt
-          pdf=$(grep -oE "[^\"' ]*telechargement[^\"' ]*" out/recueil.html | grep -i '144' | head -1)
-          [ -n "$pdf" ] || pdf=$(grep -oE "[^\"' ]*telechargement[^\"' ]*" out/recueil.html | head -1)
-          case "$pdf" in http*) ;; *) pdf="https://www.prefectures-regions.gouv.fr$pdf" ;; esac
-          echo "PDF : $pdf" | tee -a out/log.txt
-          curl -sSL -A "$UA" "$pdf" -o recueil.pdf
-          sudo apt-get install -y -qq poppler-utils >/dev/null
-          pdftotext -layout recueil.pdf out/ar-116-2026.txt && wc -l out/ar-116-2026.txt | tee -a out/log.txt
       - name: Publier sur la branche especes
         if: always()
         run: |
