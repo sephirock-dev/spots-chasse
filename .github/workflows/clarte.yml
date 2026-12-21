@@ -9,6 +9,7 @@ on:
     paths:
       - 'satellite/**'
       - '.github/workflows/clarte.yml'
+      - 'data/spots.geojson'
   workflow_dispatch:
 permissions:
   contents: write

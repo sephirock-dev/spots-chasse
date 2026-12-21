@@ -3,6 +3,10 @@
 Cherbourg et Diélette : analyse harmonique des observations REFMAR (Shom), calée sur le
 niveau moyen des RAM. Omonville, Barfleur, Saint-Vaast : corrections de ports rattachés à
 Cherbourg. Goury : courbe de Diélette ramenée aux niveaux RAM de Goury (heures approximatives).
+Extension (déc. 2026) : Carteret, Portbail, Saint-Germain-sur-Ay rattachés à Diélette ; îles
+Saint-Marcouf et baie des Veys (entrée du chenal de Carentan) rattachées à Cherbourg ; corrections
+(et celles de Saint-Vaast) calées par tides_calib.py sur les prédictions Shom publiées de déc. 2026 :
+écart médian ≤ 5 min et ≤ 7 cm, maximum 16 min et 29 cm.
 Coefficients : estimés à partir du marnage prédit à Brest.
 """
 import json, base64, numpy as np, datetime as dt, utide, glob, warnings
@@ -95,10 +99,18 @@ series = {
     'dielette': ref['dielette'][6:6 + N],
     'omonville': secondary(ref['cherbourg'], dict(pm_dt=(-10, -10), bm_dt=(-15, -15), pm_dh=(-0.10, -0.10), bm_dh=(0.0, 0.0)), me_c, ve_c),
     'barfleur': secondary(ref['cherbourg'], dict(pm_dt=(55, 70), bm_dt=(50, 50), pm_dh=(0.10, 0.25), bm_dh=(0.05, 0.0)), me_c, ve_c),
-    'saintvaast': secondary(ref['cherbourg'], dict(pm_dt=(50, 80), bm_dt=(80, 75), pm_dh=(0.35, 0.45), bm_dh=(-0.05, 0.0)), me_c, ve_c),
+    'saintvaast': secondary(ref['cherbourg'], dict(pm_dt=(50, 70), bm_dt=(75, 69), pm_dh=(0.31, 0.39), bm_dh=(-0.13, -0.16)), me_c, ve_c),
     'goury': secondary(ref['dielette'], dict(pm_dt=(0, 0), bm_dt=(0, 0),
                                               pm_dh=(ram['Goury']['pmve'] - ram['Diélette']['pmve'], ram['Goury']['pmme'] - ram['Diélette']['pmme']),
                                               bm_dh=(ram['Goury']['bmve'] - ram['Diélette']['bmve'], ram['Goury']['bmme'] - ram['Diélette']['bmme'])), me_d, ve_d),
+    # extension : corrections calées par tides_calib.py
+    'carteret': secondary(ref['dielette'], dict(pm_dt=(-12, -18), bm_dt=(0, -10), pm_dh=(0.95, 0.70), bm_dh=(0.07, 0.33)), me_d, ve_d),
+    'portbail': secondary(ref['dielette'], dict(pm_dt=(-13, -19), bm_dt=(2, -9), pm_dh=(1.62, 1.27), bm_dh=(0.11, 0.50)), me_d, ve_d),
+    'saintgermain': secondary(ref['dielette'], dict(pm_dt=(-14, -24), bm_dt=(7, -12), pm_dh=(1.89, 1.41), bm_dh=(0.19, 0.57)), me_d, ve_d),
+    # îles Saint-Marcouf : tables publiées sur deux semaines seulement (coef. 60 à 99) ; elles suivent Grandcamp à
+    # +1 min / -0,165 m (PM) et -3 min / -0,06 m (BM) sur toute la plage : corrections de Grandcamp ainsi décalées
+    'saintmarcouf': secondary(ref['cherbourg'], dict(pm_dt=(57, 71), bm_dt=(81, 71), pm_dh=(0.46, 0.61), bm_dh=(0.05, 0.01)), me_c, ve_c),
+    'veys': secondary(ref['cherbourg'], dict(pm_dt=(56, 70), bm_dt=(84, 74), pm_dh=(0.62, 0.77), bm_dh=(0.11, 0.07)), me_c, ve_c),
 }
 
 # coefficients : marnage de Brest / 6,28 m (calé sur les coefficients officiels de déc. 2026)
@@ -115,9 +127,14 @@ PORTS = {
     'cherbourg': dict(name='Cherbourg', lat=49.6514, lon=-1.6355, src='observations REFMAR (analyse harmonique)'),
     'omonville': dict(name='Omonville-la-Rogue', lat=49.7138, lon=-1.8347, src='Cherbourg + corrections de port rattaché'),
     'barfleur': dict(name='Barfleur', lat=49.6667, lon=-1.25, src='Cherbourg + corrections de port rattaché'),
-    'saintvaast': dict(name='Saint-Vaast-la-Hougue', lat=49.5877, lon=-1.2643, src='Cherbourg + corrections de port rattaché'),
+    'saintvaast': dict(name='Saint-Vaast-la-Hougue', lat=49.5877, lon=-1.2643, src='Cherbourg + corrections calées sur les prédictions Shom'),
     'dielette': dict(name='Diélette', lat=49.5544, lon=-1.8639, src='observations REFMAR (analyse harmonique)'),
     'goury': dict(name='Goury', lat=49.7142, lon=-1.9487, src='Diélette ramené aux niveaux de Goury (heures ±30 min)'),
+    'carteret': dict(name='Carteret', lat=49.3728, lon=-1.787, src='Diélette + corrections calées sur les prédictions Shom'),
+    'portbail': dict(name='Portbail', lat=49.3068, lon=-1.7447, src='Diélette + corrections calées sur les prédictions Shom'),
+    'saintgermain': dict(name='Saint-Germain-sur-Ay', lat=49.2, lon=-1.6667, src='Diélette + corrections calées sur les prédictions Shom'),
+    'saintmarcouf': dict(name='Îles Saint-Marcouf', lat=49.5, lon=-1.1333, src='Cherbourg + corrections calées sur les prédictions Shom'),
+    'veys': dict(name='Baie des Veys (chenal de Carentan)', lat=49.4202, lon=-1.0866, src='Cherbourg + corrections calées sur les prédictions Shom'),
 }
 out = dict(start=START.strftime('%Y-%m-%dT%H:%M:%SZ'), step_min=60, unit='cm/ZH', ports={},
            coef_start=START.strftime('%Y-%m-%dT%H:%M:%SZ'), coef=coef,

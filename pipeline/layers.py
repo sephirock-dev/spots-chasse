@@ -1,6 +1,23 @@
-"""Couches d'information pour l'app : zones réglementées, cultures marines, épaves, câbles."""
-import json
-D = '/home/claude/data/'
+"""Couches d'information pour l'app : zones réglementées, cultures marines, épaves, câbles.
+
+SPOTS_DATA=/home/claude/data/ext/ python3 layers.py  → emprise étendue (déc. 2026), avec les îles Saint-Marcouf."""
+import json, os
+from shapely.geometry import shape, mapping
+from shapely.ops import unary_union, transform as shp_tr
+from pyproj import Transformer
+D = os.environ.get('SPOTS_DATA', '/home/claude/data/')
+to93 = Transformer.from_crs(4326, 2154, always_xy=True).transform
+to84 = Transformer.from_crs(2154, 4326, always_xy=True).transform
+# précisions pour des zones sans nom dans la base Shom (identifiant INSPIRE)
+NAMES = {
+    'FR000035920800003': ('Île de Terre (îles Saint-Marcouf)', "Réserve ornithologique : accès à l'île interdit toute "
+                          "l'année ; débarquement, navigation et mouillage interdits dans la zone (arrêté du préfet "
+                          "maritime de la Manche et de la mer du Nord du 24 juillet 2019)."),
+    'FR000010084900003': ('Île de Terre (îles Saint-Marcouf)', "Réserve ornithologique : accès interdit toute l'année."),
+}
+INFO = {'FR000010085000003': ('Zone de protection des oiseaux – baie des Veys',
+                              "Réserve naturelle (Beauguillot) : renseignez-vous sur sa réglementation avant toute "
+                              "pêche à pied ; ne dérangez pas les oiseaux.")}
 def feats(fn): return json.load(open(D + fn))['features']
 def r6(o):
     if isinstance(o, float): return round(o, 5)
@@ -19,10 +36,27 @@ for f in feats('resare.json'):
     txt = ', '.join(RESTRN.get(c, '') for c in codes if RESTRN.get(c)) or 'zone réglementée'
     name = p.get('nobjnm') or p.get('objnam') or ''
     info = p.get('ninfom') or ''
+    if p.get('inspireid') in NAMES:
+        name, info = NAMES[p['inspireid']]
+    if not name and '22' in (p.get('catrea') or '').split(','):
+        name = 'Cantonnement à crustacés'
+    if p.get('inspireid') in INFO:
+        zones.append({'type': 'Feature', 'geometry': r6(f['geometry']),
+                      'properties': {'kind': 'info', 'label': INFO[p['inspireid']][0], 'info': INFO[p['inspireid']][1]}})
+        continue
     if not hard:
         continue                      # zones de navigation seulement : sans intérêt pour la chasse
     zones.append({'type': 'Feature', 'geometry': r6(f['geometry']),
                   'properties': {'kind': 'interdit', 'label': (name + ' – ' if name else '') + txt, 'info': info}})
+# île du Large (îles Saint-Marcouf) : pas de zone dans la base Shom, contour de l'île + 100 m
+large = [shp_tr(to93, shape(f['geometry'])) for f in feats('limtm.json')
+         if shape(f['geometry']).distance(shape({'type': 'Point', 'coordinates': [-1.1461, 49.4975]})) < 0.002]
+if large:
+    g = shp_tr(to84, unary_union(large).buffer(100).simplify(5))
+    zones.append({'type': 'Feature', 'geometry': r6(mapping(g)),
+                  'properties': {'kind': 'interdit', 'label': 'Île du Large (îles Saint-Marcouf) – débarquement réglementé',
+                                 'info': "Débarquement interdit pendant la nidification des oiseaux ; le reste de l'année, "
+                                         "seulement avec une autorisation préfectorale (arrêté du préfet maritime du 24 juillet 2019)."}})
 ep = []
 for f in feats('wrecks.json') + feats('obstrn.json'):
     p = f['properties']

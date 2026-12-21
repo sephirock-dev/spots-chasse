@@ -1,13 +1,13 @@
-# Spots chasse – Nord-Cotentin
+# Spots chasse – Cotentin
 
-Web app installable (PWA) pour la chasse sous-marine et le ramassage de coquilles Saint-Jacques en apnée dans le Nord-Cotentin, de Flamanville à Saint-Vaast-la-Hougue.
+Web app installable (PWA) pour la chasse sous-marine et le ramassage de coquilles Saint-Jacques en apnée dans le Cotentin : côte ouest du havre de Saint-Germain-sur-Ay à Goury, côte nord jusqu'à Barfleur, côte est jusqu'à la baie des Veys (Utah Beach, pointe de Brévands) et aux îles Saint-Marcouf. Les eaux de Jersey (Écréhou) et la côte du Calvados ne sont pas couvertes.
 
 **Adresse :** https://sephirock-dev.github.io/spots-chasse/
 Sur Android, ouvrez l'adresse dans Chrome puis menu ⋮ → « Installer l'application » (ou « Ajouter à l'écran d'accueil »).
 
 ## Fonctions
 
-- **Carte des spots** : 1 254 zones classées Saint-Jacques, homard ou poisson, et par niveau (débutant, intermédiaire, confirmé). En haut, le **jour et l'heure affichés** : courbe de marée du jour à faire glisser, choix parmi 7 jours (chacun noté comme dans le Conseil), raccourcis basse mer, pleine mer et « Maintenant ». Les étiquettes, la profondeur au doigt, le trajet, les flèches de courant et la fiche du spot suivent cette heure ; « Voir sur la carte » depuis le Conseil ouvre la carte à l'heure du meilleur créneau. Une ligne de types (Saint-Jacques, Homard, Poisson) et un bouton **Filtres** : niveau, favoris, vérifiés, faible profondeur (moins de 2 m à l'heure affichée) et **étiquettes sur les zones** : visibilité estimée en mètres (par défaut), profondeur à l'heure affichée, score du Conseil, ou aucune ; les zones gardent la couleur de leur type. Fond photo aérienne IGN ou OpenStreetMap, couches Shom (relief Litto3D, natures de fond), balisage OpenSeaMap, zones réglementées, épaves, câbles.
+- **Carte des spots** : 2 863 zones classées Saint-Jacques, homard ou poisson, et par niveau (débutant, intermédiaire, confirmé). En haut, le **jour et l'heure affichés** : courbe de marée du jour à faire glisser, choix parmi 7 jours (chacun noté comme dans le Conseil), raccourcis basse mer, pleine mer et « Maintenant ». Les étiquettes, la profondeur au doigt, le trajet, les flèches de courant et la fiche du spot suivent cette heure ; « Voir sur la carte » depuis le Conseil ouvre la carte à l'heure du meilleur créneau. Une ligne de types (Saint-Jacques, Homard, Poisson) et un bouton **Filtres** : niveau, favoris, vérifiés, faible profondeur (moins de 2 m à l'heure affichée) et **étiquettes sur les zones** : visibilité estimée en mètres (par défaut), profondeur à l'heure affichée, score du Conseil, ou aucune ; les zones gardent la couleur de leur type. Fond photo aérienne IGN ou OpenStreetMap, couches Shom (relief Litto3D, natures de fond), balisage OpenSeaMap, zones réglementées, épaves, câbles.
 - **Fiche spot** : profondeur réelle maintenant et à la prochaine basse mer (sonde + marée), courant heure par heure avec les étales du jour, visibilité estimée en mètres, navigation (bande des 300 m, chenal proche), accès depuis la terre, webcams proches, composition du fond, relief, courant maximal, exposition au vent. Boutons « Je pars ici », « Favori », « Préparer hors ligne ».
 - **Bande des 300 m et chenaux** : la bande littorale se compte depuis le bord de l'eau. Pour chaque spot, distance au bord de l'eau selon la hauteur de marée (trait de côte Shom à pleine mer, estran Litto3D relié à la côte jusqu'à 0, 1,5, 3, 4,5 et 6 m au-dessus du zéro) ; la fiche et le Conseil signalent un spot hors de la bande à l'heure dite (bateaux non tenus de ralentir). Couche « Bande des 300 m et chenaux » : limites à pleine mer et à basse mer de vives-eaux, chenaux d'accès aux ports (marques latérales Shom reliées entre elles, passes de Cherbourg) et zones portuaires. Un spot situé dans un chenal ou un port est signalé et pénalisé dans le Conseil.
 - **Courants sur la carte** : couche « Courants de marée (flèches) » : flèches de l'atlas Shom à l'heure affichée (vers où va le courant, couleur selon la force, vitesse en nœuds en zoomant), sans panneau : faire glisser la courbe de marée en haut les fait tourner. Légende des couleurs dans Couches.
@@ -82,11 +82,13 @@ Script `pipeline/spots.py`, à partir des données ouvertes du Shom :
 5. Exclusions : cultures marines + 150 m, rade de Cherbourg, passes, zones où la pêche ou la plongée sont interdites (réglementation Shom).
 6. Découpage en spots de 500 m maximum, niveau selon la profondeur à basse mer moyenne, le courant maximal (Shom, courants 2D) et la distance au rivage ; exposition calculée par lancer de rayons sur 16 directions.
 
+**Extension (déc. 2026)** : `pipeline/spots_ext.py ouest|est` applique les mêmes règles à la côte ouest (cap de Flamanville → havre de Saint-Germain-sur-Ay) et à la côte est (Quinéville → baie des Veys, îles Saint-Marcouf, et la bande au large de Réville et Tatihou que le premier passage n'avait pas). Les cellules déjà traitées sont écartées ; `pipeline/spots_merge.py` ajoute les 1 609 nouveaux spots à la suite (identifiants `type-1255` à `type-2863`) sans toucher aux 1 254 premiers, donc favoris, prises et notes restent valables. Différences : seuil de rugosité bas calé sur la région (le relief laser y est plus lisse), seuil haut repris du premier passage, et la rugosité seule ne fait plus « roche » quand le relief forme des rides parallèles (cohérence du tenseur de structure ≥ 0,75 : rides et dunes de sable de la Déroute). Exclusions supplémentaires : eaux de Jersey (délimitation Shom, accord de Saint-Hélier), spots plus proches de la côte du Calvados que de celle de la Manche, sud du havre de Saint-Germain-sur-Ay, cantonnement à crustacés de Saint-Germain-sur-Ay, île de Terre (Saint-Marcouf). `pipeline/ram_ext.py` estime le zéro des cartes en IGN69 des îles Saint-Marcouf et de Saint-Germain-sur-Ay (absent des RAM) d'après le niveau moyen des ports voisins.
+
 Un contour **pointillé** indique un fond déduit seulement du relief : à vérifier en plongée.
 
 ## Marée
 
-`pipeline/tides_ports.py` : analyse harmonique (68 composantes) de trois ans d'observations horaires des marégraphes de Cherbourg, Diélette et Brest (Shom, REFMAR), calée sur le niveau moyen officiel. Omonville, Barfleur et Saint-Vaast sont déduits de Cherbourg par les corrections de ports rattachés ; Goury de Diélette (heures approximatives). Coefficients estimés à partir du marnage de Brest. Contrôle : écart de 1 à 4 min et de moins de 10 cm avec l’annuaire officiel pour Cherbourg (déc. 2026). Prédictions valables jusqu'à fin 2029. **Estimation non officielle : vérifiez avec l'annuaire des marées du Shom.**
+`pipeline/tides_ports.py` : analyse harmonique (68 composantes) de trois ans d'observations horaires des marégraphes de Cherbourg, Diélette et Brest (Shom, REFMAR), calée sur le niveau moyen officiel. Omonville, Barfleur et Saint-Vaast sont déduits de Cherbourg par les corrections de ports rattachés ; Goury de Diélette (heures approximatives). Carteret, Portbail et Saint-Germain-sur-Ay sont déduits de Diélette, les îles Saint-Marcouf et la baie des Veys (entrée du chenal de Carentan) de Cherbourg, par des corrections calées (`pipeline/tides_calib.py`) sur les prédictions publiées du Shom de décembre 2026 ; Saint-Vaast a été recalé de la même façon (son heure de pleine mer avait 8 min de retard en médiane). Écart des nouvelles séries avec les prédictions publiées : médiane ≤ 5 min et ≤ 7 cm, au plus 18 min et 29 cm. Coefficients estimés à partir du marnage de Brest. Contrôle : écart de 1 à 4 min et de moins de 10 cm avec l’annuaire officiel pour Cherbourg (déc. 2026). Prédictions valables jusqu'à fin 2029. **Estimation non officielle : vérifiez avec l'annuaire des marées du Shom.**
 
 ## Régénérer les données
 
@@ -106,6 +108,16 @@ python3 pipeline/crosscheck.py   # comparaison levés / Litto3D
 python3 pipeline/depth_tiles.py  # data/depth/*.png (profondeur au doigt)
 # + couches WFS du Shom : balisage latéral (BALISAGE_BDD_WFS boylat/bcnlat), zones portuaires (INFORMATIONS_PORTUAIRES_BDD_WFS:hrbare_polygon)
 python3 pipeline/navigation.py   # bande des 300 m, chenaux -> data/navigation.geojson, champs edge et chenal_m des spots
+# extension (déc. 2026)
+python3 pipeline/get_l3d.py ext                                  # dalles Litto3D des nouvelles côtes
+python3 pipeline/get_wfs.py /home/claude/data/ext -2.0 49.15 -1.0 49.80   # couches WFS du Shom sur l'emprise étendue
+python3 pipeline/ram_ext.py                                      # zéro des cartes estimé (îles Saint-Marcouf, Saint-Germain-sur-Ay)
+python3 pipeline/spots_ext.py ouest && python3 pipeline/spots_ext.py est
+python3 pipeline/navigation_ext.py                               # bord de l'eau, chenal, bande des 300 m des nouvelles zones
+python3 pipeline/spots_merge.py                                  # ajout à data/spots.geojson
+python3 pipeline/depth_tiles_ext.py                              # profondeur au doigt des nouvelles zones
+SPOTS_DATA=/home/claude/data/ext/ python3 pipeline/layers.py     # zones réglementées, épaves, câbles sur l'emprise étendue
+python3 pipeline/tides_calib.py                                  # calage des ports rattachés (tables publiées, non diffusées)
 ```
 
 ### Contrôle des profondeurs

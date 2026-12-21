@@ -16,7 +16,7 @@ from PIL import Image
 
 BASE = 'https://wmts.marine.copernicus.eu/teroWmts'
 UA = {'User-Agent': 'spots-chasse/1.0 (+https://github.com/sephirock-dev/spots-chasse)'}
-BBOX = (-1.98, 49.53, -1.20, 49.75)
+BBOX = (-1.98, 49.20, -1.05, 49.75)   # du havre de Saint-Germain-sur-Ay à Barfleur, baie des Veys comprise
 MARGIN = 0.06
 Z = 10
 NDAYS = 6

@@ -214,8 +214,14 @@
     { id: 'levi', name: 'Bretteville – Cap Lévi', lat: 49.72, lon: -1.50 },
     { id: 'gatt', name: 'Fermanville – Gatteville', lat: 49.72, lon: -1.33 },
     { id: 'vaast', name: 'Barfleur – Saint-Vaast', lat: 49.62, lon: -1.20 },
+    { id: 'rozel', name: 'Le Rozel – Carteret', lat: 49.44, lon: -1.90 },
+    { id: 'portbail', name: 'Portbail – Saint-Germain-sur-Ay', lat: 49.28, lon: -1.80 },
+    { id: 'utah', name: 'Saint-Marcouf – Utah Beach', lat: 49.46, lon: -1.12 },
   ];
   function sectorOf(lat, lon) {
+    if (lon > -1.45 && lat < 49.515) return 'utah';            // côte est au sud de Quinéville, îles Saint-Marcouf
+    if (lon < -1.55 && lat < 49.36) return 'portbail';         // côte ouest au sud de Carteret
+    if (lon < -1.55 && lat < 49.505) return 'rozel';           // côte ouest, de Sciotot au cap de Carteret
     if (lon < -1.80 && lat < 49.665) return 'vauville';
     if (lon < -1.88) return 'hague_o';
     if (lon < -1.76) return 'hague_n';

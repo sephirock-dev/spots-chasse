@@ -1,4 +1,4 @@
-/* Spots chasse – Nord-Cotentin
+/* Spots chasse – Cotentin (de Saint-Germain-sur-Ay à la baie des Veys)
  * Web app installable (PWA) : spots de chasse sous-marine / Saint-Jacques, carnet de prises,
  * sorties GPS, conseil météo + marée. Données perso stockées dans le téléphone (IndexedDB).
  */
@@ -923,7 +923,7 @@
 
   // ------------------------------------------------------------------ quoi chasser ce mois-ci
   const MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
-  // présence près des côtes du nord Cotentin, de janvier à décembre : 0 rare, 1 possible, 2 bonne période, 3 pleine saison
+  // présence près des côtes du Cotentin, de janvier à décembre : 0 rare, 1 possible, 2 bonne période, 3 pleine saison
   const CAL = {
     sj: [3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3], homard: [1, 1, 1, 2, 2, 3, 3, 3, 3, 2, 2, 1], tourteau: [1, 1, 1, 2, 2, 3, 3, 3, 3, 3, 2, 1],
     araignee: [0, 0, 1, 2, 3, 3, 3, 3, 2, 1, 1, 0], etrille: [2, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 2], bar: [1, 1, 1, 2, 3, 3, 3, 3, 3, 3, 2, 1],
@@ -966,7 +966,7 @@
         ${x.r.taille_min_cm ? `<span class="small muted"> · maille ${fr1(x.r.taille_min_cm)} cm${x.r.mesure ? ' (' + esc(x.r.mesure) + ')' : ''}</span>` : ''}${x.r.quota_jour ? `<span class="small muted"> · ${x.r.quota_jour} par jour</span>` : ''}
         ${x.mine ? `<span class="small" style="color:#2b8a3e"> · vos prises en ${MOIS[mo]} : ${x.mine}</span>` : ''}
         <br><span class="small muted">${esc(CAL_NOTE[x.id] || '')}</span></li>`).join('')}</ul>
-      <div class="small muted">Tendances générales pour le nord Cotentin, à confirmer par vos sorties. Tailles, quotas et périodes : réglages (à vérifier auprès de la DDTM).</div>`;
+      <div class="small muted">Tendances générales pour le Cotentin, à confirmer par vos sorties. Tailles, quotas et périodes : réglages (à vérifier auprès de la DDTM).</div>`;
   }
   function calendarDialog() {
     const year = +ymd(Date.now()).slice(0, 4);
@@ -978,7 +978,7 @@
         return `<td class="lv${closed ? 'x' : lv}" title="${esc(closed ? 'fermée' : LV_TXT[lv])}"></td>`;
       }).join('')}</tr>`).join('')}</tbody></table></div>
       <p class="small"><span class="lv lv3"></span> pleine saison <span class="lv lv2"></span> bonne période <span class="lv lv1"></span> possible <span class="lv lv0"></span> rare <span class="lv lvx"></span> pêche fermée (d'après vos règles)</p>
-      <p class="small muted">Présence près des côtes du nord Cotentin : tendances générales, variables selon l'année et la température de l'eau.</p>
+      <p class="small muted">Présence près des côtes du Cotentin : tendances générales, variables selon l'année et la température de l'eau.</p>
       <div class="actions"><button class="btn primary" data-close type="button">Fermer</button></div>`);
   }
 
@@ -1051,7 +1051,7 @@
       <div class="card"><b>Reconnaître</b>${li(e.reconnaitre)}${e.confusions ? `<div class="small"><b>Ne pas confondre :</b> ${esc(e.confusions)}</div>` : ''}</div>
       <div class="card"><b>Où et quand</b><ul><li>${esc(e.habitat)}</li><li>${esc(e.profondeur)}</li><li>${esc(e.moment)}</li></ul>
         ${cal && !danger ? `<div class="mbar">${cal.map((lv, m) => `<span class="lv${seasonState(r || {}, Date.UTC(+ymd(now).slice(0, 4), m, 15, 12)) ? 'x' : lv}${m === mo ? ' now' : ''}" title="${MOIS[m]}">${MOIS[m][0].toUpperCase()}</span>`).join('')}</div>
-        <div class="small muted">Présence près des côtes du nord Cotentin, mois par mois (rouge : pêche fermée).</div>` : ''}</div>
+        <div class="small muted">Présence près des côtes du Cotentin, mois par mois (rouge : pêche fermée).</div>` : ''}</div>
       ${e.technique ? `<div class="card"><b>Technique</b><br>${esc(e.technique)}</div>` : ''}
       ${!danger && e.conseil ? `<div class="card"><b>Conseil</b><br>${esc(e.conseil)}</div>` : ''}
       ${danger ? '' : myCatchesOf(id)}
@@ -1661,15 +1661,15 @@
     renderBackupStatus(); renderOfflineList(); renderReliability();
     $('#s-rules').value = JSON.stringify(S.rules, null, 1);
     $('#s-about').innerHTML = `
-      <p><b>Spots</b> : générés automatiquement en croisant la carte des natures de fond au 1/50 000 et le relief Litto3D Normandie (lidar 2016-2018, maille 5 m) du Shom. Saint-Jacques = fond meuble peu accidenté de 0,5 à 14 m sous le zéro ; homard = roche accidentée de 0 à 10 m ; poisson = roche avec relief de 1 à 15 m. Les zones de cultures marines (+150 m), la rade de Cherbourg, les passes et les zones où la pêche ou la plongée sont interdites sont exclues. Un trait pointillé signale un fond déduit seulement du relief, à vérifier en plongée.</p>
-      <p><b>Marée</b> : prédictions calculées à partir de trois ans d'observations des marégraphes de Cherbourg, Diélette et Brest (Shom, réseau REFMAR), et des corrections de ports rattachés pour Omonville, Barfleur et Saint-Vaast. Écart typique de quelques minutes et ±15 cm avec l'annuaire officiel ; Goury est approximatif. Valable jusqu'à fin 2029. ${esc(Tides.note)}</p>
+      <p><b>Spots</b> : générés automatiquement en croisant la carte des natures de fond au 1/50 000 et le relief Litto3D Normandie (lidar 2016-2018, maille 5 m) du Shom. Saint-Jacques = fond meuble peu accidenté de 0,5 à 14 m sous le zéro ; homard = roche accidentée de 0 à 10 m ; poisson = roche avec relief de 1 à 15 m. Les zones de cultures marines (+150 m), la rade de Cherbourg, les passes, les cantonnements et les zones où la pêche ou la plongée sont interdites sont exclues. Un trait pointillé signale un fond déduit seulement du relief, à vérifier en plongée. Zone couverte : de Saint-Germain-sur-Ay (havre compris) à Barfleur puis jusqu'à la baie des Veys (Utah Beach, pointe de Brévands) et aux îles Saint-Marcouf ; les eaux de Jersey (Écréhou) et la côte du Calvados ne sont pas couvertes. Sur la côte ouest et vers Saint-Marcouf, le relief laser est plus lisse et les rides de sable sont écartées : vérifiez sur place.</p>
+      <p><b>Marée</b> : prédictions calculées à partir de trois ans d'observations des marégraphes de Cherbourg, Diélette et Brest (Shom, réseau REFMAR), et des corrections de ports rattachés pour Omonville, Barfleur, Saint-Vaast, Carteret, Portbail, Saint-Germain-sur-Ay, les îles Saint-Marcouf et la baie des Veys (ces six-là calées sur les prédictions publiées du Shom : écart médian de quelques minutes et de moins de 10 cm). Écart typique de quelques minutes et ±15 cm avec l'annuaire officiel ; Goury est approximatif. Valable jusqu'à fin 2029. ${esc(Tides.note)}</p>
       <p><b>Météo</b> : modèles de Météo-France (AROME à 2 jours, puis ARPEGE jusqu'à 4 jours), complétés par le modèle européen ECMWF jusqu'à 7 jours, et modèles de vagues, via Open-Meteo. Au-delà de 2 à 3 jours, la prévision devient nettement moins sûre.</p>
       <p><b>Courants</b> : atlas de courants de marée 2D du Shom (Manche, maille 2 km, pleine mer de Cherbourg ± 6 h, coefficients 45 et 95 interpolés), ramené sur chaque spot à la vitesse maximale Shom de l'endroit. Près de la côte, la renverse arrive souvent un peu plus tôt qu'au large.</p>
-      <p><b>Profondeur au doigt</b> : relevé laser Litto3D (2016-2018) en priorité ; ailleurs, sondes des levés bathymétriques du Shom (1900-2019), recalées sur Litto3D et indiquées comme moins précises. Comparées aux levés récents du Shom, les profondeurs de l'app s'écartent typiquement de 20 à 40 cm (jusqu'à 0,7 m vers Barfleur).</p>
+      <p><b>Profondeur au doigt</b> : relevé laser Litto3D (2016-2018) en priorité ; ailleurs, dans le Nord-Cotentin, sondes des levés bathymétriques du Shom (1900-2019), recalées sur Litto3D et indiquées comme moins précises. Sur la côte ouest au sud de Flamanville et sur la côte est au sud de Quinéville, seul le relevé laser est utilisé (pas de donnée là où le laser n'a pas porté, au large de Ravenoville par exemple). Aux îles Saint-Marcouf et à Saint-Germain-sur-Ay, le zéro des cartes est estimé d'après les ports voisins (±20 cm). Comparées aux levés récents du Shom, les profondeurs de l'app s'écartent typiquement de 20 à 40 cm (jusqu'à 0,7 m vers Barfleur).</p>
       <p><b>Accès</b> : plages, cales, parkings, toilettes, douches et points d'eau d'OpenStreetMap (© contributeurs OpenStreetMap, ODbL).</p>
       <p><b>Visibilité estimée</b> : la base est la profondeur de Secchi mesurée par satellite (Copernicus Marine, couleur de l'eau, maille 1 km, sinon 4 km ; image de la veille, souvent masquée par les nuages), relevée pour chaque spot trois fois par jour par une tâche GitHub. Entre deux images, l'app la fait évoluer avec la houle des 72 h passées sur le spot (selon son exposition, sa profondeur et son fond), la pluie des 48 h, le coefficient et la saison du plancton. Un plongeur voit en général moins loin à l'horizontale que la profondeur de Secchi : l'app en compte ${fr1(Sat.k)} fois la valeur${Sat.kN ? `, d'après ${Sat.kN} de vos relevés` : ' par défaut, puis cale ce rapport sur vos relevés'}. Vos observations récentes (même spot ou spots voisins, sur 4 jours) corrigent ensuite l'estimation. Les mètres affichés restent une estimation. La couche « Transparence de l'eau (satellite) » montre l'image : jaune = eau claire, violet = eau trouble.</p>
       <p><b>Bande des 300 m</b> : la bande littorale se compte depuis le bord de l'eau ; les bateaux y sont limités à 5 nœuds. L'app calcule pour chaque spot la distance au bord de l'eau selon la hauteur de marée (trait de côte Shom et estran Litto3D) et la signale dans la fiche et le Conseil. Chenaux : balisage latéral et zones portuaires du Shom. Vérifiez les arrêtés du préfet maritime et les règlements de port.</p>
-      <p><b>Quoi chasser</b> : tendances générales de présence près des côtes du nord Cotentin, croisées avec vos règles (tailles, périodes) et vos prises passées.</p>
+      <p><b>Quoi chasser</b> : tendances générales de présence près des côtes du Cotentin, croisées avec vos règles (tailles, périodes) et vos prises passées.</p>
       <p><b>Webcams</b> : liens vers des webcams publiques (Windy, Windfinder et autres sites), qui peuvent changer ou disparaître.</p>
       <p><b>Licences</b> : natures de fond, Litto3D, limite terre-mer, références altimétriques, réglementation © Shom, Licence Ouverte 2.0 ; épaves et câbles © Shom, CC BY-SA 4.0 ; atlas de courants et levés bathymétriques © Shom, Licence Ouverte 2.0 ; transparence satellite : E.U. Copernicus Marine Service Information ; balisage et zones portuaires © Shom (Licence Ouverte 2.0) ; accès © contributeurs OpenStreetMap (ODbL) ; fonds de carte © IGN, © contributeurs OpenStreetMap ; balisage © OpenSeaMap ; Leaflet (BSD-2).</p>
       <p class="muted">Ne pas utiliser pour la navigation. La réglementation (tailles, quotas, périodes, zones) évolue : vérifiez-la auprès de la DDTM de la Manche.</p>`;
