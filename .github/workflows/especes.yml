@@ -1,0 +1,54 @@
+# Photos libres (Wikimedia Commons) et liens DORIS / Wikipédia des fiches espèces, plus le texte de
+# l'arrêté « pêche de loisir à pied et sous-marine » de la Manche (AR 116-2026) pour vérification.
+# Résultat publié sur la branche « especes », relu puis recopié dans l'app.
+name: Fiches espèces
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'pipeline/especes.py'
+      - 'pipeline/especes_choix.json'
+      - '.github/workflows/especes.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: especes
+  cancel-in-progress: false
+jobs:
+  especes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install --quiet pillow
+      - name: Photos et liens
+        continue-on-error: true
+        run: python pipeline/especes.py out
+      - name: Arrêté Manche AR 116-2026 (texte)
+        continue-on-error: true
+        run: |
+          UA='spots-chasse/1.0 (https://github.com/sephirock-dev/spots-chasse)'
+          page='https://www.prefectures-regions.gouv.fr/normandie/Documents-publications/Recueil-des-Actes-Administratifs/Recueil-des-actes-administratifs-2026/Recueils-des-actes-administratifs-regionaux-Juillet-2026/recueil-r28-2026-144-recueil-des-actes-administratifs-special'
+          curl -sSL -A "$UA" "$page" -o out/recueil.html
+          pdf=$(grep -o 'href="[^"]*\.pdf"' out/recueil.html | sed 's/^href="//;s/"$//' | grep -i 'r28-2026-144' | head -1)
+          case "$pdf" in http*) ;; *) pdf="https://www.prefectures-regions.gouv.fr$pdf" ;; esac
+          echo "PDF : $pdf" | tee -a out/log.txt
+          curl -sSL -A "$UA" "$pdf" -o recueil.pdf
+          sudo apt-get install -y -qq poppler-utils >/dev/null
+          pdftotext -layout recueil.pdf out/ar-116-2026.txt && wc -l out/ar-116-2026.txt | tee -a out/log.txt
+          rm -f out/recueil.html
+      - name: Publier sur la branche especes
+        if: always()
+        run: |
+          mkdir -p out
+          [ -f out/log.txt ] || echo "pas de journal" > out/log.txt
+          echo "$GITHUB_SHA" > out/COMMIT.txt
+          cd out
+          git init -q -b especes
+          git add -A
+          git -c user.name="github-actions" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qm "Fiches espèces $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" especes
