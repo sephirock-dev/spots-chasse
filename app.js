@@ -1870,8 +1870,11 @@
       if (Native.isNative) Native.cancelNotif(2001);
       if (S.current) stopOuting();
     };
-    if (!Native.isNative && late > 0 && late < 90000 && 'Notification' in window && Notification.permission === 'granted')
-      navigator.serviceWorker?.ready.then(r => r.showNotification('Heure de retour dépassée', { body: `Prévenez ${o.name || 'votre contact'} que vous êtes bien rentré.`, tag: 'depart', icon: 'icons/icon-192.png' })).catch(() => { });
+    if (!Native.isNative && late > 0 && late < 90000 && 'Notification' in window && Notification.permission === 'granted') {
+      const body = `Prévenez ${o.name || 'votre contact'} que vous êtes bien rentré.`;
+      navigator.serviceWorker?.ready.then(r => r.showNotification('Heure de retour dépassée', { body, tag: 'depart', icon: 'icons/icon-192.png',
+        data: { go: 'v-sorties', notif: { v: 1, kind: 'local', at: Date.now(), title: 'Heure de retour dépassée', body, items: [] } } })).catch(() => { });
+    }
   }
 
   // ------------------------------------------------------------------ sauvegarde
@@ -1963,6 +1966,27 @@
         .then(() => null, e => { console.warn('tâche de fond', e); return e?.message || String(e); });
     } catch (e) { console.warn('tâche de fond', e); return Promise.resolve(e?.message || String(e)); }
   }
+  // fenêtre « notification » : contenu complet d'une alerte touchée (titre, texte, puis chaque créneau, cliquable)
+  function showNotif(d) {
+    if (!d || !(d.title || d.body)) return;
+    const items = (d.items || []).filter(x => x && x.id && x.t);
+    const li = items.map(x => {
+      const past = x.t < Date.now() - H, name = S.byId.get(x.id)?.properties.name || x.name || x.id;
+      return `<li${past ? ' class="past"' : ''}><div class="grow"><b>${esc(Core.dayLabel(x.t))} à ${fmtTime(x.t)}</b> · <a href="#" data-spot="${esc(x.id)}" data-t="${x.t}">${esc(name)}</a>
+        <div class="small muted">${x.score != null ? `${x.score}/100` : ''}${x.vis != null ? ` · visibilité ${Core.visTxt(x.vis)}` : ''}${past ? ' · créneau passé' : ''}</div></div></li>`;
+    }).join('');
+    openModal(`<h2>${esc(d.title || 'Notification')}</h2>
+      ${d.at ? `<p class="small muted">Notification du ${esc(Core.dayLabel(d.at))} à ${fmtTime(d.at)}</p>` : ''}
+      ${d.body ? `<p class="notif-body">${esc(d.body)}</p>` : ''}
+      ${li ? `<h3>Détail</h3><ul class="list notif-items">${li}</ul><p class="small muted">Touchez un spot pour l'ouvrir à l'heure du créneau.</p>` : ''}
+      <div class="actions">${d.kind === 'weekend' || d.kind === 'green' ? '<button class="btn" data-act="conseil" type="button">Ouvrir le Conseil</button>' : ''}<button class="btn primary" data-close type="button">Fermer</button></div>`, box => {
+      box.addEventListener('click', e => {
+        const a = e.target.closest('[data-spot]');
+        if (a) { e.preventDefault(); closeModal(); showView('v-carte'); setMapTime(+a.dataset.t, { keep: true }); openSpot(a.dataset.spot); return; }
+        if (e.target.closest('[data-act=conseil]')) { closeModal(); showView('v-conseil'); }
+      });
+    });
+  }
   async function testAlert(what) { // calcule tout de suite dans l'app, puis vérifie la tâche de fond qui envoie la vraie notification
     const green = what === 'green', st = $(green ? '#s-green-status' : '#s-alert-status');
     toast('Calcul en cours…');
@@ -1972,7 +1996,13 @@
     catch (e) { toast('Calcul impossible : ' + (e?.message || e), 6000); return; }
     toast(`${n.title} · ${n.body}`, 9000);
     if (!Native.isNative) {
-      if ('Notification' in window && Notification.permission === 'granted') { try { const r = await navigator.serviceWorker?.ready; await r?.showNotification(n.title, { body: n.body, icon: 'icons/icon-192.png', tag: what }); } catch { } }
+      if ('Notification' in window && Notification.permission === 'granted') {
+        try {
+          const list = green ? greenCompute() : weekendCompute().sum.reduce((a, x) => a.concat(x.top), []);
+          const r = await navigator.serviceWorker?.ready;
+          await r?.showNotification(n.title, { body: n.body, icon: 'icons/icon-192.png', tag: what, data: { go: 'v-conseil', notif: Core.notifData(green ? 'green' : 'weekend', n, list) } });
+        } catch { }
+      }
       return;
     }
     if (!(await Native.notifPermission().catch(() => false))) { st.textContent = 'Notifications refusées : autorisez-les dans les réglages Android (Applications › Spots chasse › Notifications).'; return; }
@@ -2401,9 +2431,11 @@
     $('#rt-undo').onclick = () => Route.undo();
     $('#rt-close').onclick = () => Route.stop();
     $('#rt-when').onchange = e => { Route.when = e.target.value; Route.update(); };
-    navigator.serviceWorker?.addEventListener('message', e => { if (e.data?.go) showView(e.data.go); });
+    navigator.serviceWorker?.addEventListener('message', e => { if (e.data?.notif) showNotif(e.data.notif); else if (e.data?.go) showView(e.data.go); });
     if (Native.isNative) initNative();
     if (location.hash === '#conseil') showView('v-conseil');
+    const qn = new URLSearchParams(location.search).get('notif');   // notification touchée, app fermée (version web)
+    if (qn) { try { showNotif(JSON.parse(qn)); } catch { } history.replaceState(null, '', location.pathname + location.hash); }
   }
 
   // ------------------------------------------------------------------ app Android (Capacitor)
@@ -2411,6 +2443,7 @@
     $('#o-gps-note').textContent = 'Dans l\'app Android, la trace continue écran éteint (notification « Sortie en cours ») : le téléphone peut rester dans son boîtier étanche sur la bouée. Les réglages d\'Android qui pourraient la couper sont vérifiés au départ. Vous pouvez aussi importer le GPX d\'une montre.';
     document.body.classList.add('native');
     Native.systemBars();
+    Native.onNotifTap(showNotif);   // notification touchée : fenêtre avec son contenu complet
     // liens externes (itinéraires, sites) : ouverts dans l'appli correspondante
     document.addEventListener('click', e => {
       const a = e.target.closest('a[href^="http"]');

@@ -36,7 +36,9 @@ async function weekend(force, data) {
   const d = data || await loadData(C, cfg);
   const sum = C.weekendSummary(d.cands, d.level, d.ctx, now);
   const n = C.notifWeekend(sum);
-  CapacitorNotifications.schedule([{ id: 4242, title: n.title, body: n.body, smallIcon: 'ic_stat_spots', autoCancel: true }]);
+  // actionTypeId : contenu complet de l'alerte, rendu à l'app quand on touche la notification (fenêtre de détail)
+  CapacitorNotifications.schedule([{ id: 4242, title: n.title, body: n.body, smallIcon: 'ic_stat_spots', autoCancel: true,
+    actionTypeId: JSON.stringify(C.notifData('weekend', n, sum.reduce((a, d) => a.concat(d.top), []), now)) }]);
   if (!force) CapacitorKV.set('alertSent', key);
   return n.title + ' · ' + n.body;
 }
@@ -54,7 +56,8 @@ async function green(force, data) {
   const fresh = force ? list : list.filter(g => !sent[g.key]);
   if (!fresh.length) { if (!force) CapacitorKV.set('greenSent', JSON.stringify(sent)); return force ? 'Aucun créneau favorable dans les 4 prochains jours.' : 'rien de nouveau'; }
   const n = C.notifGreen(fresh);
-  CapacitorNotifications.schedule([{ id: 4243, title: n.title, body: n.body, smallIcon: 'ic_stat_spots', autoCancel: true }]);
+  CapacitorNotifications.schedule([{ id: 4243, title: n.title, body: n.body, smallIcon: 'ic_stat_spots', autoCancel: true,
+    actionTypeId: JSON.stringify(C.notifData('green', n, fresh, now)) }]);
   if (!force) { for (const g of fresh) sent[g.key] = now; CapacitorKV.set('greenSent', JSON.stringify(sent)); }
   return n.title + ' · ' + n.body;
 }

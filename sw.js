@@ -1,7 +1,7 @@
 /* Service worker : app utilisable hors ligne (coquille + données), tuiles de carte mises en cache,
  * alerte du week-end et alerte « ça passe au vert » (synchronisation périodique). */
 importScripts('core.js');
-const VERSION = 'v14-2026-12-21';
+const VERSION = 'v15-2026-12-22';
 const SHELL = 'shell-' + VERSION;
 const TILES = 'tiles-v1';
 const DATA = 'data-v1';
@@ -121,7 +121,9 @@ async function weekendCheck(force, data) {
   if (!force && await kvGet('alertSent') === key) return;
   const d = data || await loadAll(settings);
   const sum = C.weekendSummary(d.cands, d.level, d.ctx, now);
-  await self.registration.showNotification('Ce week-end', { body: C.summaryText(sum), icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', tag: 'weekend', data: { go: 'v-conseil' } });
+  const n = { title: 'Ce week-end', body: C.summaryText(sum) };
+  await self.registration.showNotification(n.title, { body: n.body, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', tag: 'weekend',
+    data: { go: 'v-conseil', notif: C.notifData('weekend', n, sum.reduce((a, x) => a.concat(x.top), []), now) } });
   if (!force) await kvSet('alertSent', key);
 }
 async function greenCheck(data) {
@@ -134,7 +136,9 @@ async function greenCheck(data) {
   for (const k of Object.keys(sent)) if (sent[k] < now - 6 * 24 * C.H) delete sent[k];
   const fresh = list.filter(g => !sent[g.key]);
   if (fresh.length) {
-    await self.registration.showNotification('Ça passe au vert', { body: C.greenText(fresh), icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', tag: 'green', data: { go: 'v-conseil' } });
+    const n = { title: 'Ça passe au vert', body: C.greenText(fresh) };
+    await self.registration.showNotification(n.title, { body: n.body, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', tag: 'green',
+      data: { go: 'v-conseil', notif: C.notifData('green', n, fresh, now) } });
     for (const g of fresh) sent[g.key] = now;
   }
   await kvSet('greenSent', sent);
@@ -150,8 +154,9 @@ self.addEventListener('periodicsync', e => { if (e.tag === 'weekend') e.waitUnti
 self.addEventListener('message', e => { if (e.data?.cmd === 'weekend') e.waitUntil(weekendCheck(true).catch(() => { })); });
 self.addEventListener('notificationclick', e => {
   e.notification.close();
+  const d = e.notification.data || {};   // d.notif : contenu complet, affiché dans une fenêtre de l'app
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(cs => {
-    for (const c of cs) { c.postMessage({ go: e.notification.data?.go || 'v-carte' }); return c.focus(); }
-    return self.clients.openWindow(e.notification.data?.go === 'v-conseil' ? './#conseil' : './');
+    for (const c of cs) { c.postMessage({ go: d.go || 'v-carte', notif: d.notif || null }); return c.focus(); }
+    return self.clients.openWindow(d.notif ? './?notif=' + encodeURIComponent(JSON.stringify(d.notif)) : d.go === 'v-conseil' ? './#conseil' : './');
   }));
 });

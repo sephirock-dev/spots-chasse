@@ -247,3 +247,7 @@ button.esp img { width: 96px; height: 72px; object-fit: cover; border-radius: 8p
 .home-res button { width: 100%; text-align: left; }
 #s-home { margin: 0; flex: 1; }
 .results .km { font-weight: 600; }
+
+/* fenêtre d'une notification touchée */
+.notif-body { white-space: pre-line; line-height: 1.45; }
+.notif-items li.past { opacity: .6; }

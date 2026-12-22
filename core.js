@@ -537,6 +537,12 @@
     return { title: `Ça passe au vert : ${g.p.name}`, body: `${dayLabel(g.best.t)} à ${fmtTime(g.best.t)}, ${Math.round(g.best.score)}/100, visibilité ${visTxt(g.best.vis.m)}` + (n ? ` · et ${n} autre${n > 1 ? 's' : ''}` : '') };
   }
 
+  // contenu complet d'une alerte, joint à la notification : l'app l'affiche en entier quand on touche la notification
+  function notifData(kind, n, list, now = Date.now()) {
+    return { v: 1, kind, at: now, title: n.title, body: n.body,
+      items: list.slice(0, 12).map(x => ({ id: x.p.id, name: x.p.name, t: x.best.t, score: Math.round(x.best.score), vis: x.best.vis ? x.best.vis.m : null })) };
+  }
+
   // lever et coucher du soleil (UTC, ms) sans réseau : équation du lever du soleil (précision de l'ordre de la minute)
   function sunTimes(lat, lon, dayMs) {
     const rad = Math.PI / 180, jd = Math.floor(dayMs / 86400000) + 0.5 + 2440587.5;
@@ -597,5 +603,5 @@
 
   G.Core = { getJSON, clamp, TZ, H, fr1, tzOffset, ymd, midnight, mmdd, fmtTime, haversine, DIRS16, DIRS8, dirName, LEVEL, LV_ORDER, TYPE_LABEL,
     Tides, Cur, SECTORS, sectorOf, Wx, openness, exposureText, currentText, VIS_CAT, visCat, visToIdx, ageText, nearbyObs, visiAt, LV, scoreAt,
-    dayBest, weekendDays, weekendSummary, summaryText, visiModel, Sat, idxToVis, visTxt, edgeAt, GREEN, ORANGE, verdict, daysStrip, greenSlots, greenText, dayLabel, weekday, WX_DAYS, notifWeekend, notifGreen, sunTimes };
+    dayBest, weekendDays, weekendSummary, summaryText, visiModel, Sat, idxToVis, visTxt, edgeAt, GREEN, ORANGE, verdict, daysStrip, greenSlots, greenText, dayLabel, weekday, WX_DAYS, notifWeekend, notifGreen, notifData, sunTimes };
 })();

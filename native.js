@@ -69,6 +69,21 @@
       return P('LocalNotifications').schedule({ notifications: [n] });
     },
     cancelNotif(id) { return P('LocalNotifications').cancel({ notifications: [{ id }] }).catch(() => { }); },
+    // notification touchée : fn(contenu). Alertes de la tâche de fond : contenu complet dans actionTypeId (Core.notifData),
+    // rendu par l'évènement du module, gardé jusqu'à l'écoute (app lancée par la notification). Notifications locales : titre et texte.
+    onNotifTap(fn) {
+      const R = P('BackgroundRunner'), LN = P('LocalNotifications');
+      if (R && R.addListener) R.addListener('backgroundRunnerNotificationReceived', e => {
+        let d = null;
+        try { d = JSON.parse(e && e.actionTypeId || ''); } catch (x) { }
+        if (d && d.v) fn(d);
+      });
+      if (LN && LN.addListener) LN.addListener('localNotificationActionPerformed', e => {
+        const n = e && e.notification; if (!n) return;
+        const at = n.schedule && n.schedule.at ? new Date(n.schedule.at).getTime() : Date.now();
+        fn({ v: 1, kind: 'local', at, title: n.title, body: n.largeBody || n.body, items: [] });
+      });
+    },
 
     // ---------------------------------------------------------------- fichiers (dossier Documents/SpotsChasse du téléphone)
     async saveFile(name, text) {
