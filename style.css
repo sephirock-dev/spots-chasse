@@ -251,3 +251,24 @@ button.esp img { width: 96px; height: 72px; object-fit: cover; border-radius: 8p
 /* fenêtre d'une notification touchée */
 .notif-body { white-space: pre-line; line-height: 1.45; }
 .notif-items li.past { opacity: .6; }
+
+/* prise pendant une sortie : gros boutons (téléphone en boîtier, doigts mouillés) */
+.catch-btn { background: #c2410c; border: 0; color: #fff; font-weight: 700; }
+.catch-btn.btn { width: 100%; min-height: 60px; font-size: 18px; margin: 0 0 12px; }
+.fabs { justify-items: end; }
+#m-catch { min-height: 54px; padding: 0 20px; border-radius: 99px; font-size: 17px; box-shadow: 0 2px 8px rgba(0,0,0,.35); }
+#o-catches li { cursor: pointer; }
+.qc-sp { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 0; }
+.qc-sp button { min-height: 56px; border-radius: 12px; border: 2px solid var(--line); background: #fff; color: var(--ink); font: inherit; font-size: 17px; font-weight: 600; padding: 4px 8px; }
+.qc-sp button[aria-pressed="true"] { background: var(--sea2); border-color: var(--sea2); color: #fff; }
+.qc-sp small { display: block; font-weight: 400; font-size: 12px; }
+.qc-n { display: grid; grid-template-columns: 64px 1fr 64px; gap: 8px; align-items: center; margin: 12px 0 8px; }
+.qc-n button, .qc-plus button { min-height: 60px; border-radius: 12px; border: 2px solid var(--line); background: #fff; color: var(--ink); font: inherit; font-size: 26px; font-weight: 700; }
+.qc-n output { text-align: center; font-size: 38px; font-weight: 700; }
+.qc-plus { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+.qc-plus button { min-height: 48px; font-size: 18px; }
+.qc .btn.primary { width: 100%; min-height: 60px; font-size: 19px; }
+.leaflet-tooltip.catch-lab { background: rgba(19,33,43,.88); color: #fff; border: 0; border-radius: 6px; padding: 2px 6px; font-weight: 600; font-size: 12px; box-shadow: none; }
+.leaflet-tooltip.catch-lab::before { display: none; }
+#o-offline { margin-top: 10px; }
+.toast { pointer-events: none; }

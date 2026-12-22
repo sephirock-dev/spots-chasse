@@ -1259,6 +1259,8 @@
   function catchDialog(opts = {}) {
     const ex = opts.edit ? S.catches.find(c => c.id === opts.edit) : null;
     const c = ex ? { ...ex } : { id: uid('prise'), date: Date.now(), species: opts.species || 'sj', count: 1, size: null, weight: null, spot: opts.spot || null, outing: S.current?.id || null, note: '', photo: null };
+    if (!ex && opts.count) c.count = opts.count;
+    if (!ex && opts.date) c.date = opts.date;
     const spotOpts = [...S.myspots.map(s => [s.id, '★ ' + s.name]), ...S.spots.map(f => [f.properties.id, f.properties.name])];
     openModal(`<h2>${ex ? 'Modifier la prise' : 'Nouvelle prise'}</h2>
       <label class="field">Date et heure <input type="datetime-local" id="ca-date" value="${localInputValue(c.date)}"></label>
@@ -1273,6 +1275,7 @@
         ${spotOpts.map(([id, n]) => `<option value="${esc(id)}" ${c.spot === id ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>
       <label class="field">Photo <input type="file" id="ca-photo" accept="image/*" capture="environment"></label>
       <label class="field">Note <textarea id="ca-note" rows="2" style="font-family:inherit;font-size:16px;min-height:64px">${esc(c.note)}</textarea></label>
+      ${ex && catchDepthTxt(c) ? `<p class="small">Position GPS : ${catchDepthTxt(c)} au moment de la prise.</p>` : ''}
       <div id="ca-warn"></div>
       <div id="ca-rule" class="small muted"></div>
       <div class="actions"><button class="btn primary" id="ca-save" type="button">Enregistrer</button>
@@ -1296,19 +1299,106 @@
         const file = $('#ca-photo', box).files[0];
         if (file) { try { const blob = await resizePhoto(file); const pid = uid('photo'); await DB.put('photos', { id: pid, blob }); if (x.photo) DB.del('photos', x.photo).catch(() => { }); x.photo = pid; } catch { toast('Photo non enregistrée'); } }
         if (x.lat == null || x.spot !== c.spot || x.date !== c.date) locateCatch(x, true);
-        x.cond = conditionsAt(x);
-        await DB.put('catches', x);
-        S.catches = S.catches.filter(y => y.id !== x.id).concat(x);
-        indexCatches(); renderCatches();
-        closeModal(); renderCarnet(); toast('Prise enregistrée');
+        await saveCatch(x);
+        closeModal(); toast('Prise enregistrée');
         const w = catchWarnings(x, x.id); if (w.length) setTimeout(() => toast(w[0], 5000), 300);
       };
       const del = $('#ca-del', box);
       if (del) del.onclick = async () => {
         if (!confirm('Supprimer cette prise ?')) return;
         await DB.del('catches', c.id); if (c.photo) DB.del('photos', c.photo).catch(() => { });
-        S.catches = S.catches.filter(y => y.id !== c.id); indexCatches(); renderCatches(); closeModal(); renderCarnet();
+        S.catches = S.catches.filter(y => y.id !== c.id); closeModal(); catchesChanged();
       };
+    });
+  }
+  // ------------------------------------------------------------------ prise rapide pendant une sortie
+  const SHORT = { sj: 'Saint-Jacques', plie: 'Plie', rouget: 'Rouget' };
+  const shortName = id => SHORT[id] || ruleOf(id).nom;
+  // profondeur d'eau sous la position de la prise, à son heure (relief + marée)
+  const catchDepthTxt = c => c.fond == null ? '' : c.fond >= 0.3 ? `fond ≈ ${fr1(c.fond)} m` : 'bord de l\'eau ou estran';
+  async function setCatchDepth(c) {
+    c.fond = null; c.sond = null;
+    if (c.lat == null || c.pos === 'spot') return;
+    const d = await Depth.at(c.lat, c.lon).catch(() => null); if (!d) return;
+    const th = Tides.height(Depth.port(c.lat, c.lon), c.date);
+    c.sond = Math.round(d.sond * 10) / 10;
+    if (th != null) c.fond = Math.round((d.sond + th) * 10) / 10;
+  }
+  function catchesChanged() { indexCatches(); renderCatches(); renderCarnet(); renderOutingCatches(); }
+  async function saveCatch(x) {
+    await setCatchDepth(x);
+    x.cond = conditionsAt(x);
+    await DB.put('catches', x);
+    S.catches = S.catches.filter(y => y.id !== x.id).concat(x);
+    catchesChanged();
+  }
+  const outingCatches = o => S.catches.filter(c => c.outing === o.id || (!c.outing && c.date >= o.start && c.date <= (o.end || Date.now()) + 10 * 60000)).sort((a, b) => a.date - b.date);
+  const catchLine = c => `<li data-catch="${esc(c.id)}"><div class="grow"><b>${c.count || 1} × ${esc(shortName(c.species))}</b>${c.size ? ` · ${fr1(c.size)} cm` : ''}<br>
+    <span class="small muted">${fmtTime(c.date)} · ${c.lat == null ? 'position à placer sur la trace' : catchDepthTxt(c) || 'profondeur inconnue ici'}</span></div></li>`;
+  function renderOutingCatches() {
+    const on = !!S.current, list = on ? outingCatches(S.current).reverse() : [];
+    $('#o-catch').classList.toggle('hidden', !on); $('#m-catch').classList.toggle('hidden', !on);
+    const ul = $('#o-catches'); ul.classList.toggle('hidden', !list.length);
+    ul.innerHTML = list.map(catchLine).join('');
+  }
+  // position récente : si le dernier point GPS date, on en demande un neuf et on l'ajoute à la trace
+  function freshFix() {
+    if (!S.current || (S.lastFix && Date.now() - S.lastFix[2] < 45000) || !navigator.geolocation) return null;
+    return new Promise(res => navigator.geolocation.getCurrentPosition(
+      p => { trackPoint(p.coords.latitude, p.coords.longitude, Date.now()); res(true); }, () => res(false), { enableHighAccuracy: true, timeout: 25000, maximumAge: 10000 }));
+  }
+  function quickCatch() {
+    if (!S.current) return catchDialog();
+    const date = Date.now(), fix = freshFix();
+    const mine = outingCatches(S.current).reverse().map(c => c.species), past = [...S.catches].sort((a, b) => b.date - a.date).map(c => c.species);
+    const open = id => !seasonState(ruleOf(id), date);
+    const known = new Set(S.rules.map(r => r.id));
+    const usual = ['sj', 'bar', 'homard', 'araignee', 'tourteau', 'lieu', 'seiche', 'vieille'];
+    const top = [...new Set([...mine, ...past.filter(open), ...usual.filter(open), ...usual])].filter(id => known.has(id)).slice(0, 6);
+    let sp = top[0], n = 1;
+    openModal(`<div class="qc"><h2>Ajouter une prise</h2>
+      <div class="qc-sp">${top.map(id => `<button type="button" data-sp="${esc(id)}">${esc(shortName(id))}${open(id) ? '' : '<small>pêche fermée</small>'}</button>`).join('')}</div>
+      <label class="field">Autre espèce <select id="qc-other"><option value="">—</option>${S.rules.filter(r => !top.includes(r.id)).map(r => `<option value="${esc(r.id)}">${esc(r.nom)}</option>`).join('')}</select></label>
+      <div class="qc-n"><button type="button" data-add="-1" aria-label="Un de moins">−</button><output id="qc-n" aria-live="polite">1</output><button type="button" data-add="1" aria-label="Un de plus">+</button></div>
+      <div class="qc-plus"><button type="button" data-add="5">+5</button><button type="button" data-add="10">+10</button><button type="button" data-add="0" aria-label="Revenir à 1">Effacer</button></div>
+      <p id="qc-pos" class="small muted"></p><div id="qc-warn"></div>
+      <button class="btn primary" data-act="save" type="button">Enregistrer</button>
+      <div class="actions"><button class="btn" data-act="more" type="button">Taille, photo…</button><button class="btn" data-close type="button">Annuler</button></div></div>`, box => {
+      const draft = () => ({ species: sp, count: n, date, size: null });
+      const draw = () => {
+        for (const b of $$('[data-sp]', box)) b.setAttribute('aria-pressed', String(b.dataset.sp === sp));
+        $('#qc-n', box).textContent = n;
+        const r = ruleOf(sp), day = ymd(date), had = S.catches.filter(c => c.species === sp && ymd(c.date) === day).reduce((a, c) => a + (c.count || 1), 0);
+        const w = catchWarnings(draft());
+        $('#qc-warn', box).innerHTML = w.map(t => `<div class="warnbox">${esc(t)}</div>`).join('')
+          + (r.quota_jour ? `<p class="small muted">Total du jour avec celle-ci : ${had + n} / ${r.quota_jour}${r.taille_min_cm ? ` · taille min. ${String(r.taille_min_cm).replace('.', ',')} cm` : ''}</p>` : r.taille_min_cm ? `<p class="small muted">Taille min. ${String(r.taille_min_cm).replace('.', ',')} cm</p>` : '');
+      };
+      const where = async () => {
+        const c = { date, outing: S.current?.id }; const el = $('#qc-pos', box); if (!el) return;
+        if (!locateCatch(c, false)) { el.textContent = 'Pas encore de position GPS : la prise sera placée dès qu\'elle arrive.'; return; }
+        await setCatchDepth(c); el.textContent = `Position GPS trouvée${catchDepthTxt(c) ? ` · ${catchDepthTxt(c)} en ce moment` : ' · profondeur inconnue ici'}`;
+      };
+      draw(); where(); if (fix) fix.then(where);
+      $('#qc-other', box).onchange = e => { if (e.target.value) { sp = e.target.value; draw(); } };
+      box.addEventListener('click', async e => {
+        const b = e.target.closest('button'); if (!b) return;
+        if (b.dataset.sp) { sp = b.dataset.sp; $('#qc-other', box).value = ''; draw(); }
+        else if (b.dataset.add != null) { const k = +b.dataset.add; n = k ? clamp(n === 1 && k > 1 ? k : n + k, 1, 999) : 1; draw(); }   // 1 puis « +10 » donne 10
+        else if (b.dataset.act === 'more') { closeModal(); catchDialog({ species: sp, count: n, date }); }
+        else if (b.dataset.act === 'save') {
+          b.disabled = true;
+          const x = { id: uid('prise'), date, species: sp, count: n, size: null, weight: null, spot: null, outing: S.current?.id || null, note: '', photo: null };
+          if (locateCatch(x, false)) x.spot = nearestSpotId(x.lat, x.lon);
+          if (!S.settings.overlays.includes('catches')) { S.settings.overlays.push('catches'); kvSet('settings', S.settings); applyLayers(); }
+          await saveCatch(x);
+          closeModal();
+          toast(`${n} × ${shortName(sp)} · ${x.lat == null ? 'sera placé sur la trace' : catchDepthTxt(x) || 'position enregistrée'}`, 3500);
+          if (fix) fix.then(async ok => {   // point GPS neuf arrivé après l'enregistrement
+            const y = S.catches.find(c => c.id === x.id); if (!ok || !y || y.pos === 'trace') return;
+            if (locateCatch(y, false)) { y.spot = y.spot || nearestSpotId(y.lat, y.lon); await saveCatch(y); }
+          });
+        }
+      });
     });
   }
   const photoURLs = new Map();
@@ -1334,7 +1424,7 @@
     const ul = $('#k-list');
     ul.innerHTML = list.map(c => `<li data-id="${esc(c.id)}"><img alt="" data-photo="${esc(c.photo || '')}" ${c.photo ? '' : 'hidden'}>
       <div class="grow"><b>${esc(ruleOf(c.species).nom)}</b> × ${c.count || 1}${c.size ? ` · ${fr1(c.size)} cm` : ''}<br>
-      <span class="small muted">${fmtDT(c.date)}${c.spot ? ' · ' + esc(spotName(c.spot)) : ''}</span>
+      <span class="small muted">${fmtDT(c.date)}${c.spot ? ' · ' + esc(spotName(c.spot)) : ''}${catchDepthTxt(c) ? ' · ' + catchDepthTxt(c) : ''}</span>
       ${catchWarnings(c, c.id).length ? '<br><span class="tag warn">À vérifier</span>' : ''}</div></li>`).join('') || '<li class="muted">Le carnet est vide. Ajoutez votre première prise avec « + Prise ».</li>';
     for (const img of $$('img[data-photo]', ul)) { if (img.dataset.photo) photoURL(img.dataset.photo).then(u => { if (u) { img.src = u; img.hidden = false; } }); }
     ul.onclick = e => { const li = e.target.closest('li[data-id]'); if (li) catchDialog({ edit: li.dataset.id }); };
@@ -1416,6 +1506,7 @@
   function trackPoint(lat, lon, t) {
     if (!S.current) return;
     const pt = [lat, lon, t || Date.now()];
+    S.lastFix = pt;   // dernière position reçue, même trop proche pour la trace
     const tr = S.current.track, last = tr[tr.length - 1];
     if (!last || haversine(last, pt) > 6 || pt[2] - last[2] > 20000) {
       tr.push(pt);
@@ -1432,6 +1523,7 @@
       S.starting = true;   // pas de double départ pendant la vérification
       try { if (!(await reliabilityDialog())) return; } finally { S.starting = false; }
     }
+    S.lastFix = null;
     S.current = { id: uid('sortie'), start: Date.now(), end: null, track: [], source: 'gps', note: '' };
     await DB.put('outings', S.current);
     await beginTrack();
@@ -1439,7 +1531,7 @@
   const RESUME_MAX = 3 * H;   // une sortie restée ouverte moins de 3 h reprend au lancement de l'appli
   async function resumeOuting(o) {   // l'appli a été fermée pendant la sortie (par Android, ou balayée) : la trace reprend
     if (S.current) return;
-    S.current = o;
+    S.current = o; S.lastFix = o.track[o.track.length - 1] || null;
     const last = o.track.length ? o.track[o.track.length - 1][2] : o.start;
     if (o.track.length) liveTrack = L.polyline(o.track.map(p => [p[0], p[1]]), { color: '#e8590c', weight: 4 }).addTo(map);
     await beginTrack(Math.max(0, Date.now() - last));
@@ -1476,7 +1568,8 @@
     await DB.put('outings', o);
     S.outings = S.outings.filter(x => x.id !== o.id).concat(o);
     S.current = null; if (liveTrack) { map.removeLayer(liveTrack); liveTrack = null; }
-    await placeCatches(o);
+    S.focusOuting = o.id;
+    await placeCatches(o); renderCatches();
     renderSorties(); renderTracks(); toast('Sortie enregistrée');
     if ((o.spots || []).length || o.end - o.start >= 10 * 60000) reportDialog(o);
   }
@@ -1488,7 +1581,7 @@
     $('#o-start').textContent = 'Terminer la sortie';
   }
   function renderSorties() {
-    renderCurrent();
+    renderCurrent(); renderOutingCatches();
     const list = [...S.outings].filter(o => o.end).sort((a, b) => b.start - a.start);
     $('#o-list').innerHTML = list.map(o => {
       const n = S.catches.filter(c => c.outing === o.id || (c.date >= o.start && c.date <= o.end + 2 * H)).reduce((a, c) => a + (c.count || 1), 0);
@@ -1507,11 +1600,14 @@
     };
   }
   function outingDialog(o) {
+    const got = outingCatches(o);
     openModal(`<h2>Sortie du ${fmtDate(o.start)}</h2>
+      ${got.length ? `<h3>Prises</h3><ul class="list">${got.map(catchLine).join('')}</ul>` : ''}
       <label class="field">Nom <input type="text" id="ou-name" value="${esc(o.name || '')}" placeholder="ex. Nacqueville, eau claire"></label>
       <label class="field">Notes (visibilité, température, conditions…) <textarea id="ou-note" rows="3" style="font-family:inherit;font-size:16px;min-height:80px">${esc(o.note || '')}</textarea></label>
       <div class="actions"><button class="btn primary" id="ou-save" type="button">Enregistrer</button><button class="btn" id="ou-rep" type="button">Compte-rendu${o.report ? ' ✓' : ''}</button><button class="btn" id="ou-map" type="button">Voir sur la carte</button>
       <button class="btn danger" id="ou-del" type="button">Supprimer</button><button class="btn" data-close type="button">Fermer</button></div>`, box => {
+      box.addEventListener('click', e => { const li = e.target.closest('[data-catch]'); if (li) catchDialog({ edit: li.dataset.catch }); });
       $('#ou-save', box).onclick = async () => { o.name = $('#ou-name', box).value.trim(); o.note = $('#ou-note', box).value.trim(); await DB.put('outings', o); closeModal(); renderSorties(); };
       $('#ou-map', box).onclick = () => { closeModal(); showOuting(o); };
       $('#ou-rep', box).onclick = () => { closeModal(); reportDialog(o); };
@@ -1524,7 +1620,8 @@
   }
   function showOuting(o) {
     if (!o?.track?.length) return toast('Pas de trace GPS pour cette sortie');
-    if (!S.settings.overlays.includes('tracks')) { S.settings.overlays.push('tracks'); applyLayers(); }
+    for (const k of ['tracks', 'catches']) if (!S.settings.overlays.includes(k)) S.settings.overlays.push(k);
+    applyLayers(); S.focusOuting = o.id; renderCatches();   // prises de cette sortie étiquetées sur la carte
     showView('v-carte');
     map.fitBounds(L.latLngBounds(o.track.map(p => [p[0], p[1]])), { padding: [30, 30] });
   }
@@ -1744,8 +1841,8 @@
     download(`spots-chasse-sauvegarde-${ymd(Date.now())}.json`, JSON.stringify(out));
   }
   function exportCSV() {
-    const rows = [['date', 'heure', 'espece', 'nombre', 'taille_cm', 'poids_g', 'spot', 'note']];
-    for (const c of [...S.catches].sort((a, b) => a.date - b.date)) rows.push([fmtDate(c.date), fmtTime(c.date), ruleOf(c.species).nom, c.count || 1, c.size ?? '', c.weight ?? '', spotName(c.spot), c.note || '']);
+    const rows = [['date', 'heure', 'espece', 'nombre', 'taille_cm', 'poids_g', 'spot', 'note', 'profondeur_m', 'latitude', 'longitude']];
+    for (const c of [...S.catches].sort((a, b) => a.date - b.date)) rows.push([fmtDate(c.date), fmtTime(c.date), ruleOf(c.species).nom, c.count || 1, c.size ?? '', c.weight ?? '', spotName(c.spot), c.note || '', c.fond != null ? String(c.fond).replace('.', ',') : '', c.lat?.toFixed(5) ?? '', c.lon?.toFixed(5) ?? '']);
     download(`prises-${ymd(Date.now())}.csv`, rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(';')).join('\n'), 'text/csv');
   }
   async function importAll(file) {
@@ -2325,8 +2422,8 @@
     S.catchIdx = new Map([...days].map(([k, v]) => [k, v.size]));
   }
   function catchBonus(p) { const n = S.catchIdx.get(p.id); return n ? 0.05 * Math.min(3, n) : 0; }
-  function positionAt(t) {
-    for (const o of S.outings) {
+  function positionAt(t, only) {
+    for (const o of only ? [only] : S.outings) {
       const tr = o.track; if (!tr?.length || tr[0][2] == null) continue;
       if (t < tr[0][2] - 10 * 60000 || t > tr[tr.length - 1][2] + 10 * 60000) continue;
       let k = 1; while (k < tr.length && tr[k][2] < t) k++;
@@ -2336,10 +2433,16 @@
     }
     return null;
   }
-  function locateCatch(c, allowSpot) {
-    const pos = positionAt(c.date);
+  function locateCatch(c, allowSpot, outing) {
+    const cur = S.current;
+    if (cur && c.date >= cur.start && cur.track.length) {   // sortie en cours : point GPS du moment
+      const f = S.lastFix, tr = cur.track, last = tr[tr.length - 1];
+      const pos = f && f[2] >= last[2] && c.date >= last[2] ? { lat: f[0], lon: f[1] }
+        : c.date >= last[2] ? { lat: last[0], lon: last[1] } : positionAt(c.date, cur);
+      if (pos) { c.lat = pos.lat; c.lon = pos.lon; c.pos = 'gps'; c.outing = c.outing || cur.id; return true; }
+    }
+    const pos = (outing && positionAt(c.date, outing)) || positionAt(c.date);
     if (pos) { c.lat = pos.lat; c.lon = pos.lon; c.pos = 'trace'; c.outing = c.outing || pos.outing; return true; }
-    if (S.current?.track.length && Math.abs(Date.now() - c.date) < 15 * 60000) { const l = S.current.track[S.current.track.length - 1]; c.lat = l[0]; c.lon = l[1]; c.pos = 'gps'; return true; }
     if (allowSpot && c.spot) {
       const p = S.byId.get(c.spot)?.properties || S.myspots.find(x => x.id === c.spot);
       if (p) { c.lat = p.lat; c.lon = p.lon; c.pos = 'spot'; return true; }
@@ -2351,7 +2454,7 @@
     let n = 0;
     for (const c of S.catches) {
       if (c.date < o.start - 10 * 60000 || c.date > o.end + 10 * 60000 || c.pos === 'trace') continue;
-      if (locateCatch(c, false)) { c.cond = conditionsAt(c); await DB.put('catches', c); n++; }
+      if (locateCatch(c, false, o)) { if (!c.spot) c.spot = nearestSpotId(c.lat, c.lon); await setCatchDepth(c); c.cond = conditionsAt(c); await DB.put('catches', c); n++; }
     }
     if (n) { indexCatches(); renderCatches(); }
     return n;
@@ -2376,8 +2479,10 @@
     for (const c of S.catches) {
       if (c.lat == null) continue;
       const m = L.circleMarker([c.lat, c.lon], { radius: 6, color: '#fff', weight: 2, fillColor: SP_COLOR[typeOfSpecies(c.species)], fillOpacity: 0.95 });
-      m.bindPopup(`<b>${esc(ruleOf(c.species).nom)}</b> × ${c.count || 1}${c.size ? ` · ${fr1(c.size)} cm` : ''}<br><span class="small">${fmtDT(c.date)}${c.pos === 'spot' ? ' · position du spot' : ''}</span><div class="pop-photo" data-photo="${esc(c.photo || '')}"></div>`);
+      m.bindPopup(`<b>${esc(ruleOf(c.species).nom)}</b> × ${c.count || 1}${c.size ? ` · ${fr1(c.size)} cm` : ''}<br><span class="small">${fmtDT(c.date)}${c.pos === 'spot' ? ' · position du spot' : ''}${catchDepthTxt(c) ? '<br>' + catchDepthTxt(c) + ' à cette heure' : ''}</span><div class="pop-photo" data-photo="${esc(c.photo || '')}"></div>`);
       m.on('popupopen', ev => { const d = ev.popup.getElement()?.querySelector('[data-photo]'); if (d?.dataset.photo) photoURL(d.dataset.photo).then(u => { if (u) d.innerHTML = `<img src="${u}" alt="" style="max-width:220px;border-radius:8px;margin-top:6px">`; }); });
+      if (c.outing && (c.outing === S.current?.id || c.outing === S.focusOuting))
+        m.bindTooltip(`${c.count || 1} ${esc(shortName(c.species))}${c.fond >= 0.3 ? ` · ${fr1(c.fond)} m` : ''}`, { permanent: true, direction: 'right', offset: [6, 0], className: 'catch-lab' });
       m.addTo(catchesLayer);
     }
   }
@@ -2535,7 +2640,15 @@
     $('#s-home-set').onclick = () => homeDialog();
     renderHome();
     $('#c-level').onchange = () => { S.settings.level = $('#c-level').value; kvSet('settings', S.settings); };
-    $('#k-add').onclick = () => catchDialog();
+    $('#k-add').onclick = () => S.current ? quickCatch() : catchDialog();
+    $('#o-catch').onclick = quickCatch; $('#m-catch').onclick = quickCatch;
+    $('#o-catches').onclick = e => { const li = e.target.closest('[data-catch]'); if (li) catchDialog({ edit: li.dataset.catch }); };
+    renderOutingCatches();
+    (async () => {   // prises enregistrées avant cette version : profondeur ajoutée une fois
+      const old = S.catches.filter(c => c.lat != null && c.pos !== 'spot' && c.fond === undefined);
+      for (const c of old) { await setCatchDepth(c); await DB.put('catches', c); }
+      if (old.length) catchesChanged();
+    })().catch(() => { });
     $('#o-start').onclick = () => S.current ? stopOuting() : startOuting();
     $('#o-gpx').onchange = e => { const f = e.target.files[0]; if (f) importGPX(f); e.target.value = ''; };
     $('#s-level').onchange = e => { S.settings.level = e.target.value; $('#c-level').value = e.target.value; kvSet('settings', S.settings); };
@@ -2568,7 +2681,7 @@
   else if ('serviceWorker' in navigator && (location.protocol === 'https:' || /^(localhost|127\.0\.0\.1)$/.test(location.hostname))) navigator.serviceWorker.register('sw.js').catch(() => { });
 
   // exposé pour les tests
-  window.__app = { S, Tides, Wx, Cur, Sat, Depth, Route, Access, scoreAt, visiAt, sectorOf, seasonState, catchWarnings, runConseil, openSpot, showView, depthPopup, conditionsAt, placeCatches, positionAt, backupNow,
+  window.__app = { S, Tides, Wx, Cur, Sat, Depth, Route, Access, scoreAt, visiAt, sectorOf, seasonState, catchWarnings, runConseil, openSpot, showView, depthPopup, conditionsAt, placeCatches, positionAt, quickCatch, backupNow,
     get map() { return map; }, especeDialog, renderEspeces, Esp, loadRules, RULES_CHECKED, reliabilityIssues, resumeOuting, live, setMapTime, mapT, filtersDialog, renderLabels, TB, computeStrip, weekendNow: () => weekendCompute(), greenNow: () => greenCompute(), loadClarte, updateSatPairs, reportDialog, spotTimes, calendarDialog, seasonHtml, edgeAt, CurAnim, applyLayers };
   boot().catch(e => { console.error(e); toast('Erreur au démarrage : ' + e.message, 8000); });
 })();
