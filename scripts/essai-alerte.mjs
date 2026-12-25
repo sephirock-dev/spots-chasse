@@ -46,7 +46,8 @@ await etape('En famille, données en ligne', async () => {
   const m = await page.evaluate(`(() => { const d = window.__app.Wx.data, k = d && Object.keys(d)[3], x = d && d[k]; return { statut: document.querySelector('#fa-status').textContent, n: x && x.t.length, vent: x && x.ws.filter(v => v != null).length, temps: x && x.wc.filter(v => v != null).length, temp: x && x.t2.filter(v => v != null).length }; })()`);
   ck('météo reçue, avec le code de temps (orage)', m.vent > 100 && m.temps > 100, m);
   log('dates :', await page.evaluate("[...document.querySelectorAll('.fam-day')].map(x => x.innerText.replace(/\\n+/g, ' | '))"));
-  const osm = await page.evaluate('window.__app.famOsm()'); ck('parkings trouvés (OpenStreetMap)', !!osm && Object.values(osm).filter(o => o.p).length >= 6);
+  const n = await page.evaluate("(document.querySelector('#fa-beaches').textContent.match(/parking/g) || []).length"); ck('parkings affichés pour les 12 plages', n === 12, n);
+  const osm = await page.evaluate('window.__app.famOsm()'); log('   OpenStreetMap en ligne :', osm ? 'réponse reçue' : 'pas de réponse, relevé fourni avec l\'appli');
   for (const [k, o] of Object.entries(osm || {})) log('  ', k, o);
   const ids = await page.evaluate('window.__app.Fam.data.plages.map(b => b.id)');
   for (const id of ids) {

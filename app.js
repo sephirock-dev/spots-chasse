@@ -1843,9 +1843,9 @@
     if (!Fam.data) return;
     const D = Core.famDates(Fam.data.plages, Date.now(), Fam.n, homeKm), N = 3;
     let told = false;
-    $('#fa-dates').innerHTML = D.map(d => {
+    $('#fa-dates').innerHTML = D.map((d, i) => {
       const s = d.items[0], all = Fam.open.has(d.day), rest = d.items.length - N;
-      const later = s.v.lv == null && !told ? (told = true, '<p class="small muted">Ensuite, seulement la marée : la météo s\'affiche 7 jours avant.</p>') : '';
+      const later = s.v.lv == null && !told && Wx.data ? (told = true, `<p class="small muted">${i ? 'Ensuite, seulement la marée : la' : 'La'} météo s'affiche 7 jours avant.</p>`) : '';
       return `${later}<div class="card fam-day"><div><b>${esc(famDayName(s.ret))}</b>${s.coef >= 95 ? ' <span class="tag warn">grande marée</span>' : ''}</div>
         ${s.v.lv != null ? `<div class="small"><b>${esc(cap(s.v.label))}</b> · ${esc(famWxText(s.wx))}</div>` : ''}
         ${(all ? d.items : d.items.slice(0, N)).map(famRow).join('')}
