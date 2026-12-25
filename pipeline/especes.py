@@ -49,8 +49,19 @@ SPECIES = {
     'rouget': ['Mullus surmuletus'],
     'vive': ['Echiichthys vipera', 'Trachinus draco'],
     'meduse': ['Chrysaora hysoscella', 'Cyanea capillata', 'Rhizostoma pulmo'],
+    # pêche à pied
+    'coque': ['Cerastoderma edule'],
+    'palourde': ['Ruditapes decussatus', 'Ruditapes philippinarum'],
+    'couteau': ['Ensis magnus', 'Ensis siliqua', 'Ensis leei', 'Solen marginatus'],
+    'moule': ['Mytilus edulis'],
+    'huitre': ['Magallana gigas', 'Crassostrea gigas', 'Ostrea edulis'],
+    'bigorneau': ['Littorina littorea'],
+    'patelle': ['Patella vulgata'],
+    'bouquet': ['Palaemon serratus'],
+    'crevette_grise': ['Crangon crangon'],
+    'crabe_vert': ['Carcinus maenas'],
 }
-N_CANDIDATES = 8
+N_CANDIDATES = 12
 LOG = []
 
 
