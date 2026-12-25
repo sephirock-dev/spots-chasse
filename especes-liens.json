@@ -1,0 +1,15 @@
+{
+ "poulpe": {
+  "wikipedia": "https://fr.wikipedia.org/wiki/Pieuvre_commune",
+  "doris": "https://doris.ffessm.fr/ref/specie/847",
+  "photo": {
+   "titre": "File:Poulpe commun (Octopus vulgaris) (Ifremer 00679-79134 - 31990).jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Poulpe_commun_(Octopus_vulgaris)_(Ifremer_00679-79134_-_31990).jpg",
+   "auteur": "Xavier Caisey",
+   "licence": "CC BY 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by/4.0",
+   "w": 800,
+   "h": 532
+  }
+ }
+}
