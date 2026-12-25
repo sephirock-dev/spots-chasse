@@ -1812,6 +1812,238 @@
     void rule;
   }
 
+  // ------------------------------------------------------------------ pêche à pied en famille (bouton du Conseil)
+  // Outil des parents : où aller, quel jour, quelles heures, puis une vibration quand il est temps de remonter. Calculs : Core.fam*, plages : data/famille.json.
+  const Fam = { data: null, n: 6, open: new Set(), osm: null, mini: null, rang: null };
+  const FAM_LIENS = {
+    interdits: 'https://www.normandie.ars.sante.fr/les-interdictions-de-peche-pied',
+    gisements: 'https://sigmas.social.gouv.fr/portal/apps/instant/basic/index.html?appid=b1fedf59d9d64db8b7f8a7702bdb7555',
+    regles: 'https://www.manche.gouv.fr/Politiques-publiques/Mer-littoral-et-peches/Peche-maritime/Peche-de-loisir',
+  };
+  const FAM_RAPPEL = 10 * 60000;   // second signal si personne n'a répondu au premier
+  async function famLoad() {
+    if (!Fam.data) {
+      const j = await fetch('data/famille.json').then(r => r.json());
+      for (const b of j.plages) b.sector = sectorOf(b.lat, b.lon);
+      Fam.data = j;
+    }
+    return Fam.data;
+  }
+  const famBeach = id => Fam.data?.plages.find(b => b.id === id);
+  const famKm = b => { const k = homeKm(b); return k == null ? '' : `${Math.max(1, Math.round(k))} km`; };
+  const famDayName = t => cap(fmtDay(t));
+  function famWxText(w) {
+    if (!w) return '';
+    return [w.tf != null ? `ressenti ${Math.round(w.tf)} °C` : '', `vent ${Math.round(w.ws)} km/h ${dirName(w.wd)}${w.shelter ? ' (abrité)' : ''}`,
+      w.pr == null ? '' : w.pr >= 1 ? 'pluie' : w.pr >= 0.2 ? 'un peu de pluie' : 'sec', w.hs != null && w.hs >= 0.5 ? `vagues ≈ ${fr1(w.hs)} m` : ''].filter(Boolean).join(' · ');
+  }
+  const famRow = s => `<button class="fam-row" type="button" data-fam="${esc(s.b.id)}" data-t="${s.ret}"><i class="vdot" style="background:${s.v.color}"></i>
+      <b>${fmtTime(s.arr)} → ${fmtTime(s.ret)}</b><span class="grow">${esc(s.b.nom)}${s.small ? ' <span class="small muted">(peu de plage)</span>' : ''}</span><span class="small muted">${famKm(s.b)}</span></button>`;
+  function famDraw() {
+    if (!Fam.data) return;
+    const D = Core.famDates(Fam.data.plages, Date.now(), Fam.n, homeKm), N = 3;
+    let told = false;
+    $('#fa-dates').innerHTML = D.map(d => {
+      const s = d.items[0], all = Fam.open.has(d.day), rest = d.items.length - N;
+      const later = s.v.lv == null && !told ? (told = true, '<p class="small muted">Ensuite, seulement la marée : la météo s\'affiche 7 jours avant.</p>') : '';
+      return `${later}<div class="card fam-day"><div><b>${esc(famDayName(s.ret))}</b>${s.coef >= 95 ? ' <span class="tag warn">grande marée</span>' : ''}</div>
+        ${s.v.lv != null ? `<div class="small"><b>${esc(cap(s.v.label))}</b> · ${esc(famWxText(s.wx))}</div>` : ''}
+        ${(all ? d.items : d.items.slice(0, N)).map(famRow).join('')}
+        ${!all && rest > 0 ? `<button class="btn link small" type="button" data-open="${d.day}">${rest > 1 ? `Voir les ${rest} autres plages` : 'Voir l\'autre plage'}</button>` : ''}</div>`;
+    }).join('') || '<p>Aucune date trouvée.</p>';
+    const bs = [...Fam.data.plages].sort((x, y) => (homeKm(x) ?? 0) - (homeKm(y) ?? 0));
+    $('#fa-beaches').innerHTML = bs.map(b => `<button class="fam-row fam-b" type="button" data-fam="${esc(b.id)}"><span class="grow"><b>${esc(b.nom)}</b>${b.commune !== b.nom ? ` <span class="small muted">${esc(b.commune)}</span>` : ''}<br>
+      <span class="small">${esc(cap(b.sol))}${famOsmShort(b)}</span></span><span class="small muted">${famKm(b)}</span></button>`).join('');
+    $('#fa-home').innerHTML = S.settings.home ? '' : '<a href="#" data-act="home">Indiquez votre domicile</a> pour classer les plages par distance.';
+  }
+  async function renderFamille() {
+    const st = $('#fa-status');
+    try { await famLoad(); } catch { $('#fa-dates').innerHTML = '<p>Liste des plages indisponible : rouvrez l\'appli avec du réseau.</p>'; return; }
+    renderFamAlert(); famDraw();
+    st.textContent = 'Récupération de la météo…';
+    let ok = true;
+    try { await Wx.load(); } catch { ok = false; }
+    st.textContent = !ok ? 'Météo indisponible : dates calculées sur la marée seulement.' : Wx.stale ? `Météo hors ligne (données du ${fmtDT(Wx.at)}).` : `Météo mise à jour à ${fmtTime(Wx.at)}. Au-delà de 2 à 3 jours, elle peut encore changer.`;
+    famDraw();
+    famOsm().then(v => { if (v) famDraw(); }).catch(() => { });
+  }
+
+  // parkings, toilettes et jeux autour des plages (OpenStreetMap) : une seule requête pour toutes, gardée 60 jours
+  async function famOsm() {
+    if (Fam.osm) return Fam.osm;
+    const c = await kvGet('fam-osm', null);
+    if (c && Date.now() - c.at < 60 * 24 * H) return (Fam.osm = c.v);
+    const q = '[out:json][timeout:30];(' + Fam.data.plages.map(b => { const a = `(around:700,${b.lat},${b.lon})`; return `nwr["amenity"~"^(parking|toilets)$"]${a};nwr["leisure"="playground"]${a};`; }).join('') + ');out center tags;';
+    const js = await overpass(q);
+    if (!js) return c ? (Fam.osm = c.v) : null;
+    const v = {};
+    for (const b of Fam.data.plages) {
+      const pts = b.zone.flatMap(p => p[0]).map(([lo, la]) => [la, lo]), near = {};
+      for (const e of js.elements || []) {
+        const t = e.tags || {}, pos = e.center ? [e.center.lat, e.center.lon] : e.lat != null ? [e.lat, e.lon] : null;
+        if (!pos || /^(private|no|customers|permit)$/.test(t.access || '')) continue;
+        const k = t.leisure === 'playground' ? 'jeux' : t.amenity === 'toilets' ? 'wc' : 'p';
+        if (haversine([b.lat, b.lon], pos) > 900) continue;
+        const d = Math.round(Math.min(...pts.map(q2 => haversine(q2, pos))) / 10) * 10;
+        if (d <= 600 && (!near[k] || d < near[k].d)) near[k] = { d, lat: pos[0], lon: pos[1], name: t.name || '', fee: t.fee || '' };
+      }
+      v[b.id] = near;
+    }
+    await kvSet('fam-osm', { at: Date.now(), v });
+    return (Fam.osm = v);
+  }
+  const famM = d => d < 20 ? 'au bord de la plage' : `à ${d} m`;
+  function famOsmShort(b) { const o = Fam.osm?.[b.id]; return o ? `${o.p ? ` · parking ${famM(o.p.d)}` : ''}${o.wc ? ' · toilettes' : ''}` : ''; }
+  function famOsmLong(b) {
+    const o = Fam.osm?.[b.id]; if (!o) return '';
+    const l = [o.p && `parking${o.p.name ? ` « ${esc(o.p.name)} »` : ''} ${famM(o.p.d)}${o.p.fee === 'yes' ? ' (payant)' : o.p.fee === 'no' ? ' (gratuit)' : ''}`, o.wc && `toilettes ${famM(o.wc.d)}`, o.jeux && `aire de jeux ${famM(o.jeux.d)}`].filter(Boolean);
+    return l.length ? `${cap(l.join(', '))} (OpenStreetMap).` : '';
+  }
+
+  // ---- fiche d'une plage : créneau, carte des zones, conseils
+  function famPack(s) { // à emporter, selon la météo du créneau ou, à défaut, la saison
+    const mo = +ymd(s ? s.ret : Date.now()).slice(5, 7), w = s?.wx, cold = w?.tf != null ? w.tf < 9 : mo >= 11 || mo <= 3, sunny = mo >= 4 && mo <= 9;
+    return [mo >= 6 && mo <= 9 ? 'chaussures fermées qui vont à l\'eau' : 'bottes', 'seau et petite épuisette', 'rechange complet et serviette',
+      cold ? 'bonnet, gants et veste imperméable' : 'coupe-vent', ...(w?.pr >= 0.2 && !cold ? ['cirés'] : []), ...(sunny ? ['casquette et crème solaire'] : []),
+      cold ? 'goûter et boisson chaude' : 'goûter et eau', 'téléphone chargé'];
+  }
+  function famDialog(id, t) {
+    const b = famBeach(id); if (!b) return;
+    const now = Date.now(), next = Core.famNext(b, now, 5);
+    const s = (t && (next.find(x => x.ret === t) || Core.famSlot(b, ymd(t), now))) || next[0] || null;
+    const mo = +ymd(s ? s.ret : now).slice(5, 7), others = next.filter(x => !s || x.ret !== s.ret).slice(0, 4), o = Fam.osm?.[b.id];
+    const dest = o?.p ? [o.p.lat, o.p.lon] : [b.lat, b.lon];
+    openModal(`<div class="fam-fiche"><h2>${esc(b.nom)}</h2><p class="small muted">${[b.commune !== b.nom ? esc(b.commune) : '', famKm(b) ? `${famKm(b)} de chez vous` : ''].filter(Boolean).join(' · ')}</p>
+      ${s ? `<div class="card attime"><b>${esc(famDayName(s.ret))}</b>
+        <div class="fam-h"><div><span>On arrive</span><b>${fmtTime(s.arr)}</b></div><div><span>On remonte</span><b>${fmtTime(s.ret)}</b></div></div>
+        <p class="small">Mer au plus bas vers ${fmtTime(s.t)} (${fr1(s.h)} m, coef. ${s.coef ?? '–'})${s.sea != null ? `, à environ ${s.sea} m du haut de plage` : ''}. Ensuite elle revient.${s.arr < now ? ` <b>Il reste ${fmtDur(s.ret - now)}.</b>` : ''}</p>
+        <p class="small">${s.v.lv != null ? `<i class="vdot" style="background:${s.v.color}"></i> <b>${esc(cap(s.v.label))}</b> · ${esc(famWxText(s.wx))}` : '<span class="muted">La météo s\'affichera 7 jours avant.</span>'}</p>
+        <div id="fam-arm"></div></div>` : '<p>Pas de créneau dans les prochains mois.</p>'}
+      <div class="fam-map" aria-label="Carte de la plage : zone conseillée en vert, zones encerclées par la mer en rouge"></div>
+      <p class="small fam-key"><i class="z"></i> où rester, à moins de 150 m du haut de plage${b.pieges.length ? '<br><i class="p"></i> la mer entoure ces endroits avant de les couvrir : n\'y allez pas' : ''}</p>
+      <p>${esc(b.resume)}</p>
+      ${b.attention.length || (mo >= 5 && mo <= 10) ? `<div class="card warn-card"><b>Attention</b><ul>${b.attention.map(x => `<li>${esc(x)}</li>`).join('')}${mo >= 5 && mo <= 10 ? '<li>Des vives peuvent être enfouies dans le sable : jamais pieds nus. <a href="#" data-act="vive">En cas de piqûre</a></li>' : ''}</ul></div>` : ''}
+      <p class="small">${b.acces ? esc(b.acces) + ' ' : ''}<span id="fam-osm">${famOsmLong(b) || esc(b.parking || '')}</span></p>
+      <div class="actions"><a class="btn primary" id="fam-itin" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${dest[0]},${dest[1]}">Itinéraire</a></div>
+      <h3>À emporter</h3><p>${esc(cap(famPack(s).join(', ')))}.</p>
+      <h3>Si vous gardez quelque chose</h3>
+      <ul class="small"><li>Le plus simple : regarder, relâcher au même endroit et reposer les pierres comme elles étaient.</li>
+        <li>Tailles minimales : coque 2,7 cm, palourde 4 cm, bouquet (crevette rose) 5 cm, étrille 6,5 cm. <a href="${FAM_LIENS.regles}" target="_blank" rel="noopener">Quantités et périodes</a></li>
+        <li>Coquillages : ramassage toujours interdit dans les ports, les havres et à l'embouchure de la Saire et de la Sinope. Vérifiez les <a href="${FAM_LIENS.interdits}" target="_blank" rel="noopener">interdictions du moment</a> et la <a href="${FAM_LIENS.gisements}" target="_blank" rel="noopener">qualité des gisements</a>. Toujours bien cuits pour les enfants.</li></ul>
+      ${others.length ? `<h3>Autres dates ici</h3>${others.map(x => `<button class="fam-row" type="button" data-fam="${esc(b.id)}" data-t="${x.ret}"><i class="vdot" style="background:${x.v.color}"></i><b>${esc(cap(Core.dayLabel(x.ret)))} ${MOIS[+ymd(x.ret).slice(5, 7) - 1]}</b><span class="grow">${fmtTime(x.arr)} → ${fmtTime(x.ret)}</span></button>`).join('')}` : ''}
+      <p class="small muted">Urgence en mer : 196 (gratuit).</p>
+      <div class="actions"><button class="btn" data-close type="button">Fermer</button></div></div>`, box => {
+      if (s) famArmUi($('#fam-arm', box), b, s);
+      famMini($('.fam-map', box), b);
+      box.addEventListener('click', e => {
+        const r = e.target.closest('[data-fam]'); if (r) return famDialog(r.dataset.fam, +r.dataset.t);
+        if (e.target.closest('[data-act=vive]')) { e.preventDefault(); especeDialog('vive'); }
+      });
+      if (!Fam.osm) famOsm().then(v => {
+        const el = $('#fam-osm', box), n = v?.[b.id]; if (!el || !n) return;
+        const txt = famOsmLong(b); if (txt) el.innerHTML = txt;
+        if (n.p) $('#fam-itin', box).href = `https://www.google.com/maps/dir/?api=1&destination=${n.p.lat},${n.p.lon}`;
+      }).catch(() => { });
+    }, () => { if (Fam.mini) { Fam.mini.remove(); Fam.mini = null; } });
+  }
+  function famMini(el, b) { // petite carte de la plage : le doigt fait défiler la fiche ; « Agrandir » permet de se déplacer
+    const m = Fam.mini = L.map(el, { zoomControl: false, dragging: false, scrollWheelZoom: false, doubleClickZoom: false, keyboard: false, tapHold: false });
+    m.attributionControl.setPrefix(false);
+    BASES.ortho.layer().addTo(m);
+    const poly = (c, st) => L.geoJSON({ type: 'Feature', properties: {}, geometry: { type: 'MultiPolygon', coordinates: c } }, { interactive: false, style: { weight: 2, ...st } }).addTo(m);
+    const z = poly(b.zone, { color: '#fff', fillColor: '#40c057', fillOpacity: 0.38 }), bb = z.getBounds();
+    if (b.pieges.length) { const r = poly(b.pieges, { color: '#fff', fillColor: '#e03131', fillOpacity: 0.55 }); bb.extend(r.getBounds()); }
+    const o = Fam.osm?.[b.id];
+    if (o?.p) { L.marker([o.p.lat, o.p.lon], { interactive: false, icon: L.divIcon({ className: '', html: '<div class="acc-ico p">P</div>', iconSize: [26, 26] }) }).addTo(m); bb.extend([o.p.lat, o.p.lon]); }
+    const fit = () => m.fitBounds(bb, { paddingTopLeft: [14, 48], paddingBottomRight: [14, 22] });   // sous les boutons, au-dessus de la mention des sources
+    fit();
+    const bar = document.createElement('div'); bar.className = 'fam-map-bar';
+    bar.innerHTML = '<button type="button" data-m="pos">Ma position</button><button type="button" data-m="big">Agrandir</button>'; el.append(bar);
+    L.DomEvent.disableClickPropagation(bar);
+    let me = null;
+    bar.onclick = e => {
+      const k = e.target.dataset.m;
+      if (k === 'big') { const big = el.classList.toggle('big'); e.target.textContent = big ? 'Réduire' : 'Agrandir'; m.dragging[big ? 'enable' : 'disable'](); m.invalidateSize(); if (!big) fit(); }
+      if (k === 'pos') {
+        if (!navigator.geolocation) return toast('Position indisponible');
+        navigator.geolocation.getCurrentPosition(p => {
+          if (Fam.mini !== m) return;
+          const ll = [p.coords.latitude, p.coords.longitude];
+          if (haversine(ll, [b.lat, b.lon]) > 3000) return toast('Vous êtes à plus de 3 km de cette plage');
+          if (me) me.setLatLng(ll); else me = L.marker(ll, { interactive: false, icon: L.divIcon({ className: '', html: '<div class="my-pos"></div>', iconSize: [18, 18] }) }).addTo(m);
+          m.setView(ll, Math.max(m.getZoom(), 17));
+        }, () => toast('Position introuvable'), { enableHighAccuracy: true, timeout: 15000 });
+      }
+    };
+  }
+
+  // ---- alerte « on remonte » : alarme native (vibration longue, écran éteint compris) ; dans le navigateur, seulement si l'appli reste ouverte
+  const famSame = (b, s) => S.fam && !S.fam.fini && S.fam.id === b.id && S.fam.ret === s.ret;
+  function famArmUi(el, b, s) {
+    const on = famSame(b, s);
+    el.innerHTML = on ? `<p class="fam-ok"><b>✓ Alerte prévue à ${fmtTime(s.ret)}</b><br><span class="small">${Native.isNative ? `Le téléphone vibrera longuement, puis encore à ${fmtTime(s.ret + FAM_RAPPEL)} si vous n'avez pas répondu.` : 'Dans la version web, gardez l\'appli ouverte : seule l\'appli Android vibre écran éteint.'}</span></p>
+        <div class="actions">${Native.isNative ? '<button class="btn" type="button" data-a="test">Essayer la vibration</button>' : ''}<button class="btn" type="button" data-a="off">Annuler l'alerte</button></div>`
+      : `<div class="actions"><button class="btn primary fam-go" type="button" data-a="on">M'alerter à ${fmtTime(s.ret)}</button></div>`;
+    el.onclick = async e => {
+      const a = e.target.dataset.a; if (!a) return;
+      if (a === 'test') return famTest();
+      e.target.disabled = true;
+      if (a === 'on') await famArm(b, s); else await famClear();
+      famArmUi(el, b, s); renderFamAlert(); departBanner();
+    };
+  }
+  const famTest = () => Native.retourTest().then(() => toast('Voilà le signal pour remonter'), e => toast('Vibration impossible : ' + (e?.message || e), 5000));
+  function famNative(f) {
+    return Native.retourSet({ at: Math.round(f.ret), rappel: FAM_RAPPEL, titre: 'On remonte !', texte: `C'est la basse mer à ${f.nom} : la mer va revenir.`,
+      titreRappel: 'On remonte maintenant', texteRappel: `La mer remonte à ${f.nom} depuis la basse mer de ${fmtTime(f.ret)}.` });
+  }
+  async function famArm(b, s) {
+    const f = { id: b.id, nom: b.nom, arr: s.arr, ret: s.ret };
+    if (Native.isNative) {
+      const notif = await Native.notifPermission().catch(() => false);
+      try { await famNative(f); } catch (e) { toast('Alerte impossible : ' + (e?.message || e), 6000); return; }
+      if (!notif) toast('Notifications refusées : le téléphone vibrera, mais sans message.', 5000);
+    }
+    S.fam = f; await kvSet('fam', f);
+  }
+  async function famClear() { S.fam = null; await DB.del('kv', 'fam').catch(() => { }); if (Native.isNative) await Native.retourCancel(); }
+  async function famSync() { // au démarrage et au retour dans l'appli : réponse donnée depuis la notification, alarme perdue, créneau passé
+    const f = S.fam; if (!f) return;
+    if (Date.now() > f.ret + 90 * 60000) return famClear();
+    if (!Native.isNative) return;
+    const st = await Native.retourState(); if (!st) return;
+    if (st.fini === f.ret) return famClear();
+    if (f.ret > Date.now() && st.at !== f.ret) await famNative(f).catch(() => { });
+  }
+  function renderFamAlert() {
+    const el = $('#fa-alert'), f = S.fam; if (!el) return;
+    el.innerHTML = f ? `<div class="card attime"><b>${esc(f.nom)}, ${esc(Core.dayLabel(f.ret))}</b><br>On arrive à ${fmtTime(f.arr)}, on remonte à <b>${fmtTime(f.ret)}</b>. ${Native.isNative ? 'Alerte prévue.' : ''}
+      <div class="actions"><button class="btn" type="button" data-fam="${esc(f.id)}" data-t="${f.ret}">Voir</button>${Native.isNative ? '<button class="btn" type="button" data-a="test">Essayer la vibration</button>' : ''}<button class="btn" type="button" data-a="off">Annuler</button></div></div>` : '';
+  }
+  function famBanner(el) { // bandeau du jour : de 2 h avant l'arrivée jusqu'à la réponse « On est remontés »
+    const f = S.fam, now = Date.now(), show = !!f && now > f.arr - 2 * H && now < f.ret + 90 * 60000, was = !el.classList.contains('hidden');
+    el.classList.toggle('hidden', !show); document.body.classList.toggle('has-banner', show);
+    if (was !== show) setTimeout(() => map?.invalidateSize(), 50);
+    if (!show) return;
+    const late = now >= f.ret;
+    el.classList.toggle('late', late);
+    el.innerHTML = `<span>${late ? '<b>On remonte :</b> la mer revient' : `On remonte à <b>${fmtTime(f.ret)}</b>`} · ${esc(f.nom)}</span><button class="btn" id="db-fam" type="button">${late ? 'On est remontés' : 'Voir'}</button>`;
+    $('#db-fam').onclick = async () => { if (!late) { await famLoad().catch(() => { }); return famDialog(f.id, f.ret); } await famClear(); departBanner(); renderFamAlert(); };
+    if (!Native.isNative && late && Fam.rang !== f.ret) { Fam.rang = f.ret; navigator.vibrate?.([900, 250, 900, 250, 900, 800, 900, 250, 900]); }
+  }
+  function initFamille() {
+    $('#fa-back').onclick = () => showView('v-conseil');
+    $('#fa-more').onclick = () => { Fam.n += 6; famDraw(); };
+    $('#v-famille').addEventListener('click', async e => {
+      const o = e.target.closest('[data-open]'); if (o) { Fam.open.add(o.dataset.open); return famDraw(); }
+      if (e.target.closest('[data-act=home]')) { e.preventDefault(); return homeDialog(famDraw); }
+      const a = e.target.closest('[data-a]')?.dataset.a;
+      if (a === 'test') return famTest();
+      if (a === 'off') { await famClear(); renderFamAlert(); return departBanner(); }
+      const r = e.target.closest('[data-fam]'); if (r) famDialog(r.dataset.fam, +r.dataset.t || null);
+    });
+  }
+
   // ------------------------------------------------------------------ réglages, sauvegarde
   function renderSettings() {
     $('#s-level').value = S.settings.level; renderHome();
@@ -1829,6 +2061,7 @@
       <p><b>Visibilité estimée</b> : la base est la profondeur de Secchi mesurée par satellite (Copernicus Marine, couleur de l'eau, maille 1 km, sinon 4 km ; image de la veille, souvent masquée par les nuages), relevée pour chaque spot trois fois par jour par une tâche GitHub. Entre deux images, l'app la fait évoluer avec la houle des 72 h passées sur le spot (selon son exposition, sa profondeur et son fond), la pluie des 48 h, le coefficient et la saison du plancton. Un plongeur voit en général moins loin à l'horizontale que la profondeur de Secchi : l'app en compte ${fr1(Sat.k)} fois la valeur${Sat.kN ? `, d'après ${Sat.kN} de vos relevés` : ' par défaut, puis cale ce rapport sur vos relevés'}. Vos observations récentes (même spot ou spots voisins, sur 4 jours) corrigent ensuite l'estimation. Les mètres affichés restent une estimation. La couche « Transparence de l'eau (satellite) » montre l'image : jaune = eau claire, violet = eau trouble.</p>
       <p><b>Bande des 300 m</b> : la bande littorale se compte depuis le bord de l'eau ; les bateaux y sont limités à 5 nœuds. L'app calcule pour chaque spot la distance au bord de l'eau selon la hauteur de marée (trait de côte Shom et estran Litto3D) et la signale dans la fiche et le Conseil. Chenaux : balisage latéral et zones portuaires du Shom. Vérifiez les arrêtés du préfet maritime et les règlements de port.</p>
       <p><b>Quoi chasser</b> : tendances générales de présence près des côtes du Cotentin, croisées avec vos règles (tailles, périodes) et vos prises passées.</p>
+      <p><b>En famille</b> : 12 plages choisies pour leur pente douce et leur retour facile. La zone verte est la bande de moins de 150 m du haut de plage, découverte à une basse mer moyenne, d'où le chemin vers la terre ne descend jamais ; en rouge, les rochers et bancs de sable que la mer entoure avant de les couvrir (relief Litto3D, 2016-2018, maille 5 m : le sable a pu bouger). L'heure de remonter est celle de la basse mer, comme le recommandent les Sauveteurs en mer (SNSM). Météo : vert au-dessus de 8 °C ressentis, par vent faible et sans pluie ; ces seuils sont un choix de l'appli. Parkings, toilettes et jeux : © contributeurs OpenStreetMap. Interdictions permanentes de ramassage : ARS Normandie, bilan 2025.</p>
       <p><b>Webcams</b> : liens vers des webcams publiques (Windy, Windfinder et autres sites), qui peuvent changer ou disparaître.</p>
       <p><b>Licences</b> : natures de fond, Litto3D, limite terre-mer, références altimétriques, réglementation © Shom, Licence Ouverte 2.0 ; épaves et câbles © Shom, CC BY-SA 4.0 ; atlas de courants et levés bathymétriques © Shom, Licence Ouverte 2.0 ; transparence satellite : E.U. Copernicus Marine Service Information ; balisage et zones portuaires © Shom (Licence Ouverte 2.0) ; accès © contributeurs OpenStreetMap (ODbL) ; fonds de carte © IGN, © contributeurs OpenStreetMap ; balisage © OpenSeaMap ; Leaflet (BSD-2).</p>
       <p class="muted">Ne pas utiliser pour la navigation. La réglementation (tailles, quotas, périodes, zones) évolue : vérifiez-la auprès de la DDTM de la Manche.</p>`;
@@ -1954,7 +2187,7 @@
   }
   function departBanner() {
     const el = $('#depart-banner'), o = S.depart;
-    if (!o) { el.classList.add('hidden'); document.body.classList.remove('has-banner'); setTimeout(() => map?.invalidateSize(), 50); return; }
+    if (!o) return famBanner(el);
     const late = Date.now() - o.ret;
     if (el.classList.contains('hidden')) setTimeout(() => map?.invalidateSize(), 50);
     el.classList.remove('hidden'); document.body.classList.add('has-banner'); el.classList.toggle('late', late > 0);
@@ -2334,19 +2567,22 @@
   }
 
   // ------------------------------------------------------------------ accès depuis la terre (OpenStreetMap)
+  async function overpass(q) { // réponse JSON, ou null si aucun serveur ne répond
+    for (const ep of ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter']) {
+      try {
+        const r = await fetch(ep, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } });
+        if (r.ok) return await r.json();
+      } catch { }
+    }
+    return null;
+  }
   const Access = {
     async get(p, force) {
       const key = 'acc:' + p.id, c = await kvGet(key, null);
       if (c && !force && Date.now() - c.at < 60 * 24 * H) return c.v;
       const A = `(around:2500,${p.lat.toFixed(5)},${p.lon.toFixed(5)})`;
       const q = `[out:json][timeout:25];(nwr["amenity"~"^(parking|toilets|shower|drinking_water)$"]${A};nwr["leisure"="slipway"]${A};);out center tags;(way["natural"="beach"]${A};relation["natural"="beach"]${A};);out geom tags;`;
-      let js = null;
-      for (const ep of ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter']) {
-        try {
-          const r = await fetch(ep, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } });
-          if (r.ok) { js = await r.json(); break; }
-        } catch { }
-      }
+      const js = await overpass(q);
       if (!js) { if (c) return c.v; throw new Error('OpenStreetMap indisponible'); }
       const v = this.analyse(p, js.elements || []);
       await kvSet(key, { at: Date.now(), v });
@@ -2515,8 +2751,11 @@
   async function initExtras() {
     S.depart = await kvGet('depart', null);
     if (S.depart && Date.now() - S.depart.ret > 24 * H) { S.depart = null; DB.del('kv', 'depart').catch(() => { }); }
+    S.fam = await kvGet('fam', null);
     departBanner();
     setInterval(departBanner, 60000);
+    famSync().then(departBanner).catch(e => console.warn('alerte en famille', e));
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') famSync().then(departBanner).catch(() => { }); });
     try { if (navigator.storage?.persist && !(await navigator.storage.persisted())) await navigator.storage.persist(); } catch { }
     $('#o-depart').onclick = () => {
       if (!navigator.geolocation) return departDialog({ name: 'Ma position', lat: map.getCenter().lat, lon: map.getCenter().lng });
@@ -2561,6 +2800,7 @@
       if (document.querySelector('.leaflet-popup')) return map.closePopup();
       if (Route.active) return Route.stop();
       if (!$('#sheet').classList.contains('hidden')) return closeSheet();
+      if ($('#v-famille').classList.contains('active')) return showView('v-conseil');
       if (!$('#v-carte').classList.contains('active')) return showView('v-carte');
       Native.minimize();
     });
@@ -2586,12 +2826,13 @@
   // ------------------------------------------------------------------ navigation
   function showView(id) {
     $$('.view').forEach(v => v.classList.toggle('active', v.id === id));
-    $$('#tabs button').forEach(b => b.classList.toggle('active', b.dataset.view === id));
+    $$('#tabs button').forEach(b => b.classList.toggle('active', b.dataset.view === (id === 'v-famille' ? 'v-conseil' : id)));
     if (id === 'v-carte') setTimeout(() => map.invalidateSize(), 50);
     if (id === 'v-carnet') renderCarnet();
     if (id === 'v-sorties') renderSorties();
     if (id === 'v-especes') renderEspeces().catch(e => { $('#e-list').innerHTML = `<p class="muted">Fiches indisponibles : ${esc(e.message || e)}</p>`; });
     if (id === 'v-reglages') renderSettings();
+    if (id === 'v-famille') renderFamille();
     if (id === 'v-conseil' && !$('#c-results').children.length) runConseil();
   }
 
@@ -2634,6 +2875,8 @@
     try { initExtras(); } catch (e) { console.error('compléments', e); }
     loadClarte().catch(e => console.warn('clarté satellite', e));
     $('#c-go').onclick = runConseil;
+    $('#c-fam').onclick = () => showView('v-famille');
+    initFamille();
     $('#c-dist').value = S.settings.maxDist || '';
     $('#c-dist').onchange = () => { S.settings.maxDist = $('#c-dist').value; kvSet('settings', S.settings); if (S.settings.maxDist && !S.settings.home) homeDialog(); };
     $('#c-home-note').onclick = e => { if (e.target.closest('[data-act=home]')) { e.preventDefault(); homeDialog(); } };
@@ -2681,7 +2924,7 @@
   else if ('serviceWorker' in navigator && (location.protocol === 'https:' || /^(localhost|127\.0\.0\.1)$/.test(location.hostname))) navigator.serviceWorker.register('sw.js').catch(() => { });
 
   // exposé pour les tests
-  window.__app = { S, Tides, Wx, Cur, Sat, Depth, Route, Access, scoreAt, visiAt, sectorOf, seasonState, catchWarnings, runConseil, openSpot, showView, depthPopup, conditionsAt, placeCatches, positionAt, quickCatch, backupNow,
+  window.__app = { S, Tides, Wx, Cur, Sat, Depth, Route, Access, scoreAt, visiAt, sectorOf, seasonState, catchWarnings, runConseil, openSpot, showView, depthPopup, conditionsAt, placeCatches, positionAt, quickCatch, backupNow, Fam, famDialog, famOsm, famSync, departBanner,
     get map() { return map; }, especeDialog, renderEspeces, Esp, loadRules, RULES_CHECKED, reliabilityIssues, resumeOuting, live, setMapTime, mapT, filtersDialog, renderLabels, TB, computeStrip, weekendNow: () => weekendCompute(), greenNow: () => greenCompute(), loadClarte, updateSatPairs, reportDialog, spotTimes, calendarDialog, seasonHtml, edgeAt, CurAnim, applyLayers };
   boot().catch(e => { console.error(e); toast('Erreur au démarrage : ' + e.message, 8000); });
 })();

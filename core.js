@@ -240,7 +240,7 @@
     async _load() {
       const lat = SECTORS.map(s => s.lat).join(','), lon = SECTORS.map(s => s.lon).join(',');
       // Météo-France (AROME puis ARPEGE, environ 4 jours), complété par ECMWF au-delà : prévisions sur 7 jours
-      const fu = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=wind_speed_10m,wind_direction_10m,wind_gusts_10m,precipitation,temperature_2m&daily=sunrise,sunset&models=${WX_MODELS.join(',')}&timezone=GMT&timeformat=unixtime&past_days=6&forecast_days=${WX_DAYS}&wind_speed_unit=kmh`;
+      const fu = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=wind_speed_10m,wind_direction_10m,wind_gusts_10m,precipitation,temperature_2m,weather_code&daily=sunrise,sunset&models=${WX_MODELS.join(',')}&timezone=GMT&timeformat=unixtime&past_days=6&forecast_days=${WX_DAYS}&wind_speed_unit=kmh`;
       const mu = `https://marine-api.open-meteo.com/v1/marine?latitude=${lat}&longitude=${lon}&hourly=wave_height,wave_direction,wave_period,sea_surface_temperature&timezone=GMT&timeformat=unixtime&past_days=7&forecast_days=${WX_DAYS}`;
       const pick = (h, k) => { // variable d'un modèle, ou fusion des modèles demandés (le premier qui a une valeur)
         if (!h) return [];
@@ -257,7 +257,7 @@
           const f = fa[i] || {}, m = ma[i] || {}, fh = f.hourly, fd = f.daily;
           data[s.id] = {
             t: (fh?.time || []).map(x => x * 1000), ws: pick(fh, 'wind_speed_10m'), wd: pick(fh, 'wind_direction_10m'), wg: pick(fh, 'wind_gusts_10m'),
-            pr: pick(fh, 'precipitation'), t2: pick(fh, 'temperature_2m'),
+            pr: pick(fh, 'precipitation'), t2: pick(fh, 'temperature_2m'), wc: pick(fh, 'weather_code'),
             rise: pick(fd, 'sunrise').map(x => x * 1000), set: pick(fd, 'sunset').map(x => x * 1000),
             mt: (m.hourly?.time || []).map(x => x * 1000), hs: m.hourly?.wave_height || [], hd: m.hourly?.wave_direction || [], tp: m.hourly?.wave_period || [], sst: m.hourly?.sea_surface_temperature || [],
           };
@@ -282,7 +282,7 @@
       const d = this.data?.[sid]; if (!d) return null;
       const i = this.idx(d.t, ms), j = this.idx(d.mt, ms);
       return {
-        ws: i >= 0 ? d.ws[i] : null, wd: i >= 0 ? d.wd[i] : null, wg: i >= 0 ? d.wg[i] : null, pr: i >= 0 ? d.pr[i] : null, t2: i >= 0 ? d.t2[i] : null,
+        ws: i >= 0 ? d.ws[i] : null, wd: i >= 0 ? d.wd[i] : null, wg: i >= 0 ? d.wg[i] : null, pr: i >= 0 ? d.pr[i] : null, t2: i >= 0 ? d.t2[i] : null, wc: i >= 0 && d.wc ? d.wc[i] : null,
         hs: j >= 0 ? d.hs[j] : null, hd: j >= 0 ? d.hd[j] : null, tp: j >= 0 ? d.tp[j] : null, sst: j >= 0 ? d.sst[j] : null,
       };
     },
@@ -601,7 +601,89 @@
       + (list.length > 3 ? ` · et ${list.length - 3} autre${list.length > 4 ? 's' : ''}` : '');
   }
 
+  // ------------------------------------------------------------------ pêche à pied en famille (jeunes enfants)
+  // Consigne des Sauveteurs en mer : l'heure de la basse mer est le signal pour remonter. On arrive donc une heure avant et on repart à la basse mer.
+  // Mercredis, samedis et dimanches, de jour. Plages et zones : data/famille.json (pipeline/famille.py).
+  const FAM = { stay: 60, min: 20, from: 9, to: 18.5, days: [3, 6, 0], larg: 50, step: 0.5, horizon: 200 };
+  const M5 = 5 * 60000;
+  const hourOf = ms => { const d = local(ms); return d.getUTCHours() + d.getUTCMinutes() / 60; };
+  function feels(t, ws) { // température ressentie : refroidissement éolien, à partir de 10 °C et moins et 4,8 km/h de vent
+    if (t == null || ws == null || t > 10 || ws < 4.8) return t;
+    const k = ws ** 0.16;
+    return 13.12 + 0.6215 * t - 11.37 * k + 0.3965 * t * k;
+  }
+  function famSea(b, h) { // distance (m) de la mer au haut de plage quand l'eau est à la hauteur h
+    const L = b.larg; if (!L || h == null) return null;
+    const x = clamp(h / FAM.step, 0, L.length - 1), i = Math.min(L.length - 2, Math.floor(x));
+    return Math.round((L[i] + (L[i + 1] - L[i]) * (x - i)) / 10) * 10;
+  }
+  function famWx(b, a, r) { // le moins bon de la météo entre l'arrivée et le retour ; null sans prévision
+    const sid = b.sector || sectorOf(b.lat, b.lon), o = { t: null, tf: null, ws: null, wd: null, wg: null, pr: null, hs: null, wc: null };
+    const max = (k, v) => { if (v != null && (o[k] == null || v > o[k])) o[k] = v; }, min = (k, v) => { if (v != null && (o[k] == null || v < o[k])) o[k] = v; };
+    for (const t of [a, (a + r) / 2, r]) {
+      const w = Wx.at_(sid, t); if (!w || w.ws == null) continue;
+      if (o.ws == null || w.ws > o.ws) { o.ws = w.ws; o.wd = w.wd; }
+      min('t', w.t2); min('tf', feels(w.t2, w.ws)); max('wg', w.wg); max('pr', w.pr); max('wc', w.wc);
+      if (w.hs != null) max('hs', w.hs * (0.25 + 0.75 * openness(b, w.hd)));
+    }
+    if (o.ws == null) return null;
+    o.shelter = o.wd != null && openness(b, o.wd) < 0.15;
+    return o;
+  }
+  function famVerdict(w) { // 0 favorable, 1 moyen, 2 à reporter ; seuils pensés pour des petits qui restent une heure les mains dans l'eau
+    if (!w) return { lv: null, label: 'météo pas encore connue', color: '#adb5bd', why: [] };
+    const why = [], ws = w.ws * (w.shelter ? 0.7 : 1), wg = (w.wg || 0) * (w.shelter ? 0.8 : 1);
+    const add = (v, l2, l1, t2, t1) => { if (v == null) return; if (v >= l2) why.push([2, t2]); else if (v >= l1) why.push([1, t1]); };
+    if (w.wc != null && w.wc >= 95) why.push([2, 'orage']);
+    add(w.pr, 1, 0.2, 'pluie', 'un peu de pluie');
+    if (ws >= 40 || wg >= 60) why.push([2, 'vent fort']); else if (ws >= 25 || wg >= 42) why.push([1, 'du vent']);
+    const tf = w.tf == null ? null : Math.round(w.tf);
+    if (tf != null && tf < 2) why.push([2, 'froid vif']); else if (tf != null && tf < 8) why.push([1, 'froid']);
+    add(w.hs, 1.2, 0.7, 'grosses vagues', 'des vagues');
+    const lv = why.reduce((m, x) => Math.max(m, x[0]), 0), txt = why.filter(x => x[0] === lv).map(x => x[1]).join(', ');
+    return { lv, why: why.map(x => x[1]), label: lv === 2 ? 'à reporter : ' + txt : lv === 1 ? 'possible, mais ' + txt : 'favorable', color: ['#2b8a3e', '#f59f00', '#e03131'][lv] };
+  }
+  const famBM = new Map();
+  function famLows(port, day) { // basses mers de la journée, gardées en mémoire (5 ports, quelques semaines)
+    const k = port + day + Tides.t0; let r = famBM.get(k);
+    if (!r) { const a = midnight(day); r = Tides.extremes(port, a + 6 * H, a + 22 * H).filter(e => e.type === 'BM'); famBM.set(k, r); }
+    return r;
+  }
+  function famSlot(b, day, now = 0) { // créneau d'une plage ce jour-là, ou null
+    const sun = sunTimes(b.lat, b.lon, midnight(day) + 12 * H);
+    for (const e of famLows(b.port, day)) {
+      const ret = Math.floor(e.t / M5) * M5, arr = ret - FAM.stay * 60000;
+      if (hourOf(arr) < FAM.from || hourOf(ret) > FAM.to || ret - now < FAM.min * 60000) continue;
+      if (sun && (arr < sun.rise + 15 * 60000 || ret > sun.set - 30 * 60000)) continue;
+      const wx = famWx(b, Math.max(arr, now), ret), sea = famSea(b, e.h);
+      return { b, day, t: e.t, h: e.h, arr, ret, coef: Tides.coefAt(e.t), sea, small: sea != null && sea < FAM.larg, wx, v: famVerdict(wx) };
+    }
+    return null;
+  }
+  const famDay = day => FAM.days.includes(new Date(midnight(day) + 12 * H).getUTCDay());
+  function famDates(bs, now, n, km = () => 0) { // les n prochaines dates, chacune avec ses plages : la météo d'abord, puis la plage découverte, puis la distance
+    const out = [], noon = midnight(ymd(now)) + 12 * H;
+    for (let k = 0; k < FAM.horizon && out.length < n; k++) {
+      const day = ymd(noon + k * 24 * H);
+      if (!famDay(day) || midnight(day) + 24 * H > Tides.end) continue;
+      const it = bs.map(b => famSlot(b, day, now)).filter(Boolean);
+      if (!it.length) continue;
+      const cost = s => (s.v.lv || 0) * 1000 + s.v.why.length * 100 + (s.small ? 300 : 0) + (km(s.b) || 0);
+      out.push({ day, items: it.sort((x, y) => cost(x) - cost(y)) });
+    }
+    return out;
+  }
+  function famNext(b, now, n = 4) { // prochains créneaux d'une plage
+    const out = [], noon = midnight(ymd(now)) + 12 * H;
+    for (let k = 0; k < FAM.horizon && out.length < n; k++) {
+      const day = ymd(noon + k * 24 * H); if (!famDay(day) || midnight(day) + 24 * H > Tides.end) continue;
+      const s = famSlot(b, day, now); if (s) out.push(s);
+    }
+    return out;
+  }
+
   G.Core = { getJSON, clamp, TZ, H, fr1, tzOffset, ymd, midnight, mmdd, fmtTime, haversine, DIRS16, DIRS8, dirName, LEVEL, LV_ORDER, TYPE_LABEL,
     Tides, Cur, SECTORS, sectorOf, Wx, openness, exposureText, currentText, VIS_CAT, visCat, visToIdx, ageText, nearbyObs, visiAt, LV, scoreAt,
-    dayBest, weekendDays, weekendSummary, summaryText, visiModel, Sat, idxToVis, visTxt, edgeAt, GREEN, ORANGE, verdict, daysStrip, greenSlots, greenText, dayLabel, weekday, WX_DAYS, notifWeekend, notifGreen, notifData, sunTimes };
+    dayBest, weekendDays, weekendSummary, summaryText, visiModel, Sat, idxToVis, visTxt, edgeAt, GREEN, ORANGE, verdict, daysStrip, greenSlots, greenText, dayLabel, weekday, WX_DAYS, notifWeekend, notifGreen, notifData, sunTimes,
+    FAM, feels, famSea, famWx, famVerdict, famSlot, famDates, famNext };
 })();

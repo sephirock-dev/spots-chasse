@@ -85,6 +85,13 @@
       });
     },
 
+    // ---------------------------------------------------------------- alerte « on remonte » des sorties en famille (module local Retour)
+    // alarme exacte (écran éteint, mode silencieux ou économie d'énergie compris) : longue vibration et notification, un rappel si personne ne répond
+    retourSet(o) { return call('Retour', 'programmer', o); },   // { at, titre, texte, rappel (ms), titreRappel, texteRappel }
+    retourCancel() { return call('Retour', 'annuler').catch(() => { }); },
+    retourTest() { return call('Retour', 'essayer'); },
+    retourState() { return withTimeout(call('Retour', 'etat'), 5000, 'délai dépassé').catch(() => null); },   // { at, fini, exacte, vibreur }, ou null sans le module
+
     // ---------------------------------------------------------------- fichiers (dossier Documents/SpotsChasse du téléphone)
     async saveFile(name, text) {
       const FS = P('Filesystem');

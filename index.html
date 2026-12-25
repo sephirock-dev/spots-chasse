@@ -78,7 +78,7 @@
   <!-- CONSEIL -->
   <section id="v-conseil" class="view">
     <div class="pad">
-      <h2>Où aller ?</h2>
+      <div class="row between c-head"><h2>Où aller ?</h2><button id="c-fam" class="btn fam-btn" type="button">En famille ›</button></div>
       <div class="row wrap">
         <label class="field">Jour
           <select id="c-day"></select>
@@ -126,6 +126,26 @@
       <ol id="c-results" class="results"></ol>
       <div id="c-season" class="card hidden"></div>
       <p class="muted small">Le score combine la profondeur réelle au créneau (sonde + marée), le vent et la houle selon l'exposition du spot, le courant à l'heure dite (atlas Shom), la visibilité estimée et vos prises passées. Il ne remplace ni l'avis d'un moniteur ni l'observation sur place.</p>
+    </div>
+  </section>
+
+  <!-- EN FAMILLE : pêche à pied avec de jeunes enfants, ouvert depuis le Conseil -->
+  <section id="v-famille" class="view">
+    <div class="pad">
+      <button id="fa-back" class="btn link fa-back" type="button">‹ Conseil</button>
+      <h2>Pêche à pied en famille</h2>
+      <p class="small">Mercredis et week-ends, de jour. On arrive une heure avant la basse mer et on remonte à la basse mer, avant que la mer revienne.</p>
+      <div id="fa-alert"></div>
+      <p id="fa-home" class="small muted"></p>
+      <h3>Prochaines dates</h3>
+      <p class="small muted">Arrivée → heure où l'on remonte. Touchez une ligne pour voir la plage.</p>
+      <div id="fa-dates"></div>
+      <button id="fa-more" class="btn" type="button">Plus de dates</button>
+      <p id="fa-status" class="small muted"></p>
+      <h3>Les plages</h3>
+      <div id="fa-beaches"></div>
+      <p class="small"><b>À éviter avec des petits :</b> Barneville-plage, Portbail, Saint-Germain-sur-Ay, la pointe de Saire et le passage de Tatihou. La mer y entoure vite des bancs de sable et des rochers.</p>
+      <p class="small muted">Zones calculées sur le relief laser de 2016-2018 (Litto3D, Shom). Le sable bouge : regardez toujours sur place. Marées estimées, à vérifier avec l'annuaire du Shom.</p>
     </div>
   </section>
 

@@ -32,6 +32,14 @@
 
         </activity>
 
+        <!-- alerte « on remonte » des sorties en famille : alarme, réponse depuis la notification, reprise après redémarrage -->
+        <receiver android:name=".RetourReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
@@ -53,6 +61,11 @@
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- Notifications : suivi en cours, heure de retour dépassée, alerte du week-end -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Alerte « on remonte » et « heure de retour dépassée » : à l'heure exacte, avec une longue vibration, même après un redémarrage -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" tools:replace="android:maxSdkVersion" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Sauvegardes dans Documents/SpotsChasse sur Android 10 et moins -->
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
     <!-- Déclarée par la tâche de fond pour un usage qu'on n'a pas : la position n'est jamais lue en tâche de fond -->
