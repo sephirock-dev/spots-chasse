@@ -166,11 +166,19 @@
 
   <!-- SORTIES -->
   <section id="v-especes" class="view">
+    <div class="pad">
     <h2>Espèces</h2>
     <input id="e-q" type="search" placeholder="Chercher une espèce" autocomplete="off">
+    <div id="e-mode" class="seg3" role="group" aria-label="Façon de pêcher">
+      <button type="button" class="chip" data-mode="tout" aria-pressed="true">Toutes</button>
+      <button type="button" class="chip" data-mode="apnee" aria-pressed="false">En apnée</button>
+      <button type="button" class="chip" data-mode="pied" aria-pressed="false">À pied</button>
+    </div>
     <details id="e-rules" class="card"></details>
+    <details id="e-rules-pied" class="card"></details>
     <div id="e-list"></div>
     <p class="small muted">Photos : Wikimedia Commons, licences libres (auteur et licence sur chaque fiche).</p>
+    </div>
   </section>
   <section id="v-sorties" class="view">
     <div class="pad">

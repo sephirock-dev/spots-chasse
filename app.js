@@ -108,10 +108,10 @@
   const DEFAULT_RULES = [
     { id: 'sj', nom: 'Coquille Saint-Jacques', taille_min_cm: 11, quota_jour: 30, ouverture: '10-01', fermeture: '05-14', note: 'Quota par pêcheur, pied et apnée cumulés.' },
     { id: 'ormeau', nom: 'Ormeau', taille_min_cm: 9, quota_jour: 12, ouverture: '09-16', fermeture: '04-30', note: 'À pied seulement, la tête hors de l\'eau, aux marées de coefficient 100 ou plus. Pêche sous-marine interdite.' },
-    { id: 'homard', nom: 'Homard', taille_min_cm: 9, mesure: 'carapace', quota_jour: 2, marquage: true, note: 'À la main uniquement. 2 par jour en apnée, 4 à pied.' },
-    { id: 'tourteau', nom: 'Tourteau', taille_min_cm: 15, mesure: 'largeur', quota_jour: 10, note: 'À la main uniquement.' },
-    { id: 'araignee', nom: 'Araignée', taille_min_cm: 12, mesure: 'carapace', quota_jour: 20, note: 'À la main uniquement.' },
-    { id: 'etrille', nom: 'Étrille', taille_min_cm: 6.5, mesure: 'largeur', quota_jour: 40, note: 'À la main uniquement.' },
+    { id: 'homard', nom: 'Homard', taille_min_cm: 9, mesure: 'carapace', quota_jour: 2, marquage: true, note: 'En apnée : à la main, 2 par jour. À pied : 4 par jour.' },
+    { id: 'tourteau', nom: 'Tourteau', taille_min_cm: 15, mesure: 'largeur', quota_jour: 10, note: 'En apnée : à la main uniquement.' },
+    { id: 'araignee', nom: 'Araignée', taille_min_cm: 12, mesure: 'carapace', quota_jour: 20, note: 'En apnée : à la main uniquement.' },
+    { id: 'etrille', nom: 'Étrille', taille_min_cm: 6.5, mesure: 'largeur', quota_jour: 40, note: 'En apnée : à la main uniquement.' },
     { id: 'bar', nom: 'Bar', taille_min_cm: 42, quota_jour: 3, fermeture_debut: '02-01', fermeture_fin: '03-31', marquage: true, recfishing: true, note: 'Du 1er février au 31 mars, seul le pêcher-relâcher à la ligne est permis : aucun bar gardé.' },
     { id: 'lieu', nom: 'Lieu jaune', taille_min_cm: 42, quota_jour: 2, fermeture_debut: '01-01', fermeture_fin: '04-30', marquage: true, recfishing: true, note: 'Pêcher-relâcher interdit toute l\'année.' },
     { id: 'vieille', nom: 'Vieille', taille_min_cm: null, quota_jour: null, note: 'Pas de taille minimale légale.' },
@@ -124,6 +124,17 @@
     { id: 'turbot', nom: 'Turbot', taille_min_cm: 30, quota_jour: null, note: 'Barbue : 30 cm aussi.' },
     { id: 'rouget', nom: 'Rouget barbet', taille_min_cm: 15, quota_jour: null },
     { id: 'seiche', nom: 'Seiche', taille_min_cm: null, quota_jour: null, note: 'Consommation familiale. Engins prévus : épuisette, fourche, ligne, piquot, casier.' },
+    // pêche à pied, vérifiée le 25/12/2026 (arrêté n°116/2026, lu sur pecheapied-loisir.fr et monestran.fr)
+    { id: 'coque', nom: 'Coque', taille_min_cm: 2.7, quota_jour: 500, pied: true, note: 'Baie des Veys : seulement quand le gisement est ouvert.' },
+    { id: 'palourde', nom: 'Palourde', taille_min_cm: 4, quota_jour: 100, pied: true, note: 'Palourdes européennes et japonaises comptées ensemble.' },
+    { id: 'couteau', nom: 'Couteau', taille_min_cm: 10, quota_jour: null, pied: true, note: 'Consommation familiale.' },
+    { id: 'moule', nom: 'Moule', taille_min_cm: 4, quota_jour: null, quota_txt: '5 litres', pied: true, note: 'Moulière de Barfleur fermée.' },
+    { id: 'huitre', nom: 'Huître creuse', taille_min_cm: 5, quota_jour: 72, ouverture: '09-01', fermeture: '04-30', pied: true, note: 'Huître plate : 6 cm, 40 par jour, mêmes dates.' },
+    { id: 'bigorneau', nom: 'Bigorneau', taille_min_cm: null, quota_jour: null, pied: true, note: 'Consommation familiale, à la main seulement.' },
+    { id: 'patelle', nom: 'Patelle', taille_min_cm: null, quota_jour: null, taille_txt: 'Ni taille ni quantité trouvées dans les textes consultés', pied: true, note: 'Consommation familiale.' },
+    { id: 'bouquet', nom: 'Bouquet', taille_min_cm: 5, quota_jour: null, quota_txt: '5 litres', ouverture: '07-01', fermeture: '02-28', pied: true, note: 'En juillet, les femelles qui portent des œufs sont à relâcher.' },
+    { id: 'crevette_grise', nom: 'Crevette grise', taille_min_cm: 3, quota_jour: null, quota_txt: '5 litres', pied: true },
+    { id: 'crabe_vert', nom: 'Crabe vert', taille_min_cm: null, quota_jour: 20, pied: true },
     { id: 'autre', nom: 'Autre', taille_min_cm: null, quota_jour: null },
   ];
   // règles enregistrées : celles d'avant la vérification sont remplacées, les espèces ajoutées à la main sont gardées
@@ -932,6 +943,9 @@
     ormeau: [3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3], dorade_royale: [0, 0, 0, 0, 1, 1, 2, 3, 3, 2, 1, 0], congre: [2, 2, 2, 2, 2, 3, 3, 3, 3, 2, 2, 2],
     plie: [1, 1, 2, 2, 3, 3, 3, 3, 2, 2, 1, 1], sole: [1, 1, 1, 2, 2, 3, 3, 3, 2, 2, 1, 1], turbot: [0, 0, 0, 1, 2, 3, 3, 3, 2, 1, 0, 0],
     rouget: [0, 0, 0, 0, 1, 2, 3, 3, 3, 2, 1, 0],
+    coque: [3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3], palourde: [3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3], couteau: [3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3],
+    moule: [3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3], huitre: [3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3], bigorneau: [3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3], patelle: [3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3],
+    bouquet: [1, 0, 0, 1, 2, 2, 3, 3, 3, 3, 2, 1], crevette_grise: [0, 0, 1, 2, 3, 3, 3, 3, 3, 2, 1, 0], crabe_vert: [1, 1, 1, 2, 3, 3, 3, 3, 3, 3, 2, 1],
   };
   const CAL_NOTE = {
     sj: 'Sédentaire : présente toute l\'année, pêche limitée à la saison d\'ouverture.',
@@ -973,7 +987,7 @@
     const ids = [...new Set([...Object.values(CAL_TARGET).flat(), ...S.rules.map(r => r.id)])].filter(id => CAL[id]);
     openModal(`<h2>Calendrier de l'année</h2>
       <div class="calwrap"><table class="cal"><thead><tr><th></th>${MOIS.map(m => `<th>${m[0].toUpperCase()}</th>`).join('')}</tr></thead><tbody>
-      ${ids.map(id => `<tr><th><a href="#" data-esp="${esc(id)}">${esc(ruleOf(id).nom)}</a></th>${CAL[id].map((lv, mo) => {
+      ${ids.map((id, i) => `${ruleOf(id).pied && !(i && ruleOf(ids[i - 1]).pied) ? '<tr><th colspan="13" class="cal-sep">À pied</th></tr>' : ''}<tr><th><a href="#" data-esp="${esc(id)}">${esc(ruleOf(id).nom)}</a></th>${CAL[id].map((lv, mo) => {
         const closed = seasonState(ruleOf(id), Date.UTC(year, mo, 15, 12));
         return `<td class="lv${closed ? 'x' : lv}" title="${esc(closed ? 'fermée' : LV_TXT[lv])}"></td>`;
       }).join('')}</tr>`).join('')}</tbody></table></div>
@@ -983,7 +997,7 @@
   }
 
   // ------------------------------------------------------------------ espèces : fiches (reconnaître, réglementation, où et quand, vos prises)
-  const Esp = { data: null, q: '' };
+  const Esp = { data: null, q: '', mode: 'tout' };   // mode : tout, apnee ou pied
   const norm = s => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   async function loadEspeces() {
     if (!Esp.data) Esp.data = await fetch('data/especes.json').then(r => r.json());
@@ -995,8 +1009,8 @@
     const out = [], closed = seasonState(r, ms);
     out.push(closed ? `<span class="tag bad">Fermée aujourd'hui</span> ${esc(closed.replace(/^fermée /, ''))}`
       : `<span class="tag ok">Ouverte aujourd'hui</span>${r.ouverture ? ` du ${md(r.ouverture)} au ${md(r.fermeture)}` : r.fermeture_debut ? ` (fermée du ${md(r.fermeture_debut)} au ${md(r.fermeture_fin)})` : ''}`);
-    out.push(r.taille_min_cm ? `Taille minimale : <b>${fr1(r.taille_min_cm)} cm</b>` : 'Pas de taille minimale légale');
-    if (r.quota_jour) out.push(`Au plus <b>${r.quota_jour}</b> par pêcheur et par jour`);
+    out.push(r.taille_min_cm ? `Taille minimale : <b>${fr1(r.taille_min_cm)} cm</b>` : r.taille_txt ? esc(r.taille_txt) : 'Pas de taille minimale légale');
+    if (r.quota_jour || r.quota_txt) out.push(`Au plus <b>${esc(r.quota_txt || r.quota_jour)}</b> par pêcheur et par jour`);
     if (r.marquage) out.push('Marquage obligatoire : bas de la nageoire caudale coupé, dès le retour au rivage');
     if (r.recfishing) out.push('Enregistrement et déclaration sous 24 h sur l\'appli RecFishing');
     if (r.note) out.push(esc(r.note));
@@ -1005,11 +1019,13 @@
   function espStatus(r, ms) {   // résumé court pour la liste
     if (!r || r.id === 'autre') return '';
     const closed = seasonState(r, ms);
-    return closed ? `<span class="tag bad">Fermée</span>` : `<span class="tag ok">Ouverte</span>${r.taille_min_cm ? ` <span class="small">${fr1(r.taille_min_cm)} cm</span>` : ''}${r.quota_jour ? ` <span class="small muted">· ${r.quota_jour}/jour</span>` : ''}`;
+    return closed ? `<span class="tag bad">Fermée</span>` : `<span class="tag ok">Ouverte</span>${r.taille_min_cm ? ` <span class="small">${fr1(r.taille_min_cm)} cm</span>` : ''}${r.quota_jour || r.quota_txt ? ` <span class="small muted">· ${esc(r.quota_txt || r.quota_jour)}/jour</span>` : ''}`;
   }
   async function renderEspeces() {
     const d = await loadEspeces(), now = Date.now(), mo = +ymd(now).slice(5, 7) - 1, q = norm(Esp.q);
-    const list = d.especes.filter(e => !q || norm(e.nom + ' ' + e.latin).includes(q));
+    const autre = { apnee: 'pied', pied: 'apnee' }[Esp.mode];   // « En apnée » écarte ce qui ne se prend qu'à pied, et l'inverse
+    const list = d.especes.filter(e => e.mode !== autre && (!q || norm(e.nom + ' ' + e.latin).includes(q)));
+    $$('#e-mode .chip').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mode === Esp.mode)));
     $('#e-list').innerHTML = d.groupes.map(([g, label]) => {
       const items = list.filter(e => e.groupe === g);
       if (!items.length) return '';
@@ -1025,6 +1041,19 @@
     $('#e-rules').innerHTML = `<summary><b>Règles de la chasse sous-marine</b> <span class="small muted">· vérifiées le ${md(d.verifie)}</span></summary>
       <ul class="small">${d.general.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
       <p class="small muted">Sources : ${d.sources.map(esc).join(' ; ')}. Les règles changent chaque année : à revérifier en janvier, et en cas de doute auprès de la DDTM de la Manche.</p>`;
+    $('#e-rules-pied').innerHTML = `<summary><b>Règles de la pêche à pied</b> <span class="small muted">· vérifiées le ${md(d.verifie_pied)}</span></summary>
+      <ul class="small">${d.general_pied.map(x => `<li>${esc(x)}</li>`).join('')}</ul>${santeLiens()}
+      <p class="small muted">Sources : ${d.sources_pied.map(esc).join(' ; ')}.</p>`;
+    $('#e-rules').classList.toggle('hidden', Esp.mode === 'pied'); $('#e-rules-pied').classList.toggle('hidden', Esp.mode === 'apnee');
+  }
+  const santeLiens = () => `<p class="small links"><a href="${FAM_LIENS.atlas}" target="_blank" rel="noopener">Atlas sanitaire (A, B, C)</a> <a href="${FAM_LIENS.interdits}" target="_blank" rel="noopener">Interdictions du moment</a></p>`;
+  // avant de manger un coquillage : où c'est interdit, et ce que veut dire le classement de la zone
+  function santeCard(e) {
+    if (!e.sante) return '';
+    return `<div class="card warn-card"><b>Avant d'en manger</b><ul>
+      <li>Interdit toute l'année dans les ports, les havres, la rade de Cherbourg et à l'embouchure de la Saire et de la Sinope.</li>
+      ${e.sante === 'filtreur' ? '<li>Ce coquillage filtre l\'eau et garde ce qui la pollue. Zone classée A ou B : permis, bien cuit. Zone C : interdit. Zone non classée : aucune garantie, on relâche.</li>' : ''}
+      <li>Pour les enfants, toujours bien cuit. Après de fortes pluies, on ne ramasse rien.</li></ul>${santeLiens()}</div>`;
   }
   function myCatchesOf(id) {
     const cs = S.catches.filter(c => c.species === id);
@@ -1035,23 +1064,25 @@
     return `<div class="card"><b>Vos prises</b><br>${n} au total${big ? ` · la plus grande : ${fr1(big)} cm` : ''}
       ${spots.length ? `<br><span class="small">Meilleurs spots : ${spots.join(', ')}</span>` : ''}${months.length ? `<br><span class="small">Meilleurs mois : ${months.join(', ')}</span>` : ''}</div>`;
   }
-  async function especeDialog(id) {
+  async function especeDialog(id, back) {   // back : fenêtre à rouvrir en quittant la fiche (la plage d'où l'on vient)
     const d = await loadEspeces(), e = d.especes.find(x => x.id === id); if (!e) return;
     const r = S.rules.find(x => x.id === id), now = Date.now(), mo = +ymd(now).slice(5, 7) - 1, cal = CAL[id];
     const li = a => a?.length ? `<ul>${a.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '';
     const danger = e.groupe === 'danger', ph = e.photo;
     openModal(`<div class="esp-fiche">
-      <figure><img src="data/especes/${e.id}.jpg" alt="${esc(e.nom)}">
+      ${back ? '<button class="btn link esp-back" data-act="back" type="button">‹ Retour à la plage</button>' : ''}<figure><img src="data/especes/${e.id}.jpg" alt="${esc(e.nom)}">
         ${ph ? `<figcaption>Photo : ${esc(ph.auteur)} · ${esc(ph.licence)} · <a href="${esc(ph.page)}" target="_blank" rel="noopener">Wikimedia Commons</a></figcaption>` : ''}</figure>
       <h2>${esc(e.nom)} <i class="small muted">${esc(e.latin)}</i></h2>
       ${danger ? `<div class="card warn-card"><b>En cas de piqûre</b><br>${esc(e.conseil)}</div>` : ''}
       ${!danger && r ? `<div class="card"><b>Réglementation</b><ul class="rl">${ruleLines(r, now).map(x => `<li>${x}</li>`).join('')}</ul>
         ${e.mesure && r.taille_min_cm ? `<div class="small">Mesure : ${esc(e.mesure)}</div>` : ''}
-        <div class="small muted">Vérifiée le ${md(d.verifie)} pour la Manche · modifiable dans Réglages.</div></div>` : ''}
+        <div class="small muted">Vérifiée le ${md(e.verifie || d.verifie)} pour la Manche · modifiable dans Réglages.</div></div>` : ''}
+      ${santeCard(e)}
       <div class="card"><b>Reconnaître</b>${li(e.reconnaitre)}${e.confusions ? `<div class="small"><b>Ne pas confondre :</b> ${esc(e.confusions)}</div>` : ''}</div>
       <div class="card"><b>Où et quand</b><ul><li>${esc(e.habitat)}</li><li>${esc(e.profondeur)}</li><li>${esc(e.moment)}</li></ul>
         ${cal && !danger ? `<div class="mbar">${cal.map((lv, m) => `<span class="lv${seasonState(r || {}, Date.UTC(+ymd(now).slice(0, 4), m, 15, 12)) ? 'x' : lv}${m === mo ? ' now' : ''}" title="${MOIS[m]}">${MOIS[m][0].toUpperCase()}</span>`).join('')}</div>
         <div class="small muted">Présence près des côtes du Cotentin, mois par mois (rouge : pêche fermée).</div>` : ''}</div>
+      ${e.ou ? `<div class="card"><b>Dans le Cotentin</b><br>${esc(e.ou)}</div>` : ''}
       ${e.technique ? `<div class="card"><b>Technique</b><br>${esc(e.technique)}</div>` : ''}
       ${!danger && e.conseil ? `<div class="card"><b>Conseil</b><br>${esc(e.conseil)}</div>` : ''}
       ${danger ? '' : myCatchesOf(id)}
@@ -1060,6 +1091,7 @@
     </div>`, box => {
       box.addEventListener('click', ev => {
         const b = ev.target.closest('button[data-act]'); if (!b) return;
+        if (b.dataset.act === 'back') return back();
         if (b.dataset.act === 'prise') return catchDialog({ species: id });
         if (b.dataset.act === 'spots') {
           closeModal(); S.filters.species = { id: e.id, nom: e.nom.replace(/ \(.*\)$/, ''), spots: e.spots }; S.filters.favs = false;
@@ -1070,11 +1102,14 @@
         }
       });
     });
+    modalBack = back || null;
   }
   // un nom d'espèce cliquable n'importe où (data-esp) ouvre sa fiche
   document.addEventListener('click', ev => {
     const el = ev.target.closest('[data-esp]'); if (!el) return;
-    ev.preventDefault(); especeDialog(el.dataset.esp);
+    ev.preventDefault();
+    const f = el.closest('.fam-fiche');
+    especeDialog(el.dataset.esp, f ? () => famDialog(f.dataset.id, +f.dataset.t || undefined) : null);
   });
 
   // ------------------------------------------------------------------ bandeau 7 jours et alerte « ça passe au vert »
@@ -1222,12 +1257,12 @@
   }
 
   // ------------------------------------------------------------------ modale
-  let modalOnClose = null;
+  let modalOnClose = null, modalBack = null;   // modalBack : où mène le bouton retour d'Android quand une fenêtre en a remplacé une autre
   function openModal(html, init, onClose) {
     if (modalOnClose) { const f = modalOnClose; modalOnClose = null; f(); }   // une fenêtre en remplace une autre
     const m = $('#modal'), old = $('.modal-box', m), box = old.cloneNode(false);
     old.replaceWith(box);
-    box.innerHTML = html; m.classList.remove('hidden'); box.scrollTop = 0;
+    box.innerHTML = html; m.classList.remove('hidden'); box.scrollTop = 0; modalBack = null;
     box.onclick = e => { if (e.target.closest('[data-close]')) closeModal(); };
     m.onclick = e => { if (e.target === m) closeModal(); };
     modalOnClose = onClose || null;
@@ -1256,6 +1291,10 @@
     URL.revokeObjectURL(img.src);
     return new Promise(res => c.toBlob(res, 'image/jpeg', 0.82));
   }
+  function spOptions(rs, sel) {
+    const o = r => `<option value="${esc(r.id)}" ${sel === r.id ? 'selected' : ''}>${esc(r.nom)}</option>`, p = rs.filter(r => r.pied);
+    return p.length ? `<optgroup label="Chasse sous-marine">${rs.filter(r => !r.pied).map(o).join('')}</optgroup><optgroup label="Pêche à pied">${p.map(o).join('')}</optgroup>` : rs.map(o).join('');
+  }
   function catchDialog(opts = {}) {
     const ex = opts.edit ? S.catches.find(c => c.id === opts.edit) : null;
     const c = ex ? { ...ex } : { id: uid('prise'), date: Date.now(), species: opts.species || 'sj', count: 1, size: null, weight: null, spot: opts.spot || null, outing: S.current?.id || null, note: '', photo: null };
@@ -1264,7 +1303,7 @@
     const spotOpts = [...S.myspots.map(s => [s.id, '★ ' + s.name]), ...S.spots.map(f => [f.properties.id, f.properties.name])];
     openModal(`<h2>${ex ? 'Modifier la prise' : 'Nouvelle prise'}</h2>
       <label class="field">Date et heure <input type="datetime-local" id="ca-date" value="${localInputValue(c.date)}"></label>
-      <label class="field">Espèce <select id="ca-sp">${S.rules.map(r => `<option value="${esc(r.id)}" ${c.species === r.id ? 'selected' : ''}>${esc(r.nom)}</option>`).join('')}</select></label>
+      <label class="field">Espèce <select id="ca-sp">${spOptions(S.rules, c.species)}</select></label>
       <div class="row wrap">
         <label class="field">Nombre <input type="number" id="ca-n" inputmode="numeric" min="1" step="1" value="${c.count || 1}"></label>
         <label class="field">Taille (cm) <input type="number" id="ca-size" inputmode="decimal" step="0.5" min="0" value="${c.size ?? ''}"></label>
@@ -1284,7 +1323,7 @@
       const upd = () => {
         const x = read(), r = ruleOf(x.species);
         $('#ca-warn', box).innerHTML = catchWarnings(x, ex?.id).map(w => `<div class="warnbox">${esc(w)}</div>`).join('');
-        $('#ca-rule', box).textContent = [r.taille_min_cm ? `Taille min. ${String(r.taille_min_cm).replace('.', ',')} cm` : '', r.quota_jour ? `quota ${r.quota_jour}/jour` : '', r.note || ''].filter(Boolean).join(' · ');
+        $('#ca-rule', box).textContent = [r.taille_min_cm ? `Taille min. ${String(r.taille_min_cm).replace('.', ',')} cm` : '', r.quota_jour || r.quota_txt ? `quota ${r.quota_txt || r.quota_jour}/jour` : '', r.note || ''].filter(Boolean).join(' · ');
       };
       box.addEventListener('input', upd); box.addEventListener('change', upd); upd();
       $('#ca-spot', box).onchange = e => {
@@ -1358,7 +1397,7 @@
     let sp = top[0], n = 1;
     openModal(`<div class="qc"><h2>Ajouter une prise</h2>
       <div class="qc-sp">${top.map(id => `<button type="button" data-sp="${esc(id)}">${esc(shortName(id))}${open(id) ? '' : '<small>pêche fermée</small>'}</button>`).join('')}</div>
-      <label class="field">Autre espèce <select id="qc-other"><option value="">—</option>${S.rules.filter(r => !top.includes(r.id)).map(r => `<option value="${esc(r.id)}">${esc(r.nom)}</option>`).join('')}</select></label>
+      <label class="field">Autre espèce <select id="qc-other"><option value="">—</option>${spOptions(S.rules.filter(r => !top.includes(r.id)))}</select></label>
       <div class="qc-n"><button type="button" data-add="-1" aria-label="Un de moins">−</button><output id="qc-n" aria-live="polite">1</output><button type="button" data-add="1" aria-label="Un de plus">+</button></div>
       <div class="qc-plus"><button type="button" data-add="5">+5</button><button type="button" data-add="10">+10</button><button type="button" data-add="0" aria-label="Revenir à 1">Effacer</button></div>
       <p id="qc-pos" class="small muted"></p><div id="qc-warn"></div>
@@ -1818,6 +1857,7 @@
   const FAM_LIENS = {
     interdits: 'https://www.normandie.ars.sante.fr/les-interdictions-de-peche-pied',
     gisements: 'https://sigmas.social.gouv.fr/portal/apps/instant/basic/index.html?appid=b1fedf59d9d64db8b7f8a7702bdb7555',
+    atlas: 'https://www.atlas-sanitaire-coquillages.fr/classification/map',
     regles: 'https://www.manche.gouv.fr/Politiques-publiques/Mer-littoral-et-peches/Peche-maritime/Peche-de-loisir',
   };
   const FAM_RAPPEL = 10 * 60000;   // second signal si personne n'a répondu au premier
@@ -1920,29 +1960,30 @@
   // ce qu'on trouve, selon le sol et le mois (a à b : mois de présence près du bord ; crabes et crevettes passent l'hiver plus au large)
   const FAM_BOUQUET = 'à relâcher : pêche fermée jusqu\'à fin juin';
   const FAM_VIE = {
-    rochers: [{ n: 'bigorneaux' }, { n: 'patelles' }, { n: 'anémones' }, { n: 'crabes verts', a: 4, b: 11 }, { n: 'crevettes roses', a: 5, b: 11, note: { 5: FAM_BOUQUET, 6: FAM_BOUQUET, 7: 'en juillet, vérifiez les règles avant d\'en garder' } }, { n: 'petits poissons', a: 4, b: 11 }],
-    sable: [{ n: 'coquillages vides' }, { n: 'tortillons de vers' }, { n: 'crevettes grises', ou: 'au bord de l\'eau', a: 4, b: 10 }],
+    rochers: [{ n: 'bigorneaux', e: 'bigorneau' }, { n: 'patelles', e: 'patelle' }, { n: 'anémones' }, { n: 'crabes verts', e: 'crabe_vert', a: 4, b: 11 }, { n: 'crevettes roses', e: 'bouquet', a: 5, b: 11, note: { 5: FAM_BOUQUET, 6: FAM_BOUQUET, 7: 'en juillet, relâchez les femelles qui portent des œufs' } }, { n: 'petits poissons', a: 4, b: 11 }],
+    sable: [{ n: 'coquillages vides' }, { n: 'tortillons de vers' }, { n: 'crevettes grises', e: 'crevette_grise', ou: 'au bord de l\'eau', a: 4, b: 10 }],
   };
+  const espLien = (id, txt) => id ? `<a href="#" data-esp="${id}">${txt}</a>` : txt;   // nom d'espèce qui ouvre sa fiche
   // couteaux et coques : signalés par secteur, pas plage par plage ; b.bas = bas de plage en sable à moins de 150 m, découvert aux grandes marées
   function famSable(b, s, now) {
     const G = Core.FAM.grande, big = s?.coef >= G, out = [];
     if (b.couteaux) {
       const n = b.bas && !big ? Core.famNext(b, now, 1, x => x.coef >= G)[0] : null;
-      out.push(`<b>Couteaux</b>, signalés ${esc(b.couteaux)} : ` + (!b.bas ? `ici, ils sont tout en bas de la plage, à environ ${Core.famSea(b, big ? s.h : b.bmve)} m du haut. C'est au-delà des 150 m conseillés avec des petits.`
-        : big ? `grande marée ce jour-là. Dans le sable mouillé, entre ${b.bas[0]} et ${b.bas[1]} m du haut de plage (en jaune sur la carte), cherchez un trou en forme de 8. Une pincée de gros sel dessus et le couteau sort. Attrapez-le vous-même : la coquille coupe.`
-          : `tout en bas de la plage, qui se découvre seulement aux grandes marées (coef. ${G} et plus).${n ? ` Prochaine : <a href="#" data-fam="${esc(b.id)}" data-t="${n.ret}">${esc(fmtDay(n.ret))}, ${fmtTime(n.arr)} → ${fmtTime(n.ret)}</a>.` : ''}`));
+      out.push(`<b>${espLien('couteau', 'Couteaux')}</b>, signalés ${esc(b.couteaux)} : ` + (!b.bas ? `ici, ils sont tout en bas de la plage, à environ ${Core.famSea(b, big ? s.h : b.bmve)} m du haut. C'est au-delà des 150 m conseillés avec des petits.`
+        : big ? `grande marée ce jour-là. Dans le sable mouillé, entre ${b.bas[0]} et ${b.bas[1]} m du haut de plage (en jaune sur la carte), cherchez un trou en forme de 8. Une pincée de gros sel dessus et le couteau sort. Attrapez-le vous-même : la coquille coupe.${b.relacher ? ' Puis relâchez-le : ici, rien à manger.' : ''}`
+          : `tout en bas de la plage, qui se découvre seulement aux grandes marées (coef. ${G} et plus).${n ? ` Prochaine : <a href="#" data-fam="${esc(b.id)}" data-t="${n.ret}">${esc(fmtDay(n.ret))}, ${fmtTime(n.arr)} → ${fmtTime(n.ret)}</a>.` : ''}${b.relacher ? ' À relâcher ensuite : ici, rien à manger.' : ''}`));
     }
-    if (b.coques) out.push(`<b>Coques</b>, signalées ${esc(b.coques)} : à regarder, pas à manger.`);
-    if (!out.length) out.push('<b>Couteaux et coques</b> : pas signalés ici.');
+    if (b.coques) out.push(`<b>${espLien('coque', 'Coques')}</b>, signalées ${esc(b.coques)} : à regarder, pas à manger.`);
+    if (!out.length) out.push(`<b>${espLien('couteau', 'Couteaux')} et ${espLien('coque', 'coques')}</b> : pas signalés ici.`);
     return out.map(x => `<li>${x}</li>`).join('');
   }
   function famVie(b, mo, s, now) {
     const la = x => !x.a || (mo >= x.a && mo <= x.b), m = MOIS[mo - 1];
-    const ici = k => FAM_VIE[k].filter(la).map(x => x.n + (x.ou ? ' ' + x.ou : '') + (x.note?.[mo] ? ` (${x.note[mo]})` : '')).join(', ');
-    const rares = [...(b.rochers ? FAM_VIE.rochers : []), ...FAM_VIE.sable].filter(x => !la(x)).map(x => x.n);
-    return `<h3>Ce qu'on y trouve en ${m}</h3><ul class="small fam-vie">${b.rochers ? `<li><b>Rochers et mares</b>, ${esc(b.rochers)} : ${esc(ici('rochers'))}.</li>` : ''}
-      <li><b>Sable</b> : ${esc(ici('sable'))}.</li>${famSable(b, s, now)}${rares.length ? `<li><b>Plus rares en ${m}</b>${mo <= 3 || mo >= 11 ? ', car plus au large l\'hiver' : ''} : ${esc(rares.join(', '))}.</li>` : ''}</ul>
-      <p class="small muted">D'après le type de sol, la saison et les espèces signalées par secteur, pas un relevé sur place.</p>`;
+    const ici = k => FAM_VIE[k].filter(la).map(x => espLien(x.e, esc(x.n)) + esc(x.ou ? ' ' + x.ou : '') + (x.note?.[mo] ? ` (${esc(x.note[mo])})` : '')).join(', ');
+    const rares = [...(b.rochers ? FAM_VIE.rochers : []), ...FAM_VIE.sable].filter(x => !la(x)).map(x => espLien(x.e, esc(x.n)));
+    return `<h3>Ce qu'on y trouve en ${m}</h3><ul class="small fam-vie">${b.rochers ? `<li><b>Rochers et mares</b>, ${esc(b.rochers)} : ${ici('rochers')}.</li>` : ''}
+      <li><b>Sable</b> : ${ici('sable')}.</li>${famSable(b, s, now)}${rares.length ? `<li><b>Plus rares en ${m}</b>${mo <= 3 || mo >= 11 ? ', car plus au large l\'hiver' : ''} : ${rares.join(', ')}.</li>` : ''}</ul>
+      <p class="small muted">D'après le type de sol, la saison et les espèces signalées par secteur, pas un relevé sur place. Touchez un nom pour ouvrir sa fiche.</p>`;
   }
   function famDialog(id, t) {
     const b = famBeach(id); if (!b) return;
@@ -1950,7 +1991,7 @@
     const s = (t && (next.find(x => x.ret === t) || Core.famSlot(b, ymd(t), now))) || next[0] || null;
     const mo = +ymd(s ? s.ret : now).slice(5, 7), others = next.filter(x => !s || x.ret !== s.ret).slice(0, 4), o = famAmen(b);
     const dest = o.p ? [o.p.lat, o.p.lon] : [b.lat, b.lon];
-    openModal(`<div class="fam-fiche"><h2>${esc(b.nom)}</h2><p class="small muted">${[b.commune !== b.nom ? esc(b.commune) : '', famKm(b) ? `${famKm(b)} de chez vous` : ''].filter(Boolean).join(' · ')}</p>
+    openModal(`<div class="fam-fiche" data-id="${esc(b.id)}" data-t="${s ? s.ret : ''}"><h2>${esc(b.nom)}</h2><p class="small muted">${[b.commune !== b.nom ? esc(b.commune) : '', famKm(b) ? `${famKm(b)} de chez vous` : ''].filter(Boolean).join(' · ')}</p>
       ${s ? `<div class="card attime"><b>${esc(famDayName(s.ret))}</b>
         <div class="fam-h"><div><span>On arrive</span><b>${fmtTime(s.arr)}</b></div><div><span>On remonte</span><b>${fmtTime(s.ret)}</b></div></div>
         <p class="small">Mer au plus bas vers ${fmtTime(s.t)} (${fr1(s.h)} m, coef. ${s.coef ?? '–'})${s.sea != null ? `, à environ ${s.sea} m du haut de plage` : ''}. Ensuite elle revient.${s.arr < now ? ` <b>Il reste ${fmtDur(s.ret - now)}.</b>` : ''}</p>
@@ -1960,14 +2001,15 @@
       <p class="small fam-key"><i class="z"></i> où rester, à moins de 150 m du haut de plage${s?.coef >= Core.FAM.grande && b.baszone ? '<br><i class="c"></i> bas de plage découvert ce jour-là, retour direct : couteaux' : ''}${b.pieges.length ? '<br><i class="p"></i> la mer entoure ces endroits avant de les couvrir : n\'y allez pas' : ''}</p>
       <p>${esc(b.resume)}</p>
       ${famVie(b, mo, s, now)}
-      ${b.attention.length || (mo >= 5 && mo <= 10) ? `<div class="card warn-card"><b>Attention</b><ul>${b.attention.map(x => `<li>${esc(x)}</li>`).join('')}${mo >= 5 && mo <= 10 ? '<li>Des vives peuvent être enfouies dans le sable : jamais pieds nus. <a href="#" data-act="vive">En cas de piqûre</a></li>' : ''}</ul></div>` : ''}
+      ${b.attention.length || (mo >= 5 && mo <= 10) ? `<div class="card warn-card"><b>Attention</b><ul>${b.attention.map(x => `<li>${esc(x)}</li>`).join('')}${mo >= 5 && mo <= 10 ? '<li>Des vives peuvent être enfouies dans le sable : jamais pieds nus. <a href="#" data-esp="vive">En cas de piqûre</a></li>' : ''}</ul></div>` : ''}
       <p class="small">${b.acces ? esc(b.acces) + ' ' : ''}<span id="fam-osm">${famOsmLong(b)}</span></p>
       <div class="actions"><a class="btn primary" id="fam-itin" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${dest[0]},${dest[1]}">Itinéraire</a></div>
       <h3>À emporter</h3><p>${esc(cap(famPack(s, b).join(', ')))}.</p>
       <h3>Si vous gardez quelque chose</h3>
       <ul class="small"><li>Le plus simple : regarder, relâcher au même endroit et reposer les pierres comme elles étaient.</li>
         <li>Tailles minimales : coque 2,7 cm, palourde 4 cm, couteau 10 cm, bouquet (crevette rose) 5 cm, étrille 6,5 cm. <a href="${FAM_LIENS.regles}" target="_blank" rel="noopener">Quantités et périodes</a></li>
-        <li>Coquillages : ramassage toujours interdit dans les ports, les havres et à l'embouchure de la Saire et de la Sinope. Vérifiez les <a href="${FAM_LIENS.interdits}" target="_blank" rel="noopener">interdictions du moment</a> et la <a href="${FAM_LIENS.gisements}" target="_blank" rel="noopener">qualité des gisements</a>. Toujours bien cuits pour les enfants.</li></ul>
+        <li>Coquillages : ramassage toujours interdit dans les ports, les havres, la rade de Cherbourg et à l'embouchure de la Saire et de la Sinope.</li>
+        <li>Avant d'en manger, regardez la zone sur l'<a href="${FAM_LIENS.atlas}" target="_blank" rel="noopener">atlas sanitaire</a> (A ou B : permis ; C : interdit ; non classée : on relâche), la <a href="${FAM_LIENS.gisements}" target="_blank" rel="noopener">qualité des gisements</a> et les <a href="${FAM_LIENS.interdits}" target="_blank" rel="noopener">interdictions du moment</a>. Toujours bien cuits pour les enfants.</li></ul>
       ${others.length ? `<h3>Autres dates ici</h3>${others.map(x => `<button class="fam-row" type="button" data-fam="${esc(b.id)}" data-t="${x.ret}"><i class="vdot" style="background:${x.v.color}"></i><b>${esc(cap(Core.dayLabel(x.ret)))} ${MOIS[+ymd(x.ret).slice(5, 7) - 1]}</b><span class="grow">${fmtTime(x.arr)} → ${fmtTime(x.ret)}</span></button>`).join('')}` : ''}
       <p class="small muted">Urgence en mer : 196 (gratuit).</p>
       <div class="actions"><button class="btn" data-close type="button">Fermer</button></div></div>`, box => {
@@ -1975,7 +2017,6 @@
       famMini($('.fam-map', box), b, s?.coef >= Core.FAM.grande);
       box.addEventListener('click', e => {
         const r = e.target.closest('[data-fam]'); if (r) { e.preventDefault(); return famDialog(r.dataset.fam, +r.dataset.t); }
-        if (e.target.closest('[data-act=vive]')) { e.preventDefault(); especeDialog('vive'); }
       });
     }, () => { if (Fam.mini) { Fam.mini.remove(); Fam.mini = null; } });
   }
@@ -2095,7 +2136,7 @@
       <p><b>Visibilité estimée</b> : la base est la profondeur de Secchi mesurée par satellite (Copernicus Marine, couleur de l'eau, maille 1 km, sinon 4 km ; image de la veille, souvent masquée par les nuages), relevée pour chaque spot trois fois par jour par une tâche GitHub. Entre deux images, l'app la fait évoluer avec la houle des 72 h passées sur le spot (selon son exposition, sa profondeur et son fond), la pluie des 48 h, le coefficient et la saison du plancton. Un plongeur voit en général moins loin à l'horizontale que la profondeur de Secchi : l'app en compte ${fr1(Sat.k)} fois la valeur${Sat.kN ? `, d'après ${Sat.kN} de vos relevés` : ' par défaut, puis cale ce rapport sur vos relevés'}. Vos observations récentes (même spot ou spots voisins, sur 4 jours) corrigent ensuite l'estimation. Les mètres affichés restent une estimation. La couche « Transparence de l'eau (satellite) » montre l'image : jaune = eau claire, violet = eau trouble.</p>
       <p><b>Bande des 300 m</b> : la bande littorale se compte depuis le bord de l'eau ; les bateaux y sont limités à 5 nœuds. L'app calcule pour chaque spot la distance au bord de l'eau selon la hauteur de marée (trait de côte Shom et estran Litto3D) et la signale dans la fiche et le Conseil. Chenaux : balisage latéral et zones portuaires du Shom. Vérifiez les arrêtés du préfet maritime et les règlements de port.</p>
       <p><b>Quoi chasser</b> : tendances générales de présence près des côtes du Cotentin, croisées avec vos règles (tailles, périodes) et vos prises passées.</p>
-      <p><b>En famille</b> : 12 plages choisies pour leur pente douce et leur retour facile. La zone verte est la bande de moins de 150 m du haut de plage, découverte à une basse mer moyenne, d'où le chemin vers la terre ne descend jamais ; en rouge, les rochers et bancs de sable que la mer entoure avant de les couvrir (relief Litto3D, 2016-2018, maille 5 m : le sable a pu bouger). L'heure de remonter est celle de la basse mer, comme le recommandent les Sauveteurs en mer (SNSM). Météo : vert au-dessus de 8 °C ressentis, par vent faible et sans pluie ; ces seuils sont un choix de l'appli. « Ce qu'on y trouve » est déduit du type de sol (relief, carte des fonds, photo aérienne) et de la saison, sans inventaire plage par plage. Couteaux et coques : signalés par secteur (CPIE du Cotentin, Attitude Manche, Cotentin Tourisme) ; le bas de plage en sable vient du relief. Crevettes roses : arrêté n° 116/2026 du 30 juin 2026, d'après monestran.fr. Parkings, toilettes et jeux : © contributeurs OpenStreetMap. Interdictions permanentes de ramassage : ARS Normandie, bilan 2025.</p>
+      <p><b>En famille</b> : 12 plages choisies pour leur pente douce et leur retour facile. La zone verte est la bande de moins de 150 m du haut de plage, découverte à une basse mer moyenne, d'où le chemin vers la terre ne descend jamais ; en rouge, les rochers et bancs de sable que la mer entoure avant de les couvrir (relief Litto3D, 2016-2018, maille 5 m : le sable a pu bouger). L'heure de remonter est celle de la basse mer, comme le recommandent les Sauveteurs en mer (SNSM). Météo : vert au-dessus de 8 °C ressentis, par vent faible et sans pluie ; ces seuils sont un choix de l'appli. « Ce qu'on y trouve » est déduit du type de sol (relief, carte des fonds, photo aérienne) et de la saison, sans inventaire plage par plage. Couteaux et coques : signalés par secteur (CPIE du Cotentin, Attitude Manche, Cotentin Tourisme) ; le bas de plage en sable vient du relief. Tailles, quantités et périodes : arrêté n° 116/2026 du 30 juin 2026, lu sur pecheapied-loisir.fr et monestran.fr. Classement sanitaire : arrêté du 4 novembre 2026 (atlas-sanitaire-coquillages.fr). Parkings, toilettes et jeux : © contributeurs OpenStreetMap. Interdictions permanentes de ramassage : ARS Normandie.</p>
       <p><b>Webcams</b> : liens vers des webcams publiques (Windy, Windfinder et autres sites), qui peuvent changer ou disparaître.</p>
       <p><b>Licences</b> : natures de fond, Litto3D, limite terre-mer, références altimétriques, réglementation © Shom, Licence Ouverte 2.0 ; épaves et câbles © Shom, CC BY-SA 4.0 ; atlas de courants et levés bathymétriques © Shom, Licence Ouverte 2.0 ; transparence satellite : E.U. Copernicus Marine Service Information ; balisage et zones portuaires © Shom (Licence Ouverte 2.0) ; accès © contributeurs OpenStreetMap (ODbL) ; fonds de carte © IGN, © contributeurs OpenStreetMap ; balisage © OpenSeaMap ; Leaflet (BSD-2).</p>
       <p class="muted">Ne pas utiliser pour la navigation. La réglementation (tailles, quotas, périodes, zones) évolue : vérifiez-la auprès de la DDTM de la Manche.</p>`;
@@ -2830,7 +2871,7 @@
     }, true);
     // bouton retour : ferme ce qui est ouvert avant de quitter
     Native.onBack(() => {
-      if (!$('#modal').classList.contains('hidden')) return closeModal();
+      if (!$('#modal').classList.contains('hidden')) return modalBack ? modalBack() : closeModal();
       if (document.querySelector('.leaflet-popup')) return map.closePopup();
       if (Route.active) return Route.stop();
       if (!$('#sheet').classList.contains('hidden')) return closeSheet();
@@ -2903,6 +2944,7 @@
     buildFilters(); refreshSpots(); renderMySpots(); renderTracks(); fillDays(); renderCurrent();
     initTimeBar();
     $('#e-q').addEventListener('input', e => { Esp.q = e.target.value; renderEspeces(); });
+    $('#e-mode').addEventListener('click', e => { const b = e.target.closest('.chip'); if (b) { Esp.mode = b.dataset.mode; renderEspeces(); } });
     if (S.resume) { const o = S.resume; S.resume = null; resumeOuting(o).catch(e => console.warn('reprise de la sortie', e)); }
     Wx.load().then(() => { computeStrip(); drawTimeBar(); renderLabels(); updateLegend(); }).catch(() => { });
     indexCatches(); renderCatches();

@@ -215,8 +215,9 @@ ul.rel li.warn { background: #fff4e0; border: 1px solid #ffd8a8; color: #5a3300;
 
 /* espèces : liste et fiches */
 #e-q { width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; font-size: 16px; margin: 4px 0 10px; }
-#e-rules summary { cursor: pointer; }
-#e-rules ul { margin: 8px 0; padding-left: 18px; }
+#e-mode { margin-bottom: 10px; }
+#e-rules summary, #e-rules-pied summary { cursor: pointer; }
+#e-rules ul, #e-rules-pied ul { margin: 8px 0; padding-left: 18px; }
 #e-list h3 { margin: 16px 0 6px; }
 button.esp { display: flex; gap: 10px; align-items: center; width: 100%; text-align: left; background: #fff; border: 1px solid var(--line);
   border-radius: 12px; padding: 6px; margin: 0 0 8px; font: inherit; color: inherit; }
@@ -226,6 +227,9 @@ button.esp img { width: 96px; height: 72px; object-fit: cover; border-radius: 8p
 .esp-fiche figure img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 12px; display: block; background: #e9eef2; }
 .esp-fiche figcaption { font-size: 11.5px; color: var(--muted); margin-top: 4px; }
 .esp-fiche h2 { margin: 4px 0 8px; }
+.esp-back { margin: -6px 0 8px -6px; padding: 6px; min-height: 44px; }
+p.links { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+th.cal-sep { text-align: left; padding-top: 10px; color: var(--muted); }
 .esp-fiche .card ul { margin: 6px 0; padding-left: 18px; }
 .esp-fiche ul.rl { list-style: none; padding: 0; }
 .esp-fiche ul.rl li { margin: 4px 0; }

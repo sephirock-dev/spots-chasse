@@ -19,6 +19,8 @@ AUTEURS = {
     r'Matthieu Sontag': 'Matthieu Sontag',
     r'made by Citron': 'Citron',
     r'Julien Renoult': 'Julien Renoult',
+    r'Darkone': 'Darkone',
+    r'SebastianVelazquez': 'Sebastian Velazquez',
 }
 
 textes = json.load(open(os.path.join(HERE, 'especes_textes.json'), encoding='utf-8'))

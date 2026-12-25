@@ -1,5 +1,6 @@
 {
  "verifie": "2026-12-21",
+ "verifie_pied": "2026-12-25",
  "zone": "Manche (nord Cotentin)",
  "general": [
   "Chasse en apnée uniquement, sans bouteille. Fusil-harpon pour les poissons, à partir de 16 ans.",
@@ -12,6 +13,16 @@
   "Bar et lieu jaune : enregistrement sur l'appli RecFishing (au plus tard la veille, valable 12 mois) et déclaration des captures dans les 24 h.",
   "Vente des captures interdite."
  ],
+ "general_pied": [
+  "Pour la table familiale seulement : la vente est interdite.",
+  "Trier sur place : ce qui est trop petit repart tout de suite, là où on l'a pris.",
+  "Outils : seulement ceux de l'arrêté (couteau, griffe, petit râteau, pelle triangulaire, épuisette, croc…).",
+  "Reposer chaque pierre comme on l'a trouvée. Ni griffe ni râteau dans les herbiers.",
+  "Coquillages toujours interdits dans les ports, les havres, la rade de Cherbourg et à l'embouchure de la Saire et de la Sinope.",
+  "Ailleurs, cela dépend du classement sanitaire : zone A ou B, permis ; zone C, interdit ; zone non classée, sans garantie.",
+  "Rester à plus de 3 m des parcs à huîtres et à moules.",
+  "Pas de lampe pour attirer les animaux."
+ ],
  "sources": [
   "Arrêté du 26 octobre 2012 modifié (tailles minimales de capture, pêche de loisir ; dernière modification le 6 janvier 2026)",
   "Arrêté préfectoral n°116/2026 du 30 juin 2026 réglementant la pêche de loisir à pied et sous-marine dans la Manche (périodes, quantités par jour)",
@@ -19,6 +30,12 @@
   "Arrêté du 17 mai 2011 modifié (marquage des captures)",
   "Arrêté du 7 novembre 2025 modifié (enregistrement et déclaration RecFishing)",
   "Code rural et de la pêche maritime, articles R921-90 à R921-92 (pêche sous-marine)"
+ ],
+ "sources_pied": [
+  "Arrêté préfectoral n°116/2026 du 30 juin 2026 (tailles, quantités, périodes, outils), lu sur pecheapied-loisir.fr et monestran.fr",
+  "Classement sanitaire de la Manche, arrêté du 4 novembre 2026 (atlas-sanitaire-coquillages.fr)",
+  "Interdictions permanentes de ramassage : ARS Normandie",
+  "Lieux : CPIE du Cotentin, Attitude Manche, Cotentin Tourisme (par secteur, pas plage par plage)"
  ],
  "groupes": [
   [
@@ -60,7 +77,9 @@
     "types": [
      "sj"
     ]
-   }
+   },
+   "mode": "deux",
+   "ou": "À pied : Saint-Vaast-la-Hougue et Portbail."
   },
   {
    "id": "ormeau",
@@ -79,6 +98,165 @@
    "technique": "Retourner les blocs, décoller l'ormeau d'un geste avec un couteau à bout rond sans le blesser (un ormeau entaillé meurt), puis remettre chaque bloc dans son sens.",
    "mesure": "Plus grande longueur de la coquille.",
    "conseil": "Dans la Manche, la pêche sous-marine de l'ormeau est interdite : à pied uniquement, la tête toujours hors de l'eau.",
+   "spots": null,
+   "mode": "pied",
+   "ou": "Signalé à Querqueville, Urville, Cosqueville et Gatteville."
+  },
+  {
+   "id": "coque",
+   "nom": "Coque",
+   "latin": "Cerastoderma edule",
+   "groupe": "coquillage",
+   "sante": "filtreur",
+   "reconnaitre": [
+    "Coquille ronde et bombée, blanche à jaunâtre, avec 22 à 28 côtes bien marquées.",
+    "Vue de côté, les deux valves dessinent un cœur.",
+    "Un petit jet d'eau, une bosse de sable ou deux trous rapprochés la trahissent."
+   ],
+   "confusions": "Palourde : plus plate, ovale, couverte d'un fin quadrillage. Amande de mer : lisse, sans côtes en relief.",
+   "habitat": "Sable un peu vaseux, à l'abri, surtout près des estuaires.",
+   "profondeur": "Milieu et bas de la plage, sous moins de 5 cm de sable.",
+   "moment": "Toute l'année, à marée basse, même avec un coefficient moyen.",
+   "technique": "Gratter le sable au doigt ou avec un petit râteau, là où l'on voit les trous.",
+   "mesure": "Plus grande longueur de la coquille.",
+   "conseil": "Pour enlever le sable, la laisser 12 à 24 h dans de l'eau de mer propre.",
+   "ou": "Présente à Réville (Jonville) et à Morsalines, mais ces zones ne sont pas classées pour les coques : à regarder, pas à manger. Les zones classées sont plus loin : Brévands en baie des Veys, quand le gisement est ouvert, puis Gouville-Blainville, Agon nord et Hauteville-sur-Mer.",
+   "mode": "pied",
+   "verifie": "2026-12-25",
+   "spots": null
+  },
+  {
+   "id": "palourde",
+   "nom": "Palourde",
+   "latin": "Ruditapes decussatus, R. philippinarum",
+   "groupe": "coquillage",
+   "sante": "filtreur",
+   "reconnaitre": [
+    "Coquille ovale, beige à brune, couverte d'un fin quadrillage de stries.",
+    "Deux espèces se ressemblent : la japonaise est plus ronde, avec des stries plus marquées.",
+    "Deux petits trous dans le sable signalent ses siphons."
+   ],
+   "confusions": "Coque : ronde et bombée, à grosses côtes. Clam : plus gros, épais et presque lisse, signalé à Saint-Vaast.",
+   "habitat": "Sable vaseux et graviers, à l'abri.",
+   "profondeur": "Milieu et bas de la plage, sous 4 à 6 cm de sable.",
+   "moment": "Toute l'année, à marée basse ; une grande marée découvre plus de terrain.",
+   "technique": "Repérer les deux trous, puis dégager au doigt ou au couteau. Le râteau est permis, mais il abîme plus le sol.",
+   "mesure": "Plus grande longueur de la coquille.",
+   "conseil": "Reboucher les trous et remettre les petites au même endroit.",
+   "ou": "Signalée entre Querqueville et Fermanville, sans précision de plage, et en baie des Veys. La zone « Ouest et nord Cotentin » est classée A pour les coquillages du sable : vérifiez sur l'atlas qu'elle couvre votre plage. Autour de Saint-Vaast, la zone n'est pas classée : à relâcher.",
+   "mode": "pied",
+   "verifie": "2026-12-25",
+   "spots": null
+  },
+  {
+   "id": "couteau",
+   "nom": "Couteau",
+   "latin": "Ensis (plusieurs espèces), Solen marginatus",
+   "groupe": "coquillage",
+   "sante": "filtreur",
+   "reconnaitre": [
+    "Coquille très allongée, droite ou un peu courbe, comme un manche de couteau, jusqu'à une vingtaine de centimètres.",
+    "Brune ou vert olive, brillante, ouverte aux deux bouts.",
+    "En surface, un trou en forme de 8."
+   ],
+   "confusions": "Un trou rond à côté d'un tortillon de sable, c'est un ver : l'arénicole.",
+   "habitat": "Sable propre ou un peu vaseux, enfoncé jusqu'à 35 cm.",
+   "profondeur": "Tout en bas de la plage, près de l'eau.",
+   "moment": "Aux grandes marées (coefficient 90 et plus), dans l'heure avant la basse mer.",
+   "technique": "Verser une pincée de gros sel dans le trou et attendre qu'il sorte. Le saisir fermement, puis tirer doucement, sans à-coup.",
+   "mesure": "Plus grande longueur de la coquille.",
+   "conseil": "La coquille coupe : c'est l'adulte qui l'attrape. Reposé sur le sable mouillé, il s'enfouit tout seul.",
+   "ou": "Signalé entre Querqueville et Fermanville, autour de Saint-Vaast et à Barneville-Carteret. Le bas de plage le plus facile d'accès : la Mondrée, le Brick et Bretteville. La zone « Ouest et nord Cotentin » est classée A pour les coquillages du sable : vérifiez sur l'atlas qu'elle couvre votre plage. À Collignon et autour de Saint-Vaast, à relâcher.",
+   "mode": "pied",
+   "verifie": "2026-12-25",
+   "spots": null
+  },
+  {
+   "id": "moule",
+   "nom": "Moule",
+   "latin": "Mytilus edulis",
+   "groupe": "coquillage",
+   "sante": "filtreur",
+   "reconnaitre": [
+    "Coquille en forme de goutte, bleu-noir, nacrée à l'intérieur.",
+    "Fixée au rocher par des filaments bruns, souvent en tapis serrés."
+   ],
+   "confusions": "Un tapis de très petites moules, ce sont des jeunes : à laisser en place.",
+   "habitat": "Rochers, du milieu au bas de la plage.",
+   "profondeur": "Découverte à marée basse, sans grande marée.",
+   "moment": "Toute l'année.",
+   "technique": "La détacher une par une, à la main ou au couteau, sans arracher le tapis.",
+   "mesure": "Plus grande longueur de la coquille.",
+   "conseil": "Avant de cuire, jeter celles qui restent ouvertes quand on les touche.",
+   "ou": "Signalée à Barfleur, à Montfarville et à Portbail, hors du havre. La moulière de Barfleur est fermée à la pêche de loisir.",
+   "mode": "pied",
+   "verifie": "2026-12-25",
+   "spots": null
+  },
+  {
+   "id": "huitre",
+   "nom": "Huîtres (creuse et plate)",
+   "latin": "Magallana gigas, Ostrea edulis",
+   "groupe": "coquillage",
+   "sante": "filtreur",
+   "reconnaitre": [
+    "Huître creuse : allongée, très irrégulière, feuilletée et coupante, soudée au rocher.",
+    "Huître plate : presque ronde, incrustée dans la roche."
+   ],
+   "confusions": null,
+   "habitat": "Rochers du milieu et du bas de la plage.",
+   "profondeur": "La plate vit plus bas que la creuse : elle demande une grande marée.",
+   "moment": "Du 1er septembre au 30 avril seulement.",
+   "technique": "La détacher avec un couteau solide ou un détroqueur, en portant des gants épais.",
+   "mesure": "Plus grande longueur de la coquille.",
+   "conseil": "Rester à plus de 3 m des parcs d'élevage.",
+   "ou": "Signalée à Saint-Vaast-la-Hougue, en zone classée A pour les huîtres et les moules. Des fermetures arrivent : du 5 au 13 mai 2026, par exemple.",
+   "mode": "pied",
+   "verifie": "2026-12-25",
+   "spots": null
+  },
+  {
+   "id": "bigorneau",
+   "nom": "Bigorneau",
+   "latin": "Littorina littorea",
+   "groupe": "coquillage",
+   "sante": "coquillage",
+   "reconnaitre": [
+    "Petit escargot de mer conique et pointu, gris à noir, de 2 à 3 cm.",
+    "Une petite plaque de corne ferme l'entrée de la coquille."
+   ],
+   "confusions": "Gibbule : en toupie aplatie, rayée, nacrée dessous. Pourpre : blanche ou rayée, à l'entrée allongée.",
+   "habitat": "Rochers, algues et mares.",
+   "profondeur": "Du haut au bas de la plage : pas besoin de grande marée.",
+   "moment": "Toute l'année.",
+   "technique": "À la main seulement.",
+   "mesure": null,
+   "conseil": "Assez petit pour être avalé : à surveiller avec les plus jeunes.",
+   "ou": "Signalé à Querqueville et Urville, au cap de la Hague, à Barneville-Carteret et à Saint-Vaast.",
+   "mode": "pied",
+   "verifie": "2026-12-25",
+   "spots": null
+  },
+  {
+   "id": "patelle",
+   "nom": "Patelle (bernique)",
+   "latin": "Patella vulgata",
+   "groupe": "coquillage",
+   "sante": "coquillage",
+   "reconnaitre": [
+    "Coquille en chapeau pointu, côtelée, grise à jaunâtre, de 3 à 6 cm.",
+    "Collée au rocher : elle se plaque dès qu'on la touche."
+   ],
+   "confusions": "Ormeau : aplati, en forme d'oreille, avec une rangée de trous.",
+   "habitat": "Rochers, du haut au bas de la plage.",
+   "profondeur": "Visible à toutes les marées basses.",
+   "moment": "Toute l'année.",
+   "technique": "Glisser une lame dessous d'un geste vif, avant qu'elle se plaque.",
+   "mesure": null,
+   "conseil": "Une fois décollée, elle a du mal à se refixer : la laisser en place si c'est juste pour la regarder.",
+   "ou": "Signalée à la Hague, entre Querqueville et Fermanville et sur les plages des Pieux.",
+   "mode": "pied",
+   "verifie": "2026-12-25",
    "spots": null
   },
   {
@@ -100,7 +278,8 @@
    "conseil": "Épargner les pontes au printemps : ce sont les seiches de l'année suivante.",
    "spots": {
     "fond": "mele"
-   }
+   },
+   "mode": "apnee"
   },
   {
    "id": "homard",
@@ -123,7 +302,9 @@
     "types": [
      "homard"
     ]
-   }
+   },
+   "mode": "deux",
+   "ou": "À pied : Saint-Vaast et Barneville-Carteret."
   },
   {
    "id": "tourteau",
@@ -145,7 +326,9 @@
     "types": [
      "homard"
     ]
-   }
+   },
+   "mode": "deux",
+   "ou": "À pied : Querqueville, cap de la Hague, Flamanville, Fermanville, Saint-Vaast et Barneville-Carteret."
   },
   {
    "id": "araignee",
@@ -168,7 +351,9 @@
     "types": [
      "homard"
     ]
-   }
+   },
+   "mode": "deux",
+   "ou": "À pied : cap de la Hague et Flamanville."
   },
   {
    "id": "etrille",
@@ -191,7 +376,78 @@
     "types": [
      "homard"
     ]
-   }
+   },
+   "mode": "deux",
+   "ou": "À pied : Querqueville, Omonville-la-Rogue, Fermanville, Cosqueville, Barfleur, Saint-Vaast, Flamanville et Barneville-Carteret."
+  },
+  {
+   "id": "bouquet",
+   "nom": "Bouquet (crevette rose)",
+   "latin": "Palaemon serratus",
+   "groupe": "crustace",
+   "sante": null,
+   "reconnaitre": [
+    "Presque transparent, rayé de fines lignes brun-rouge, de 5 à 10 cm.",
+    "Longue pointe dentelée entre les yeux, relevée vers le haut.",
+    "Il ne devient rose qu'à la cuisson."
+   ],
+   "confusions": "Crevette grise : couleur sable, sans longue pointe ; elle vit sur le sable.",
+   "habitat": "Mares, failles et algues du bas des rochers.",
+   "profondeur": "Souvent piégé dans les trous d'eau à marée basse.",
+   "moment": "De la fin du printemps à l'automne près du bord ; l'hiver, plus au large.",
+   "technique": "Passer l'épuisette doucement sous les algues et le long des parois.",
+   "mesure": "Longueur totale.",
+   "conseil": "En juillet, relâcher les femelles qui portent des œufs sous le ventre.",
+   "ou": "Signalé à Fermanville, Barfleur, Saint-Vaast, Omonville-la-Rogue, Flamanville et Barneville-Carteret.",
+   "mode": "pied",
+   "verifie": "2026-12-25",
+   "spots": null
+  },
+  {
+   "id": "crevette_grise",
+   "nom": "Crevette grise",
+   "latin": "Crangon crangon",
+   "groupe": "crustace",
+   "sante": null,
+   "reconnaitre": [
+    "Couleur sable, tachetée, un peu aplatie, de 3 à 6 cm.",
+    "Pas de longue pointe entre les yeux.",
+    "Elle s'enfouit : seuls les yeux dépassent du sable."
+   ],
+   "confusions": "Bouquet : transparent et rayé, avec une longue pointe dentelée ; il vit dans les rochers.",
+   "habitat": "Sable et vase, dans l'eau peu profonde du bord.",
+   "profondeur": "De quelques centimètres à un mètre d'eau, à marée basse.",
+   "moment": "D'avril à octobre près du bord ; en hiver, elle descend plus au large.",
+   "technique": "Pousser l'épuisette à plat sur le sable, dans l'eau, en marchant lentement.",
+   "mesure": "Longueur totale.",
+   "conseil": "Avec des petits, 10 cm d'eau suffisent, un adulte juste à côté.",
+   "ou": "Signalée à Morsalines, en baie des Veys et entre Portbail et Barneville-Carteret.",
+   "mode": "pied",
+   "verifie": "2026-12-25",
+   "spots": null
+  },
+  {
+   "id": "crabe_vert",
+   "nom": "Crabe vert (enragé)",
+   "latin": "Carcinus maenas",
+   "groupe": "crustace",
+   "sante": null,
+   "reconnaitre": [
+    "Carapace verte à brun-rouge, jusqu'à 8 cm de large.",
+    "Cinq dents pointues de chaque côté des yeux.",
+    "Pattes arrière pointues, pas en palettes."
+   ],
+   "confusions": "Étrille : duvet, yeux rouges et palettes à l'arrière. Jeune tourteau : bord festonné, pinces à bout noir.",
+   "habitat": "Sous les pierres, dans les algues et les mares.",
+   "profondeur": "Partout sur la plage, du haut au bas.",
+   "moment": "D'avril à novembre près du bord ; l'hiver, il descend en eau plus profonde.",
+   "technique": "Soulever une pierre, le prendre par l'arrière de la carapace, puis reposer la pierre comme elle était.",
+   "mesure": null,
+   "conseil": "Il pince : gants pour les petits. Dans le seau, un fond d'eau de mer fraîche, à l'ombre, puis on le relâche au même endroit.",
+   "ou": "Commun sous les pierres de presque toutes les plages à rochers.",
+   "mode": "pied",
+   "verifie": "2026-12-25",
+   "spots": null
   },
   {
    "id": "bar",
@@ -214,7 +470,8 @@
     "types": [
      "poisson"
     ]
-   }
+   },
+   "mode": "apnee"
   },
   {
    "id": "lieu",
@@ -237,7 +494,8 @@
     "types": [
      "poisson"
     ]
-   }
+   },
+   "mode": "apnee"
   },
   {
    "id": "vieille",
@@ -260,7 +518,8 @@
     "types": [
      "poisson"
     ]
-   }
+   },
+   "mode": "apnee"
   },
   {
    "id": "dorade",
@@ -281,7 +540,8 @@
    "conseil": null,
    "spots": {
     "fond": "mele"
-   }
+   },
+   "mode": "apnee"
   },
   {
    "id": "dorade_royale",
@@ -304,7 +564,8 @@
     "types": [
      "poisson"
     ]
-   }
+   },
+   "mode": "apnee"
   },
   {
    "id": "mulet",
@@ -327,7 +588,8 @@
     "types": [
      "poisson"
     ]
-   }
+   },
+   "mode": "apnee"
   },
   {
    "id": "congre",
@@ -351,7 +613,8 @@
      "homard",
      "poisson"
     ]
-   }
+   },
+   "mode": "apnee"
   },
   {
    "id": "plie",
@@ -371,7 +634,8 @@
    "conseil": null,
    "spots": {
     "fond": "sable"
-   }
+   },
+   "mode": "apnee"
   },
   {
    "id": "sole",
@@ -392,7 +656,8 @@
    "conseil": null,
    "spots": {
     "fond": "sable"
-   }
+   },
+   "mode": "apnee"
   },
   {
    "id": "turbot",
@@ -412,7 +677,8 @@
    "conseil": null,
    "spots": {
     "fond": "sable_gravier"
-   }
+   },
+   "mode": "apnee"
   },
   {
    "id": "rouget",
@@ -433,7 +699,8 @@
    "conseil": null,
    "spots": {
     "fond": "mele"
-   }
+   },
+   "mode": "apnee"
   },
   {
    "id": "vive",
@@ -451,7 +718,8 @@
    "technique": null,
    "mesure": null,
    "conseil": "Piqûre très douloureuse, qui augmente pendant la première heure. Le venin est sensible à la chaleur : tremper la zone 30 à 90 minutes dans de l'eau chaude mais supportable, sans se brûler, puis désinfecter. Consulter si la douleur persiste, et appeler les secours (15, 112, ou 196 en mer) en cas de malaise ou de réaction allergique.",
-   "spots": null
+   "spots": null,
+   "mode": "deux"
   },
   {
    "id": "meduse",
@@ -470,7 +738,8 @@
    "technique": null,
    "mesure": null,
    "conseil": "Sortir de l'eau, rincer à l'eau de mer (jamais d'eau douce) sans frotter, retirer les filaments avec une carte rigide. Consulter en cas de malaise, de gêne respiratoire ou de piqûre étendue, et appeler les secours (15, 112, ou 196 en mer) si besoin.",
-   "spots": null
+   "spots": null,
+   "mode": "deux"
   }
  ]
 }
