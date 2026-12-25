@@ -7,6 +7,7 @@ le résultat est poussé sur la branche « especes », puis recopié dans l'app 
 - Espèce sans choix dans pipeline/especes_choix.json : vignettes candidates (candidats/<id>/NN.jpg)
   et leurs métadonnées (candidats/<id>.json) pour choisir.
 - Espèce avec un choix (titre « File:… » sur Commons) : photo en 800 px (img/<id>.jpg).
+- Seules les espèces sans photo dans data/especes/ sont traitées (toutes avec TOUTES=1).
 - Toujours : especes-liens.json (photo retenue : auteur, licence, page Commons ; liens DORIS et Wikipédia).
 
 Usage : python pipeline/especes.py <dossier de sortie>
@@ -26,6 +27,7 @@ from PIL import Image
 UA = 'spots-chasse/1.0 (https://github.com/sephirock-dev/spots-chasse ; fiches espèces)'
 OUT = sys.argv[1] if len(sys.argv) > 1 else 'out'
 HERE = os.path.dirname(os.path.abspath(__file__))
+PHOTOS = os.path.join(os.path.dirname(HERE), 'data', 'especes')
 
 # id de l'app -> noms scientifiques (le premier sert pour Wikidata, tous pour la recherche Commons)
 SPECIES = {
@@ -71,11 +73,11 @@ def log(*a):
     LOG.append(s)
 
 
-def get(url, binary=False, tries=4):
+def get(url, binary=False, tries=3):
     for k in range(tries):
         try:
             req = urllib.request.Request(url, headers={'User-Agent': UA})
-            with urllib.request.urlopen(req, timeout=90) as r:
+            with urllib.request.urlopen(req, timeout=40) as r:
                 data = r.read()
             time.sleep(0.3)
             return data if binary else json.loads(data)
@@ -86,35 +88,33 @@ def get(url, binary=False, tries=4):
             time.sleep(3 + 5 * k)
 
 
-def sparql(q):
-    return get('https://query.wikidata.org/sparql?format=json&query=' + urllib.parse.quote(q))['results']['bindings']
+def wikidata(**p):
+    return get('https://www.wikidata.org/w/api.php?' + urllib.parse.urlencode({**p, 'format': 'json'}))
 
 
 def doris_property():
-    """Propriété Wikidata « DORIS ID » et son modèle d'URL."""
-    rows = sparql('SELECT ?p ?l ?fmt WHERE { ?p wikibase:propertyType wikibase:ExternalId ; rdfs:label ?l . '
-                  'FILTER(LANG(?l) = "en" && CONTAINS(LCASE(?l), "doris")) OPTIONAL { ?p wdt:P1630 ?fmt } }')
-    for r in rows:
-        if 'fmt' in r:
-            log('Propriété DORIS :', r['p']['value'], r['l']['value'], r['fmt']['value'])
-            return r['p']['value'].rsplit('/', 1)[1], r['fmt']['value']
+    """Propriété Wikidata « DORIS » (identifiant externe) et modèle d'adresse des fiches."""
+    for r in wikidata(action='wbsearchentities', search='DORIS', type='property', language='en', limit=10).get('search', []):
+        if 'doris' in (r.get('label') or '').lower():
+            log('Propriété DORIS :', r['id'], r['label'])
+            return r['id'], 'https://doris.ffessm.fr/ref/specie/$1'
     log('Propriété DORIS introuvable')
     return None, None
 
 
 def taxon(latin, dprop):
-    dor = f'OPTIONAL {{ ?item wdt:{dprop} ?doris }}' if dprop else ''
-    q = (f'SELECT ?item ?img ?fr ?doris WHERE {{ ?item wdt:P225 "{latin}" . OPTIONAL {{ ?item wdt:P18 ?img }} {dor} '
-         f'OPTIONAL {{ ?fr schema:about ?item ; schema:isPartOf <https://fr.wikipedia.org/> }} }} LIMIT 20')
-    rows = sparql(q)
+    """Images (P18), article de la Wikipédia en français et fiche DORIS du taxon portant ce nom scientifique (P225)."""
+    ids = [x['title'] for x in wikidata(action='query', list='search', srsearch=f'haswbstatement:"P225={latin}"', srlimit=3)['query']['search']]
     imgs, fr, doris = [], None, None
-    for r in rows:
-        if 'img' in r:
-            t = 'File:' + urllib.parse.unquote(r['img']['value'].rsplit('/', 1)[1])
-            if t not in imgs:
-                imgs.append(t)
-        fr = fr or (r['fr']['value'] if 'fr' in r else None)
-        doris = doris or (r['doris']['value'] if 'doris' in r else None)
+    if not ids:
+        return imgs, fr, doris
+    ents = wikidata(action='wbgetentities', ids='|'.join(ids), props='claims|sitelinks', sitefilter='frwiki')['entities']
+    for e in ents.values():
+        val = lambda p: [c['mainsnak']['datavalue']['value'] for c in e.get('claims', {}).get(p, []) if c['mainsnak'].get('datavalue')]  # noqa: E731
+        imgs += [t for t in ('File:' + v for v in val('P18')) if t not in imgs]
+        t = e.get('sitelinks', {}).get('frwiki', {}).get('title')
+        fr = fr or ('https://fr.wikipedia.org/wiki/' + urllib.parse.quote(t.replace(' ', '_')) if t else None)
+        doris = doris or (val(dprop)[0] if dprop and val(dprop) else None)
     return imgs, fr, doris
 
 
@@ -170,9 +170,15 @@ def main():
     os.makedirs(OUT, exist_ok=True)
     choix_path = os.path.join(HERE, 'especes_choix.json')
     choix = json.load(open(choix_path, encoding='utf-8')) if os.path.exists(choix_path) else {}
-    dprop, dfmt = doris_property()
+    try:
+        dprop, dfmt = doris_property()
+    except Exception as e:  # noqa: BLE001
+        log('Wikidata :', e)
+        dprop, dfmt = None, None
     liens = {}
     for sid, names in SPECIES.items():
+        if os.path.exists(os.path.join(PHOTOS, sid + '.jpg')) and not os.environ.get('TOUTES'):
+            continue
         log(f'== {sid} ({names[0]})')
         try:
             imgs, fr, doris = taxon(names[0], dprop)

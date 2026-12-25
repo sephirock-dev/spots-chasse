@@ -13,11 +13,11 @@ permissions:
   contents: write
 concurrency:
   group: especes
-  cancel-in-progress: false
+  cancel-in-progress: true
 jobs:
   especes:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

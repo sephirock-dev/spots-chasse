@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Assemble data/especes.json : textes (pipeline/especes_textes.json) + photos, auteurs, licences et liens
 tirés de la branche « especes » (especes-liens.json, img/*.jpg), photos copiées dans data/especes/.
+Une espèce absente de la branche garde la photo et les liens qu'elle a déjà dans data/especes.json.
 
 Usage : python pipeline/especes_build.py <clone de la branche especes>
 """
@@ -23,7 +24,11 @@ AUTEURS = {
 textes = json.load(open(os.path.join(HERE, 'especes_textes.json'), encoding='utf-8'))
 liens = json.load(open(os.path.join(SRC, 'especes-liens.json'), encoding='utf-8'))
 os.makedirs(os.path.join(ROOT, 'data', 'especes'), exist_ok=True)
+fait = {e['id']: e for e in json.load(open(os.path.join(ROOT, 'data', 'especes.json'), encoding='utf-8'))['especes']}
 for e in textes['especes']:
+    if e['id'] not in liens and e['id'] in fait:
+        e.update({k: fait[e['id']].get(k) for k in ('doris', 'wikipedia', 'photo')})
+        continue
     l = liens.get(e['id'], {})
     e['doris'], e['wikipedia'] = l.get('doris'), l.get('wikipedia')
     p = l.get('photo')
