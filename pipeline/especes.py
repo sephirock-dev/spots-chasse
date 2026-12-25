@@ -51,6 +51,7 @@ SPECIES = {
     'rouget': ['Mullus surmuletus'],
     'vive': ['Echiichthys vipera', 'Trachinus draco'],
     'meduse': ['Chrysaora hysoscella', 'Cyanea capillata', 'Rhizostoma pulmo'],
+    'poulpe': ['Octopus vulgaris'],
     # pêche à pied
     'coque': ['Cerastoderma edule'],
     'palourde': ['Ruditapes decussatus', 'Ruditapes philippinarum'],
