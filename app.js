@@ -1947,12 +1947,12 @@
     }, () => { if (Fam.mini) { Fam.mini.remove(); Fam.mini = null; } });
   }
   function famMini(el, b) { // petite carte de la plage : le doigt fait défiler la fiche ; « Agrandir » permet de se déplacer
-    const m = Fam.mini = L.map(el, { zoomControl: false, dragging: false, scrollWheelZoom: false, doubleClickZoom: false, keyboard: false, tapHold: false });
+    const m = Fam.mini = L.map(el, { zoomControl: false, zoomSnap: 0.25, dragging: false, scrollWheelZoom: false, doubleClickZoom: false, keyboard: false, tapHold: false });
     m.attributionControl.setPrefix(false);
     BASES.ortho.layer().addTo(m);
     const poly = (c, st) => L.geoJSON({ type: 'Feature', properties: {}, geometry: { type: 'MultiPolygon', coordinates: c } }, { interactive: false, style: { weight: 2, ...st } }).addTo(m);
     const z = poly(b.zone, { color: '#fff', fillColor: '#40c057', fillOpacity: 0.38 }), bb = z.getBounds();
-    if (b.pieges.length) { const r = poly(b.pieges, { color: '#fff', fillColor: '#e03131', fillOpacity: 0.55 }); bb.extend(r.getBounds()); }
+    if (b.pieges.length) { const r = poly(b.pieges, { color: '#e03131', weight: 2.5, fillColor: '#ff6b6b', fillOpacity: 0.55 }); bb.extend(r.getBounds()); }
     const o = Fam.osm?.[b.id];
     if (o?.p) { L.marker([o.p.lat, o.p.lon], { interactive: false, icon: L.divIcon({ className: '', html: '<div class="acc-ico p">P</div>', iconSize: [26, 26] }) }).addTo(m); bb.extend([o.p.lat, o.p.lon]); }
     const fit = () => m.fitBounds(bb, { paddingTopLeft: [14, 48], paddingBottomRight: [14, 22] });   // sous les boutons, au-dessus de la mention des sources
@@ -1963,7 +1963,7 @@
     let me = null;
     bar.onclick = e => {
       const k = e.target.dataset.m;
-      if (k === 'big') { const big = el.classList.toggle('big'); e.target.textContent = big ? 'Réduire' : 'Agrandir'; m.dragging[big ? 'enable' : 'disable'](); m.invalidateSize(); if (!big) fit(); }
+      if (k === 'big') { const big = el.classList.toggle('big'); e.target.textContent = big ? 'Réduire' : 'Agrandir'; m.dragging[big ? 'enable' : 'disable'](); m.invalidateSize(); fit(); }
       if (k === 'pos') {
         if (!navigator.geolocation) return toast('Position indisponible');
         navigator.geolocation.getCurrentPosition(p => {

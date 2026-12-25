@@ -17,7 +17,8 @@ const sh = c => adb('shell', c);
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const dump = (name, cmd) => { const t = sh(cmd); writeFileSync(OUT + name, t); return t; };
 const vibs = () => sh('dumpsys vibrator_manager').split('\n').filter(l => l.includes(PKG));
-const alarms = () => sh('dumpsys alarm').split('\n').filter(l => l.includes('spotschasse') && /RETOUR|tag=/.test(l));
+const alarms = () => sh('dumpsys alarm').split('\n').filter((l, i, t) => /RETOUR/.test(l) && /Alarm\{.*spotschasse/.test(t[i - 1] || ''));   // alarmes en attente, pas l'historique
+const ringer = () => sh('dumpsys audio').split('\n').filter(l => /^- mode \((internal|external)\)|ringer mode:/i.test(l.trim())).map(l => l.trim()).join(' ');
 const signals = () => adb('logcat', '-d', '-s', 'Retour').split('\n').filter(l => l.includes('signal'));
 
 async function etape(nom, fn) { try { log('\n# ' + nom); await fn(); } catch (e) { ck(nom + ' : arrêt', false, String(e && e.stack || e).slice(0, 700)); } }
@@ -69,10 +70,13 @@ const horloge = () => +sh('date +%s%3N').trim();
 
 await etape('Écran éteint, veille profonde, mode silencieux', async () => {
   adb('logcat', '-c');
-  log('sonnerie :', sh('cmd audio set-ringer-mode SILENT').trim().slice(0, 200), '| mode_ringer =', sh('settings get global mode_ringer').trim());
+  log('sonnerie avant :', ringer());
+  log(sh('cmd audio set-ringer-mode SILENT').trim().slice(0, 200)); await wait(1500);
+  if (!/SILENT/.test(ringer())) { for (let k = 0; k < 2; k++) { sh('cmd media_session volume --stream 2 --set 0'); await wait(800); } }
+  ck('téléphone en silencieux', /SILENT|VIBRATE/.test(ringer()) && !/NORMAL/.test(ringer()), ringer());
   const at = horloge() + 75000, n0 = vibs().length;
   log('programmée :', await programmer(at, 60000));
-  dump('alarmes.txt', 'dumpsys alarm'); ck('alarme de type réveil enregistrée par Android', alarms().length > 0 && /spotschasse/.test(sh('dumpsys alarm | grep -A3 "Next alarm clock"') + alarms().join()), alarms().slice(0, 3));
+  dump('alarmes.txt', 'dumpsys alarm'); ck('alarme de type réveil enregistrée par Android', alarms().length > 0 && sh('dumpsys alarm').includes(`time:${at}`), alarms().slice(0, 3));
   sh('input keyevent KEYCODE_SLEEP'); sh('dumpsys battery unplug'); await wait(1500);
   log(sh('dumpsys deviceidle force-idle deep').trim(), '| veille :', sh('dumpsys deviceidle get deep').trim(), '| écran :', sh('dumpsys power | grep mWakefulness=').trim());
   while (horloge() < at + 4000) await wait(1000);
@@ -99,7 +103,8 @@ await etape('Réponse depuis la notification', async () => {
   if (!ck('bouton « On est remontés »', !!m)) return;
   sh(`input tap ${(+m[1] + +m[3]) >> 1} ${(+m[2] + +m[4]) >> 1}`); await wait(2500);
   log(sh(`run-as ${PKG} cat shared_prefs/retour.xml`).trim());
-  ck('plus d\'alarme ni de notification', !/RETOUR/.test(alarms().join()) && !sh('dumpsys notification --noredact').split('NotificationRecord').some(r => r.includes(PKG) && r.includes('On remonte !') && !r.includes('Archive')), alarms());
+  const actives = sh('dumpsys notification --noredact').split('Notification attention state')[0];   // notifications affichées, sans l'historique
+  ck('plus d\'alarme ni de notification', alarms().length === 0 && !actives.includes('id=4250'), alarms());
   sh('cmd statusbar collapse'); while (horloge() < at + 52000) await wait(1000);
   ck('pas de rappel après la réponse', signals().length === 1, signals().length);
   sh(`am start -n ${PKG}/.MainActivity`); await wait(4000);
@@ -111,7 +116,7 @@ await etape('Redémarrage du téléphone', async () => {
   adb('reboot'); await wait(15000); spawnSync('adb', ['wait-for-device'], { timeout: 240000 });
   for (let k = 0; k < 90 && sh('getprop sys.boot_completed').trim() !== '1'; k++) await wait(2000);
   await wait(45000); dump('alarmes_redemarrage.txt', 'dumpsys alarm');
-  ck('alarme remise en place sans ouvrir l\'appli', /RETOUR/.test(alarms().join()), alarms().slice(0, 3));
+  ck('alarme remise en place sans ouvrir l\'appli', alarms().length > 0 && sh('dumpsys alarm').includes(`time:${at}`), alarms().slice(0, 3));
 });
 
 log(`\n${ko ? ko + ' ÉCHEC(S)' : 'TOUT EST BON'}`);
