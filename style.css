@@ -302,7 +302,7 @@ button.esp img { width: 96px; height: 72px; object-fit: cover; border-radius: 8p
 .fam-map-bar { position: absolute; right: 8px; top: 8px; z-index: 1000; display: flex; gap: 6px; }
 .fam-map-bar button { border: 0; border-radius: 99px; background: #fff; color: var(--sea); font-size: 13px; font-weight: 700; min-height: 36px; padding: 4px 12px; box-shadow: 0 1px 4px rgba(0,0,0,.35); }
 .fam-key i { display: inline-block; width: 14px; height: 14px; border-radius: 4px; vertical-align: -2px; margin-right: 4px; }
-.fam-key .z { background: #40c057; } .fam-key .p { background: #e03131; }
+.fam-key .z { background: #40c057; } .fam-key .p { background: #e03131; } .fam-key .c { background: #ffd43b; }
 .fam-fiche .warn-card ul { margin: 6px 0 0; padding-left: 18px; }
 .fam-fiche ul.small { padding-left: 18px; margin: 6px 0; }
 .fam-fiche ul.small li { margin: 6px 0; }

@@ -1911,24 +1911,38 @@
   }
 
   // ---- fiche d'une plage : créneau, carte des zones, conseils
-  function famPack(s) { // à emporter, selon la météo du créneau ou, à défaut, la saison
+  function famPack(s, b) { // à emporter, selon la météo du créneau ou, à défaut, la saison
     const mo = +ymd(s ? s.ret : Date.now()).slice(5, 7), w = s?.wx, cold = w?.tf != null ? w.tf < 9 : mo >= 11 || mo <= 3, sunny = mo >= 4 && mo <= 9;
-    return [mo >= 6 && mo <= 9 ? 'chaussures fermées qui vont à l\'eau' : 'bottes', 'seau et petite épuisette', 'rechange complet et serviette',
+    return [mo >= 6 && mo <= 9 ? 'chaussures fermées qui vont à l\'eau' : 'bottes', 'seau et petite épuisette', ...(b?.couteaux && b.bas && s?.coef >= Core.FAM.grande ? ['gros sel pour les couteaux'] : []), 'rechange complet et serviette',
       cold ? 'bonnet, gants et veste imperméable' : 'coupe-vent', ...(w?.pr >= 0.2 && !cold ? ['cirés'] : []), ...(sunny ? ['casquette et crème solaire'] : []),
       cold ? 'goûter et boisson chaude' : 'goûter et eau', 'téléphone chargé'];
   }
   // ce qu'on trouve, selon le sol et le mois (a à b : mois de présence près du bord ; crabes et crevettes passent l'hiver plus au large)
+  const FAM_BOUQUET = 'à relâcher : pêche fermée jusqu\'à fin juin';
   const FAM_VIE = {
-    rochers: [{ n: 'bigorneaux' }, { n: 'patelles' }, { n: 'anémones' }, { n: 'crabes verts', a: 4, b: 11 }, { n: 'crevettes roses', a: 5, b: 11, fermee: 7 }, { n: 'petits poissons', a: 4, b: 11 }],
+    rochers: [{ n: 'bigorneaux' }, { n: 'patelles' }, { n: 'anémones' }, { n: 'crabes verts', a: 4, b: 11 }, { n: 'crevettes roses', a: 5, b: 11, note: { 5: FAM_BOUQUET, 6: FAM_BOUQUET, 7: 'en juillet, vérifiez les règles avant d\'en garder' } }, { n: 'petits poissons', a: 4, b: 11 }],
     sable: [{ n: 'coquillages vides' }, { n: 'tortillons de vers' }, { n: 'crevettes grises', ou: 'au bord de l\'eau', a: 4, b: 10 }],
   };
-  function famVie(b, mo) {
+  // couteaux et coques : signalés par secteur, pas plage par plage ; b.bas = bas de plage en sable à moins de 150 m, découvert aux grandes marées
+  function famSable(b, s, now) {
+    const G = Core.FAM.grande, big = s?.coef >= G, out = [];
+    if (b.couteaux) {
+      const n = b.bas && !big ? Core.famNext(b, now, 1, x => x.coef >= G)[0] : null;
+      out.push(`<b>Couteaux</b>, signalés ${esc(b.couteaux)} : ` + (!b.bas ? `ici, ils sont tout en bas de la plage, à environ ${Core.famSea(b, big ? s.h : b.bmve)} m du haut. C'est au-delà des 150 m conseillés avec des petits.`
+        : big ? `grande marée ce jour-là. Dans le sable mouillé, entre ${b.bas[0]} et ${b.bas[1]} m du haut de plage (en jaune sur la carte), cherchez un trou en forme de 8. Une pincée de gros sel dessus et le couteau sort. Attrapez-le vous-même : la coquille coupe.`
+          : `tout en bas de la plage, qui se découvre seulement aux grandes marées (coef. ${G} et plus).${n ? ` Prochaine : <a href="#" data-fam="${esc(b.id)}" data-t="${n.ret}">${esc(fmtDay(n.ret))}, ${fmtTime(n.arr)} → ${fmtTime(n.ret)}</a>.` : ''}`));
+    }
+    if (b.coques) out.push(`<b>Coques</b>, signalées ${esc(b.coques)} : à regarder, pas à manger.`);
+    if (!out.length) out.push('<b>Couteaux et coques</b> : pas signalés ici.');
+    return out.map(x => `<li>${x}</li>`).join('');
+  }
+  function famVie(b, mo, s, now) {
     const la = x => !x.a || (mo >= x.a && mo <= x.b), m = MOIS[mo - 1];
-    const ici = k => FAM_VIE[k].filter(la).map(x => x.n + (x.ou ? ' ' + x.ou : '') + (x.fermee && mo <= x.fermee ? ' (à relâcher jusqu\'à fin juillet)' : '')).join(', ');
+    const ici = k => FAM_VIE[k].filter(la).map(x => x.n + (x.ou ? ' ' + x.ou : '') + (x.note?.[mo] ? ` (${x.note[mo]})` : '')).join(', ');
     const rares = [...(b.rochers ? FAM_VIE.rochers : []), ...FAM_VIE.sable].filter(x => !la(x)).map(x => x.n);
     return `<h3>Ce qu'on y trouve en ${m}</h3><ul class="small fam-vie">${b.rochers ? `<li><b>Rochers et mares</b>, ${esc(b.rochers)} : ${esc(ici('rochers'))}.</li>` : ''}
-      <li><b>Sable</b> : ${esc(ici('sable'))}.</li>${rares.length ? `<li><b>Plus rares en ${m}</b>${mo <= 3 || mo >= 11 ? ', car plus au large l\'hiver' : ''} : ${esc(rares.join(', '))}.</li>` : ''}</ul>
-      <p class="small muted">D'après le type de sol et la saison, pas un relevé sur place.</p>`;
+      <li><b>Sable</b> : ${esc(ici('sable'))}.</li>${famSable(b, s, now)}${rares.length ? `<li><b>Plus rares en ${m}</b>${mo <= 3 || mo >= 11 ? ', car plus au large l\'hiver' : ''} : ${esc(rares.join(', '))}.</li>` : ''}</ul>
+      <p class="small muted">D'après le type de sol, la saison et les espèces signalées par secteur, pas un relevé sur place.</p>`;
   }
   function famDialog(id, t) {
     const b = famBeach(id); if (!b) return;
@@ -1943,34 +1957,35 @@
         <p class="small">${s.v.lv != null ? `<i class="vdot" style="background:${s.v.color}"></i> <b>${esc(cap(s.v.label))}</b> · ${esc(famWxText(s.wx))}` : '<span class="muted">La météo s\'affichera 7 jours avant.</span>'}</p>
         <div id="fam-arm"></div></div>` : '<p>Pas de créneau dans les prochains mois.</p>'}
       <div class="fam-map" aria-label="Carte de la plage : zone conseillée en vert, zones encerclées par la mer en rouge"></div>
-      <p class="small fam-key"><i class="z"></i> où rester, à moins de 150 m du haut de plage${b.pieges.length ? '<br><i class="p"></i> la mer entoure ces endroits avant de les couvrir : n\'y allez pas' : ''}</p>
+      <p class="small fam-key"><i class="z"></i> où rester, à moins de 150 m du haut de plage${s?.coef >= Core.FAM.grande && b.baszone ? '<br><i class="c"></i> bas de plage découvert ce jour-là, retour direct : couteaux' : ''}${b.pieges.length ? '<br><i class="p"></i> la mer entoure ces endroits avant de les couvrir : n\'y allez pas' : ''}</p>
       <p>${esc(b.resume)}</p>
-      ${famVie(b, mo)}
+      ${famVie(b, mo, s, now)}
       ${b.attention.length || (mo >= 5 && mo <= 10) ? `<div class="card warn-card"><b>Attention</b><ul>${b.attention.map(x => `<li>${esc(x)}</li>`).join('')}${mo >= 5 && mo <= 10 ? '<li>Des vives peuvent être enfouies dans le sable : jamais pieds nus. <a href="#" data-act="vive">En cas de piqûre</a></li>' : ''}</ul></div>` : ''}
       <p class="small">${b.acces ? esc(b.acces) + ' ' : ''}<span id="fam-osm">${famOsmLong(b)}</span></p>
       <div class="actions"><a class="btn primary" id="fam-itin" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${dest[0]},${dest[1]}">Itinéraire</a></div>
-      <h3>À emporter</h3><p>${esc(cap(famPack(s).join(', ')))}.</p>
+      <h3>À emporter</h3><p>${esc(cap(famPack(s, b).join(', ')))}.</p>
       <h3>Si vous gardez quelque chose</h3>
       <ul class="small"><li>Le plus simple : regarder, relâcher au même endroit et reposer les pierres comme elles étaient.</li>
-        <li>Tailles minimales : coque 2,7 cm, palourde 4 cm, bouquet (crevette rose) 5 cm, étrille 6,5 cm. <a href="${FAM_LIENS.regles}" target="_blank" rel="noopener">Quantités et périodes</a></li>
+        <li>Tailles minimales : coque 2,7 cm, palourde 4 cm, couteau 10 cm, bouquet (crevette rose) 5 cm, étrille 6,5 cm. <a href="${FAM_LIENS.regles}" target="_blank" rel="noopener">Quantités et périodes</a></li>
         <li>Coquillages : ramassage toujours interdit dans les ports, les havres et à l'embouchure de la Saire et de la Sinope. Vérifiez les <a href="${FAM_LIENS.interdits}" target="_blank" rel="noopener">interdictions du moment</a> et la <a href="${FAM_LIENS.gisements}" target="_blank" rel="noopener">qualité des gisements</a>. Toujours bien cuits pour les enfants.</li></ul>
       ${others.length ? `<h3>Autres dates ici</h3>${others.map(x => `<button class="fam-row" type="button" data-fam="${esc(b.id)}" data-t="${x.ret}"><i class="vdot" style="background:${x.v.color}"></i><b>${esc(cap(Core.dayLabel(x.ret)))} ${MOIS[+ymd(x.ret).slice(5, 7) - 1]}</b><span class="grow">${fmtTime(x.arr)} → ${fmtTime(x.ret)}</span></button>`).join('')}` : ''}
       <p class="small muted">Urgence en mer : 196 (gratuit).</p>
       <div class="actions"><button class="btn" data-close type="button">Fermer</button></div></div>`, box => {
       if (s) famArmUi($('#fam-arm', box), b, s);
-      famMini($('.fam-map', box), b);
+      famMini($('.fam-map', box), b, s?.coef >= Core.FAM.grande);
       box.addEventListener('click', e => {
-        const r = e.target.closest('[data-fam]'); if (r) return famDialog(r.dataset.fam, +r.dataset.t);
+        const r = e.target.closest('[data-fam]'); if (r) { e.preventDefault(); return famDialog(r.dataset.fam, +r.dataset.t); }
         if (e.target.closest('[data-act=vive]')) { e.preventDefault(); especeDialog('vive'); }
       });
     }, () => { if (Fam.mini) { Fam.mini.remove(); Fam.mini = null; } });
   }
-  function famMini(el, b) { // petite carte de la plage : le doigt fait défiler la fiche ; « Agrandir » permet de se déplacer
+  function famMini(el, b, grande) { // petite carte de la plage : le doigt fait défiler la fiche ; « Agrandir » permet de se déplacer
     const m = Fam.mini = L.map(el, { zoomControl: false, zoomSnap: 0.25, dragging: false, scrollWheelZoom: false, doubleClickZoom: false, keyboard: false, tapHold: false });
     m.attributionControl.setPrefix(false);
     BASES.ortho.layer().addTo(m);
     const poly = (c, st) => L.geoJSON({ type: 'Feature', properties: {}, geometry: { type: 'MultiPolygon', coordinates: c } }, { interactive: false, style: { weight: 2, ...st } }).addTo(m);
     const z = poly(b.zone, { color: '#fff', fillColor: '#40c057', fillOpacity: 0.38 }), bb = z.getBounds();
+    if (grande && b.baszone) bb.extend(poly(b.baszone, { color: '#ffd43b', fillColor: '#ffd43b', fillOpacity: 0.4 }).getBounds());
     if (b.pieges.length) { const r = poly(b.pieges, { color: '#e03131', weight: 2.5, fillColor: '#ff6b6b', fillOpacity: 0.55 }); bb.extend(r.getBounds()); }
     const o = famAmen(b);
     if (o.p) { L.marker([o.p.lat, o.p.lon], { interactive: false, icon: L.divIcon({ className: '', html: '<div class="acc-ico p">P</div>', iconSize: [26, 26] }) }).addTo(m); bb.extend([o.p.lat, o.p.lon]); }
@@ -2080,7 +2095,7 @@
       <p><b>Visibilité estimée</b> : la base est la profondeur de Secchi mesurée par satellite (Copernicus Marine, couleur de l'eau, maille 1 km, sinon 4 km ; image de la veille, souvent masquée par les nuages), relevée pour chaque spot trois fois par jour par une tâche GitHub. Entre deux images, l'app la fait évoluer avec la houle des 72 h passées sur le spot (selon son exposition, sa profondeur et son fond), la pluie des 48 h, le coefficient et la saison du plancton. Un plongeur voit en général moins loin à l'horizontale que la profondeur de Secchi : l'app en compte ${fr1(Sat.k)} fois la valeur${Sat.kN ? `, d'après ${Sat.kN} de vos relevés` : ' par défaut, puis cale ce rapport sur vos relevés'}. Vos observations récentes (même spot ou spots voisins, sur 4 jours) corrigent ensuite l'estimation. Les mètres affichés restent une estimation. La couche « Transparence de l'eau (satellite) » montre l'image : jaune = eau claire, violet = eau trouble.</p>
       <p><b>Bande des 300 m</b> : la bande littorale se compte depuis le bord de l'eau ; les bateaux y sont limités à 5 nœuds. L'app calcule pour chaque spot la distance au bord de l'eau selon la hauteur de marée (trait de côte Shom et estran Litto3D) et la signale dans la fiche et le Conseil. Chenaux : balisage latéral et zones portuaires du Shom. Vérifiez les arrêtés du préfet maritime et les règlements de port.</p>
       <p><b>Quoi chasser</b> : tendances générales de présence près des côtes du Cotentin, croisées avec vos règles (tailles, périodes) et vos prises passées.</p>
-      <p><b>En famille</b> : 12 plages choisies pour leur pente douce et leur retour facile. La zone verte est la bande de moins de 150 m du haut de plage, découverte à une basse mer moyenne, d'où le chemin vers la terre ne descend jamais ; en rouge, les rochers et bancs de sable que la mer entoure avant de les couvrir (relief Litto3D, 2016-2018, maille 5 m : le sable a pu bouger). L'heure de remonter est celle de la basse mer, comme le recommandent les Sauveteurs en mer (SNSM). Météo : vert au-dessus de 8 °C ressentis, par vent faible et sans pluie ; ces seuils sont un choix de l'appli. « Ce qu'on y trouve » est déduit du type de sol (relief, carte des fonds, photo aérienne) et de la saison, sans inventaire plage par plage. Parkings, toilettes et jeux : © contributeurs OpenStreetMap. Interdictions permanentes de ramassage : ARS Normandie, bilan 2025.</p>
+      <p><b>En famille</b> : 12 plages choisies pour leur pente douce et leur retour facile. La zone verte est la bande de moins de 150 m du haut de plage, découverte à une basse mer moyenne, d'où le chemin vers la terre ne descend jamais ; en rouge, les rochers et bancs de sable que la mer entoure avant de les couvrir (relief Litto3D, 2016-2018, maille 5 m : le sable a pu bouger). L'heure de remonter est celle de la basse mer, comme le recommandent les Sauveteurs en mer (SNSM). Météo : vert au-dessus de 8 °C ressentis, par vent faible et sans pluie ; ces seuils sont un choix de l'appli. « Ce qu'on y trouve » est déduit du type de sol (relief, carte des fonds, photo aérienne) et de la saison, sans inventaire plage par plage. Couteaux et coques : signalés par secteur (CPIE du Cotentin, Attitude Manche, Cotentin Tourisme) ; le bas de plage en sable vient du relief. Crevettes roses : arrêté n° 116/2026 du 30 juin 2026, d'après monestran.fr. Parkings, toilettes et jeux : © contributeurs OpenStreetMap. Interdictions permanentes de ramassage : ARS Normandie, bilan 2025.</p>
       <p><b>Webcams</b> : liens vers des webcams publiques (Windy, Windfinder et autres sites), qui peuvent changer ou disparaître.</p>
       <p><b>Licences</b> : natures de fond, Litto3D, limite terre-mer, références altimétriques, réglementation © Shom, Licence Ouverte 2.0 ; épaves et câbles © Shom, CC BY-SA 4.0 ; atlas de courants et levés bathymétriques © Shom, Licence Ouverte 2.0 ; transparence satellite : E.U. Copernicus Marine Service Information ; balisage et zones portuaires © Shom (Licence Ouverte 2.0) ; accès © contributeurs OpenStreetMap (ODbL) ; fonds de carte © IGN, © contributeurs OpenStreetMap ; balisage © OpenSeaMap ; Leaflet (BSD-2).</p>
       <p class="muted">Ne pas utiliser pour la navigation. La réglementation (tailles, quotas, périodes, zones) évolue : vérifiez-la auprès de la DDTM de la Manche.</p>`;

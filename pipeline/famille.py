@@ -5,6 +5,9 @@ Pour chaque plage retenue (liste PLAGES, choisie et décrite à la main), le rel
              ne passe jamais par un point plus bas (la mer ne peut pas passer derrière) ;
 - pieges   : bancs de sable et rochers que la mer entoure avant de les recouvrir (le chemin vers la terre passe par un point
              plus bas d'au moins 30 cm), avec une marge ;
+- bas      : bas de plage en sable, découvert seulement aux grandes marées (coef. 90 à 100, là où se cachent les couteaux), à moins de 150 m
+             du haut et d'où le retour est direct : distances (m) au haut de plage, ou rien s'il y en a trop peu ;
+- baszone  : contour de ce bas de plage, là où des couteaux sont signalés ;
 - larg     : distance de la mer au haut de plage (m, médiane le long de la plage) selon la hauteur d'eau ;
 - roche    : part de rochers dans la zone, et hauteur d'eau sous laquelle ils se découvrent ;
 - fetch    : exposition sur 16 directions, comme pour les spots.
@@ -144,6 +147,9 @@ def main():
             wet = sea & ~(e >= h); lw, nw = ndi.label(wet)
             wet = lw == 1 + np.argmax(ndi.sum(wet, lw, np.arange(1, nw + 1)))  # la mer, pas une cuvette
             larg.append(int(round(np.median(ndi.distance_transform_edt(~wet)[edge]) * RES / 10) * 10))
+        low = sea & seg & ~rocky & (e >= rm['bmve'] - 0.45) & (e < hmid) & (e - bott <= TRAP) & (dl <= MAXD) & ~near_trap
+        low = ndi.binary_opening(low, iterations=1)
+        bas = [int(round(v / 10) * 10) for v in np.percentile(dl[low], [10, 90])] if low.sum() * RES * RES >= 5000 else None
         rz = rocky & zone; ra = rz.sum() * RES * RES
         rh = None
         if ra >= 1500:                                                        # hauteur d'eau sous laquelle le tiers des rochers proches se découvre
@@ -160,10 +166,11 @@ def main():
         o = {k: v for k, v in p.items() if k not in ('r', 'clip', 'src')}
         o['osm'] = osm
         o.update(port=p['port'], bmve=rm['bmve'], bmme=rm['bmme'], larg=larg, roche=int(round(100 * rz.sum() / max(1, zone.sum()))), roche_h=rh,
-                 fetch=fetch16(fx, fy), zone=zp, pieges=tp)
+                 fetch=fetch16(fx, fy), bas=bas, zone=zp, pieges=tp)
+        if bas and p.get('couteaux'): o['baszone'] = polys(low, tr, 600, 4)
         res.append(o)
         print(f"{p['nom'][:28]:28s} zone {zone.sum()*25/1e4:5.1f} ha, rochers {o['roche']:3d} % (sous {rh} m), mer à {LEVELS[2]},{LEVELS[4]},{LEVELS[6]},{LEVELS[8]} m : "
-              f"{larg[2]},{larg[4]},{larg[6]},{larg[8]} m | pièges <=400 m : {t400} m² (dès 150 m : {t150}), polygones {len(zp)}/{len(tp)} | fetch {o['fetch']}")
+              f"{larg[2]},{larg[4]},{larg[6]},{larg[8]} m | pièges <=400 m : {t400} m² (dès 150 m : {t150}), polygones {len(zp)}/{len(tp)} | bas de plage en sable {bas} | fetch {o['fetch']}")
     json.dump({'v': 1, 'levels': LEVELS, 'maxd': MAXD, 'plages': res}, open(OUT, 'w'), ensure_ascii=False, separators=(',', ':'))
     print(os.path.getsize(OUT) // 1024, 'Ko')
 

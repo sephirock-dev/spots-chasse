@@ -604,7 +604,7 @@
   // ------------------------------------------------------------------ pêche à pied en famille (jeunes enfants)
   // Consigne des Sauveteurs en mer : l'heure de la basse mer est le signal pour remonter. On arrive donc une heure avant et on repart à la basse mer.
   // Mercredis, samedis et dimanches, de jour. Plages et zones : data/famille.json (pipeline/famille.py).
-  const FAM = { stay: 60, min: 20, from: 9, to: 18.5, days: [3, 6, 0], larg: 50, step: 0.5, horizon: 200 };
+  const FAM = { stay: 60, min: 20, from: 9, to: 18.5, days: [3, 6, 0], larg: 50, step: 0.5, horizon: 200, grande: 90 }; // grande : coefficient d'une grande marée
   const M5 = 5 * 60000;
   const hourOf = ms => { const d = local(ms); return d.getUTCHours() + d.getUTCMinutes() / 60; };
   function feels(t, ws) { // température ressentie : refroidissement éolien, à partir de 10 °C et moins et 4,8 km/h de vent
@@ -673,11 +673,11 @@
     }
     return out;
   }
-  function famNext(b, now, n = 4) { // prochains créneaux d'une plage
+  function famNext(b, now, n = 4, ok = () => true) { // prochains créneaux d'une plage
     const out = [], noon = midnight(ymd(now)) + 12 * H;
     for (let k = 0; k < FAM.horizon && out.length < n; k++) {
       const day = ymd(noon + k * 24 * H); if (!famDay(day) || midnight(day) + 24 * H > Tides.end) continue;
-      const s = famSlot(b, day, now); if (s) out.push(s);
+      const s = famSlot(b, day, now); if (s && ok(s)) out.push(s);
     }
     return out;
   }
