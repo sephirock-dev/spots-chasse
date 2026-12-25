@@ -1868,34 +1868,44 @@
     famOsm().then(v => { if (v) famDraw(); }).catch(() => { });
   }
 
-  // parkings, toilettes et jeux autour des plages (OpenStreetMap) : une seule requête pour toutes, gardée 60 jours
+  function famDist(b, [la, lo]) { // distance (m) d'un point au bord de la zone conseillée
+    const kx = 111320 * Math.cos(la * Math.PI / 180), ky = 111200; let m = 1e9;
+    for (const p of b.zone) for (let i = 1; i < p[0].length; i++) {
+      const [x1, y1] = [(p[0][i - 1][0] - lo) * kx, (p[0][i - 1][1] - la) * ky], [x2, y2] = [(p[0][i][0] - lo) * kx, (p[0][i][1] - la) * ky];
+      const dx = x2 - x1, dy = y2 - y1, t = clamp(-(x1 * dx + y1 * dy) / (dx * dx + dy * dy || 1), 0, 1);
+      m = Math.min(m, Math.hypot(x1 + t * dx, y1 + t * dy));
+    }
+    return m;
+  }
+  // parkings, toilettes et jeux autour des plages (OpenStreetMap) : relevé fourni avec l'appli, rafraîchi en ligne par une seule requête tous les 60 jours
+  const famAmen = b => Fam.osm?.[b.id] || b.osm || {};
   async function famOsm() {
     if (Fam.osm) return Fam.osm;
     const c = await kvGet('fam-osm', null);
     if (c && Date.now() - c.at < 60 * 24 * H) return (Fam.osm = c.v);
     const q = '[out:json][timeout:30];(' + Fam.data.plages.map(b => { const a = `(around:700,${b.lat},${b.lon})`; return `nwr["amenity"~"^(parking|toilets)$"]${a};nwr["leisure"="playground"]${a};`; }).join('') + ');out center tags;';
     const js = await overpass(q);
-    if (!js) return c ? (Fam.osm = c.v) : null;
+    if (!js || js.remark || !(js.elements || []).length) return c ? (Fam.osm = c.v) : null;   // serveur muet ou réponse incomplète : relevé fourni
     const v = {};
     for (const b of Fam.data.plages) {
-      const pts = b.zone.flatMap(p => p[0]).map(([lo, la]) => [la, lo]), near = {};
+      const near = {};
       for (const e of js.elements || []) {
         const t = e.tags || {}, pos = e.center ? [e.center.lat, e.center.lon] : e.lat != null ? [e.lat, e.lon] : null;
         if (!pos || /^(private|no|customers|permit)$/.test(t.access || '')) continue;
         const k = t.leisure === 'playground' ? 'jeux' : t.amenity === 'toilets' ? 'wc' : 'p';
         if (haversine([b.lat, b.lon], pos) > 900) continue;
-        const d = Math.round(Math.min(...pts.map(q2 => haversine(q2, pos))) / 10) * 10;
+        const d = Math.round(famDist(b, pos) / 10) * 10;
         if (d <= 600 && (!near[k] || d < near[k].d)) near[k] = { d, lat: pos[0], lon: pos[1], name: t.name || '', fee: t.fee || '' };
       }
-      v[b.id] = near;
+      v[b.id] = { ...b.osm, ...near };
     }
     await kvSet('fam-osm', { at: Date.now(), v });
     return (Fam.osm = v);
   }
   const famM = d => d < 20 ? 'au bord de la plage' : `à ${d} m`;
-  function famOsmShort(b) { const o = Fam.osm?.[b.id]; return o ? `${o.p ? ` · parking ${famM(o.p.d)}` : ''}${o.wc ? ' · toilettes' : ''}` : ''; }
+  function famOsmShort(b) { const o = famAmen(b); return `${o.p ? ` · parking ${famM(o.p.d)}` : ''}${o.wc ? ' · toilettes' : ''}`; }
   function famOsmLong(b) {
-    const o = Fam.osm?.[b.id]; if (!o) return '';
+    const o = famAmen(b);
     const l = [o.p && `parking${o.p.name ? ` « ${esc(o.p.name)} »` : ''} ${famM(o.p.d)}${o.p.fee === 'yes' ? ' (payant)' : o.p.fee === 'no' ? ' (gratuit)' : ''}`, o.wc && `toilettes ${famM(o.wc.d)}`, o.jeux && `aire de jeux ${famM(o.jeux.d)}`].filter(Boolean);
     return l.length ? `${cap(l.join(', '))} (OpenStreetMap).` : '';
   }
@@ -1911,8 +1921,8 @@
     const b = famBeach(id); if (!b) return;
     const now = Date.now(), next = Core.famNext(b, now, 5);
     const s = (t && (next.find(x => x.ret === t) || Core.famSlot(b, ymd(t), now))) || next[0] || null;
-    const mo = +ymd(s ? s.ret : now).slice(5, 7), others = next.filter(x => !s || x.ret !== s.ret).slice(0, 4), o = Fam.osm?.[b.id];
-    const dest = o?.p ? [o.p.lat, o.p.lon] : [b.lat, b.lon];
+    const mo = +ymd(s ? s.ret : now).slice(5, 7), others = next.filter(x => !s || x.ret !== s.ret).slice(0, 4), o = famAmen(b);
+    const dest = o.p ? [o.p.lat, o.p.lon] : [b.lat, b.lon];
     openModal(`<div class="fam-fiche"><h2>${esc(b.nom)}</h2><p class="small muted">${[b.commune !== b.nom ? esc(b.commune) : '', famKm(b) ? `${famKm(b)} de chez vous` : ''].filter(Boolean).join(' · ')}</p>
       ${s ? `<div class="card attime"><b>${esc(famDayName(s.ret))}</b>
         <div class="fam-h"><div><span>On arrive</span><b>${fmtTime(s.arr)}</b></div><div><span>On remonte</span><b>${fmtTime(s.ret)}</b></div></div>
@@ -1923,7 +1933,7 @@
       <p class="small fam-key"><i class="z"></i> où rester, à moins de 150 m du haut de plage${b.pieges.length ? '<br><i class="p"></i> la mer entoure ces endroits avant de les couvrir : n\'y allez pas' : ''}</p>
       <p>${esc(b.resume)}</p>
       ${b.attention.length || (mo >= 5 && mo <= 10) ? `<div class="card warn-card"><b>Attention</b><ul>${b.attention.map(x => `<li>${esc(x)}</li>`).join('')}${mo >= 5 && mo <= 10 ? '<li>Des vives peuvent être enfouies dans le sable : jamais pieds nus. <a href="#" data-act="vive">En cas de piqûre</a></li>' : ''}</ul></div>` : ''}
-      <p class="small">${b.acces ? esc(b.acces) + ' ' : ''}<span id="fam-osm">${famOsmLong(b) || esc(b.parking || '')}</span></p>
+      <p class="small">${b.acces ? esc(b.acces) + ' ' : ''}<span id="fam-osm">${famOsmLong(b)}</span></p>
       <div class="actions"><a class="btn primary" id="fam-itin" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${dest[0]},${dest[1]}">Itinéraire</a></div>
       <h3>À emporter</h3><p>${esc(cap(famPack(s).join(', ')))}.</p>
       <h3>Si vous gardez quelque chose</h3>
@@ -1939,11 +1949,6 @@
         const r = e.target.closest('[data-fam]'); if (r) return famDialog(r.dataset.fam, +r.dataset.t);
         if (e.target.closest('[data-act=vive]')) { e.preventDefault(); especeDialog('vive'); }
       });
-      if (!Fam.osm) famOsm().then(v => {
-        const el = $('#fam-osm', box), n = v?.[b.id]; if (!el || !n) return;
-        const txt = famOsmLong(b); if (txt) el.innerHTML = txt;
-        if (n.p) $('#fam-itin', box).href = `https://www.google.com/maps/dir/?api=1&destination=${n.p.lat},${n.p.lon}`;
-      }).catch(() => { });
     }, () => { if (Fam.mini) { Fam.mini.remove(); Fam.mini = null; } });
   }
   function famMini(el, b) { // petite carte de la plage : le doigt fait défiler la fiche ; « Agrandir » permet de se déplacer
@@ -1953,8 +1958,8 @@
     const poly = (c, st) => L.geoJSON({ type: 'Feature', properties: {}, geometry: { type: 'MultiPolygon', coordinates: c } }, { interactive: false, style: { weight: 2, ...st } }).addTo(m);
     const z = poly(b.zone, { color: '#fff', fillColor: '#40c057', fillOpacity: 0.38 }), bb = z.getBounds();
     if (b.pieges.length) { const r = poly(b.pieges, { color: '#e03131', weight: 2.5, fillColor: '#ff6b6b', fillOpacity: 0.55 }); bb.extend(r.getBounds()); }
-    const o = Fam.osm?.[b.id];
-    if (o?.p) { L.marker([o.p.lat, o.p.lon], { interactive: false, icon: L.divIcon({ className: '', html: '<div class="acc-ico p">P</div>', iconSize: [26, 26] }) }).addTo(m); bb.extend([o.p.lat, o.p.lon]); }
+    const o = famAmen(b);
+    if (o.p) { L.marker([o.p.lat, o.p.lon], { interactive: false, icon: L.divIcon({ className: '', html: '<div class="acc-ico p">P</div>', iconSize: [26, 26] }) }).addTo(m); bb.extend([o.p.lat, o.p.lon]); }
     const fit = () => m.fitBounds(bb, { paddingTopLeft: [14, 48], paddingBottomRight: [14, 22] });   // sous les boutons, au-dessus de la mention des sources
     fit();
     const bar = document.createElement('div'); bar.className = 'fam-map-bar';

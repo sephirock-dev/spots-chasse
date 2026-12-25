@@ -10,14 +10,15 @@ Pour chaque plage retenue (liste PLAGES, choisie et décrite à la main), le rel
 - fetch    : exposition sur 16 directions, comme pour les spots.
 Les bancs de sable bougent d'une saison à l'autre : ce calcul prépare la sortie, il ne remplace pas un coup d'œil sur place.
 
-Entrées : z5.npy, ext/z5_ouest.npy, ext/z5_est.npy (mosaic.py, spots_ext.py), couches WFS du Shom (ext/limtm.json, ext/ndf.json, ram.json).
+Entrées : z5.npy, ext/z5_ouest.npy, ext/z5_est.npy (mosaic.py, spots_ext.py), couches WFS du Shom (ext/limtm.json, ext/ndf.json, ram.json),
+famille_plages.json (textes et sources), famille_osm.json (extrait d'OpenStreetMap, ODbL).
 """
 import json, math, os, sys, warnings
 import numpy as np, rasterio.features
 from pyproj import Transformer
 from rasterio.transform import Affine
 from scipy import ndimage as ndi
-from shapely.geometry import shape, box, Polygon, LineString
+from shapely.geometry import shape, box, Polygon, LineString, Point
 from shapely.ops import transform as shp_tr, unary_union
 from shapely.strtree import STRtree
 from skimage.morphology import reconstruction
@@ -31,7 +32,9 @@ T_LOW, T_HIGH = 0.0236, 0.1421      # seuils de rugosité du premier passage (sp
 LEVELS = [round(0.5 * k, 1) for k in range(0, 13)]        # hauteurs d'eau (m) de la table des largeurs
 
 # id, nom, commune, centre de la plage, demi-longueur étudiée (m), port de marée
-PLAGES = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'famille_plages.json')))
+ICI = os.path.dirname(os.path.abspath(__file__))
+PLAGES = json.load(open(os.path.join(ICI, 'famille_plages.json')))
+OSM = json.load(open(os.path.join(ICI, 'famille_osm.json')))['plages']     # parking, toilettes et jeux les plus proches (l'appli les rafraîchit en ligne)
 
 to93 = Transformer.from_crs(4326, 2154, always_xy=True).transform
 to84 = Transformer.from_crs(2154, 4326, always_xy=True).transform
@@ -148,9 +151,14 @@ def main():
         off = np.argwhere((dl > 120) & (dl < 160) & sea & seg)                # point en mer, face à la plage, pour l'exposition
         k = off[np.argmin(np.hypot(x0 + off[:, 1] * RES - x, y1 - off[:, 0] * RES - y))]
         fx, fy = x0 + k[1] * RES, y1 - k[0] * RES
-        zp = polys(zone, tr, 600, 4); tp = polys(trap & (dc <= R + 110) & (dl <= 700), tr, 300, 5)
+        zp = polys(zone, tr, 600, 4)
+        lt, nt = ndi.label(trap)                                 # rochers et bancs entiers dès qu'un bout est proche de la plage
+        tp = polys(np.isin(lt, np.unique(lt[trap & (dc <= R + 110) & (dl <= 700)])) & trap, tr, 300, 5)
         t150 = bool((trap & (dl <= 150) & seg).sum() * RES * RES >= 300); t400 = int((trap & (dl <= 400) & seg).sum() * RES * RES)
+        zm = unary_union([shp_tr(to93, Polygon(q[0])) for q in zp])
+        osm = {k: dict(v, d=int(round(zm.distance(Point(to93(v['lon'], v['lat']))) / 10) * 10)) for k, v in OSM.get(p['id'], {}).items()}
         o = {k: v for k, v in p.items() if k not in ('r', 'clip', 'src')}
+        o['osm'] = osm
         o.update(port=p['port'], bmve=rm['bmve'], bmme=rm['bmme'], larg=larg, roche=int(round(100 * rz.sum() / max(1, zone.sum()))), roche_h=rh,
                  fetch=fetch16(fx, fy), zone=zp, pieges=tp)
         res.append(o)
