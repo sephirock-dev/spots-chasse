@@ -63,7 +63,7 @@ SPECIES = {
     'crevette_grise': ['Crangon crangon'],
     'crabe_vert': ['Carcinus maenas'],
 }
-N_CANDIDATES = 12
+N_CANDIDATES = 24
 LOG = []
 
 
@@ -116,6 +116,14 @@ def taxon(latin, dprop):
         fr = fr or ('https://fr.wikipedia.org/wiki/' + urllib.parse.quote(t.replace(' ', '_')) if t else None)
         doris = doris or (val(dprop)[0] if dprop and val(dprop) else None)
     return imgs, fr, doris
+
+
+def commons_category(name, n=24):
+    """Photos rangées dans la catégorie Commons de l'espèce : répond même quand la recherche est saturée."""
+    r = get('https://commons.wikimedia.org/w/api.php?' + urllib.parse.urlencode({
+        'action': 'query', 'list': 'categorymembers', 'cmtitle': 'Category:' + name, 'cmtype': 'file', 'cmlimit': 200, 'format': 'json'}))
+    t = [x['title'] for x in r.get('query', {}).get('categorymembers', []) if re.search(r'\.(jpe?g|png|webp)$', x['title'], re.I)]
+    return t[::max(1, len(t) // n)][:n]
 
 
 def commons_search(text, n=N_CANDIDATES):
@@ -202,7 +210,7 @@ def main():
             titles = list(imgs)
             for n in names:
                 try:
-                    for t in commons_search(n):
+                    for t in commons_category(n) or commons_search(n):
                         if t not in titles:
                             titles.append(t)
                 except Exception as e:  # noqa: BLE001
