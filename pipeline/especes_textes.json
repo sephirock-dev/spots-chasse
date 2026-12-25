@@ -210,10 +210,16 @@
    "technique": "La détacher avec un couteau solide ou un détroqueur, en portant des gants épais.",
    "mesure": "Plus grande longueur de la coquille.",
    "conseil": "Rester à plus de 3 m des parcs d'élevage.",
-   "ou": "Signalée à Saint-Vaast-la-Hougue, en zone classée A pour les huîtres et les moules. Des fermetures arrivent : du 5 au 13 mai 2026, par exemple.",
-   "mode": "pied",
-   "verifie": "2026-12-25",
-   "spots": null
+   "ou": "Signalée à Saint-Vaast-la-Hougue, en zone classée A pour les huîtres et les moules. Le secteur peut fermer d'un coup : fin décembre 2023 (norovirus), puis du 5 au 13 mai 2026. À vérifier le jour même.",
+   "mode": "deux",
+   "verifie": "2026-12-26",
+   "spots": null,
+   "apnee": [
+    "Dans les textes lus, seul l'ormeau est fermé sous l'eau. Rien ne dit noir sur blanc que les huîtres sont permises en apnée : la DDTM de la Manche peut le confirmer.",
+    "Parcs : aucun coquillage d'élevage à moins de 3 m. En apnée, garder plutôt 150 m, la marge des spots de l'appli (couche « Zones réglementées » de la carte).",
+    "Avec les Saint-Jacques : chaque espèce a son quota. Prendre les huîtres en dernier, sur les rochers près du bord.",
+    "Accrocher le filet à la bouée, pas à la ceinture : les deux quotas pleins pèsent une dizaine de kilos."
+   ]
   },
   {
    "id": "bigorneau",
@@ -280,6 +286,32 @@
     "fond": "mele"
    },
    "mode": "apnee"
+  },
+  {
+   "id": "poulpe",
+   "nom": "Poulpe (pieuvre)",
+   "latin": "Octopus vulgaris",
+   "groupe": "coquillage",
+   "reconnaitre": [
+    "Huit longs bras, avec deux rangées de ventouses chacun.",
+    "Corps en forme de sac, sans nageoire ni os.",
+    "Il change de couleur et de relief pour se fondre dans la roche."
+   ],
+   "confusions": "Élédone (poulpe blanc) : plus petite, une seule rangée de ventouses par bras. Seiche : une nageoire tout autour du corps, un os à l'intérieur.",
+   "habitat": "Fonds de roche et de sable ; le jour, caché dans un trou, les yeux à l'entrée.",
+   "profondeur": "De la côte jusqu'à une centaine de mètres.",
+   "moment": "Autorisé toute l'année. Sa saison près du bord est mal connue dans la Manche.",
+   "technique": "Regarder les trous de la roche : des coquilles vides devant l'entrée trahissent souvent son abri. Engins prévus : croc, épuisette, fourche, ligne, piquot ou casier à seiche. Pas de fusil-harpon pour l'instant : il n'est pas dans cette liste, et le projet d'arrêté le réservait aux poissons.",
+   "mesure": null,
+   "conseil": "Sa morsure est très douloureuse : garder les gants et la main loin du bec, au centre des bras. S'il s'accroche à la roche, ne pas insister en fin d'apnée. Laisser en place une femelle qui garde ses œufs au fond d'un trou.",
+   "ou": "Revenu dans la Manche fin 2024, après une soixantaine d'années d'absence. Les prises viennent surtout du large : environ une tonne par semaine à Cherbourg à l'été 2025, 15 tonnes à Granville de janvier à octobre 2026. Aucun témoignage trouvé près du bord dans le Cotentin.",
+   "spots": {
+    "types": [
+     "homard"
+    ]
+   },
+   "mode": "deux",
+   "verifie": "2026-12-26"
   },
   {
    "id": "homard",

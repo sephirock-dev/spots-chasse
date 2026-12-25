@@ -43,5 +43,19 @@ for e in textes['especes']:
         shutil.copy(os.path.join(SRC, 'img', f"{e['id']}.jpg"), os.path.join(ROOT, 'data', 'especes', f"{e['id']}.jpg"))
     else:
         print('pas de photo :', e['id'])
+
+
+def insec(v):
+    """Espaces insécables devant : ; ! ? » et après «, pour que la ponctuation ne passe pas seule à la ligne."""
+    if isinstance(v, list):
+        return [insec(x) for x in v]
+    return re.sub(r'« ', '«\u00a0', re.sub(r' ([:;!?»])', '\u00a0\\1', v)) if isinstance(v, str) else v
+
+
+TEXTES = ('reconnaitre', 'confusions', 'habitat', 'profondeur', 'moment', 'technique', 'mesure', 'conseil', 'ou', 'apnee')
+for e in textes['especes']:
+    e.update({k: insec(e[k]) for k in TEXTES if e.get(k)})
+for k in ('general', 'general_pied', 'sources', 'sources_pied'):
+    textes[k] = insec(textes[k])
 json.dump(textes, open(os.path.join(ROOT, 'data', 'especes.json'), 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
 print(len(textes['especes']), 'espèces ->', os.path.join(ROOT, 'data', 'especes.json'))

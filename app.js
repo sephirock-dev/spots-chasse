@@ -124,6 +124,7 @@
     { id: 'turbot', nom: 'Turbot', taille_min_cm: 30, quota_jour: null, note: 'Barbue : 30 cm aussi.' },
     { id: 'rouget', nom: 'Rouget barbet', taille_min_cm: 15, quota_jour: null },
     { id: 'seiche', nom: 'Seiche', taille_min_cm: null, quota_jour: null, note: 'Consommation familiale. Engins prévus : épuisette, fourche, ligne, piquot, casier.' },
+    { id: 'poulpe', nom: 'Poulpe', taille_min_cm: null, poids_min_g: 750, quota_jour: null, note: 'Consommation familiale. Engins prévus : croc, épuisette, fourche, ligne, piquot, casier à seiche.' },
     // pêche à pied, vérifiée le 25/12/2026 (arrêté n°116/2026, lu sur pecheapied-loisir.fr et monestran.fr)
     { id: 'coque', nom: 'Coque', taille_min_cm: 2.7, quota_jour: 500, pied: true, note: 'Baie des Veys : seulement quand le gisement est ouvert.' },
     { id: 'palourde', nom: 'Palourde', taille_min_cm: 4, quota_jour: 100, pied: true, note: 'Palourdes européennes et japonaises comptées ensemble.' },
@@ -1009,17 +1010,17 @@
     const out = [], closed = seasonState(r, ms);
     out.push(closed ? `<span class="tag bad">Fermée aujourd'hui</span> ${esc(closed.replace(/^fermée /, ''))}`
       : `<span class="tag ok">Ouverte aujourd'hui</span>${r.ouverture ? ` du ${md(r.ouverture)} au ${md(r.fermeture)}` : r.fermeture_debut ? ` (fermée du ${md(r.fermeture_debut)} au ${md(r.fermeture_fin)})` : ''}`);
-    out.push(r.taille_min_cm ? `Taille minimale : <b>${fr1(r.taille_min_cm)} cm</b>` : r.taille_txt ? esc(r.taille_txt) : 'Pas de taille minimale légale');
+    out.push(r.taille_min_cm ? `Taille minimale : <b>${fr1(r.taille_min_cm)} cm</b>` : r.poids_min_g ? `Poids minimal : <b>${r.poids_min_g} g</b>` : r.taille_txt ? esc(r.taille_txt) : 'Pas de taille minimale légale');
     if (r.quota_jour || r.quota_txt) out.push(`Au plus <b>${esc(r.quota_txt || r.quota_jour)}</b> par pêcheur et par jour`);
     if (r.marquage) out.push('Marquage obligatoire : bas de la nageoire caudale coupé, dès le retour au rivage');
     if (r.recfishing) out.push('Enregistrement et déclaration sous 24 h sur l\'appli RecFishing');
-    if (r.note) out.push(esc(r.note));
+    if (r.note) out.push(esc(r.note).replace(/ ([:;])/g, '\u00a0$1'));   // la ponctuation ne passe pas seule à la ligne
     return out;
   }
   function espStatus(r, ms) {   // résumé court pour la liste
     if (!r || r.id === 'autre') return '';
     const closed = seasonState(r, ms);
-    return closed ? `<span class="tag bad">Fermée</span>` : `<span class="tag ok">Ouverte</span>${r.taille_min_cm ? ` <span class="small">${fr1(r.taille_min_cm)} cm</span>` : ''}${r.quota_jour || r.quota_txt ? ` <span class="small muted">· ${esc(r.quota_txt || r.quota_jour)}/jour</span>` : ''}`;
+    return closed ? `<span class="tag bad">Fermée</span>` : `<span class="tag ok">Ouverte</span>${r.taille_min_cm ? ` <span class="small">${fr1(r.taille_min_cm)} cm</span>` : r.poids_min_g ? ` <span class="small">${r.poids_min_g} g</span>` : ''}${r.quota_jour || r.quota_txt ? ` <span class="small muted">· ${esc(r.quota_txt || r.quota_jour)}/jour</span>` : ''}`;
   }
   async function renderEspeces() {
     const d = await loadEspeces(), now = Date.now(), mo = +ymd(now).slice(5, 7) - 1, q = norm(Esp.q);
@@ -1084,6 +1085,7 @@
         <div class="small muted">Présence près des côtes du Cotentin, mois par mois (rouge : pêche fermée).</div>` : ''}</div>
       ${e.ou ? `<div class="card"><b>Dans le Cotentin</b><br>${esc(e.ou)}</div>` : ''}
       ${e.technique ? `<div class="card"><b>Technique</b><br>${esc(e.technique)}</div>` : ''}
+      ${e.apnee ? `<div class="card"><b>En apnée</b>${li(e.apnee)}</div>` : ''}
       ${!danger && e.conseil ? `<div class="card"><b>Conseil</b><br>${esc(e.conseil)}</div>` : ''}
       ${danger ? '' : myCatchesOf(id)}
       <div class="links small">${e.doris ? `<a href="${esc(e.doris)}" target="_blank" rel="noopener">Fiche DORIS</a>` : ''}${e.wikipedia ? `<a href="${esc(e.wikipedia)}" target="_blank" rel="noopener">Wikipédia</a>` : ''}</div>
@@ -1275,6 +1277,7 @@
   function catchWarnings(c, excludeId) {
     const r = ruleOf(c.species), w = [];
     if (r.taille_min_cm && c.size && c.size < r.taille_min_cm) w.push(`Sous la taille minimale (${String(r.taille_min_cm).replace('.', ',')} cm${r.mesure ? ', ' + r.mesure : ''}) : à remettre à l'eau.`);
+    if (r.poids_min_g && c.weight && c.weight / (c.count || 1) < r.poids_min_g) w.push(`Sous le poids minimal (${r.poids_min_g} g) : à remettre à l'eau.`);
     const season = seasonState(r, c.date); if (season) w.push(`Pêche ${season}.`);
     if (r.quota_jour) {
       const day = ymd(c.date);
@@ -1323,7 +1326,7 @@
       const upd = () => {
         const x = read(), r = ruleOf(x.species);
         $('#ca-warn', box).innerHTML = catchWarnings(x, ex?.id).map(w => `<div class="warnbox">${esc(w)}</div>`).join('');
-        $('#ca-rule', box).textContent = [r.taille_min_cm ? `Taille min. ${String(r.taille_min_cm).replace('.', ',')} cm` : '', r.quota_jour || r.quota_txt ? `quota ${r.quota_txt || r.quota_jour}/jour` : '', r.note || ''].filter(Boolean).join(' · ');
+        $('#ca-rule', box).textContent = [r.taille_min_cm ? `Taille min. ${String(r.taille_min_cm).replace('.', ',')} cm` : r.poids_min_g ? `Poids min. ${r.poids_min_g} g` : '', r.quota_jour || r.quota_txt ? `quota ${r.quota_txt || r.quota_jour}/jour` : '', r.note || ''].filter(Boolean).join(' · ');
       };
       box.addEventListener('input', upd); box.addEventListener('change', upd); upd();
       $('#ca-spot', box).onchange = e => {
