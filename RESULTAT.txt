@@ -1,0 +1,57 @@
+Android 16 API 36
+Performing Streamed Install
+Success
+
+# Appli
+OK  module Retour présent 
+OK  alarme exacte autorisée, vibreur présent {"at":0,"fini":0,"exacte":true,"vibreur":true}
+
+# En famille, données en ligne
+OK  météo reçue, avec le code de temps (orage) {"statut":"Météo mise à jour à 11h24. Au-delà de 2 à 3 jours, elle peut encore changer.","n":312,"vent":312,"temps":312,"temp":312}
+dates : ["Samedi 26 décembre grande marée | À reporter : vent fort · ressenti 12 °C · vent 53 km/h SO · sec · vagues ≈ 0,9 m | 14h55 → 15h55 | Sciotot | 20 km | 14h55 → 15h55 | Le Rozel | 22 km | 14h55 → 15h55 | La Potinière | 30 km","Samedi 2 janvier | 09h50 → 10h50 | Querqueville | 6 km | 09h50 → 10h50 | Collignon | 7 km | 09h50 → 10h50 | Urville-Nacqueville | 9 km | Voir les 6 autres plages","Dimanche 3 janvier | 11h05 → 12h05 | Querqueville | 6 km | 11h05 → 12h05 | Collignon | 7 km | 11h05 → 12h05 | Urville-Nacqueville | 9 km | Voir les 9 autres plages","Mercredi 6 janvier | 13h45 → 14h45 | Querqueville | 6 km | 13h45 → 14h45 | Collignon | 7 km | 13h45 → 14h45 | Urville-Nacqueville | 9 km | Voir les 9 autres plages","Samedi 9 janvier | 15h30 → 16h30 | Querqueville | 6 km | 15h30 → 16h30 | Collignon | 7 km | 15h30 → 16h30 | Urville-Nacqueville | 9 km | Voir les 6 autres plages","Dimanche 10 janvier | 14h45 → 15h45 | Sciotot | 20 km | 14h45 → 15h45 | Le Rozel | 22 km | 14h40 → 15h40 | La Potinière | 30 km"]
+OK  parkings affichés pour les 12 plages 12
+   OpenStreetMap en ligne : pas de réponse, relevé fourni avec l'appli
+   plage OpenStreetMap la plus proche de querqueville : Error: OpenStreetMap indisponible
+   plage OpenStreetMap la plus proche de urville : Error: OpenStreetMap indisponible
+   plage OpenStreetMap la plus proche de collignon : {"kind":"plage","name":"","pos":[49.6565861,-1.5659164],"d":30}
+   plage OpenStreetMap la plus proche de bretteville : {"kind":"plage","name":"Plage de Bretteville","pos":[49.6566052,-1.5221274],"d":14}
+   plage OpenStreetMap la plus proche de brick : Error: OpenStreetMap indisponible
+   plage OpenStreetMap la plus proche de mondree : {"kind":"plage","name":"","pos":[49.6919759,-1.4525013],"d":31}
+   plage OpenStreetMap la plus proche de vicq : {"kind":"plage","name":"","pos":[49.7028539,-1.4050615],"d":7}
+   plage OpenStreetMap la plus proche de sambiere : {"kind":"plage","name":"Plage de la Sambière","pos":[49.6655395,-1.2553307],"d":5}
+   plage OpenStreetMap la plus proche de hougue : Error: OpenStreetMap indisponible
+   plage OpenStreetMap la plus proche de sciotot : Error: OpenStreetMap indisponible
+   plage OpenStreetMap la plus proche de rozel : Error: OpenStreetMap indisponible
+   plage OpenStreetMap la plus proche de potiniere : {"kind":"plage","name":"Plage Potinière","pos":[49.3722078,-1.7946823],"d":51}
+
+# Essayer la vibration
+OK  le téléphone vibre ["      12-25 10:30:46.226 |   effect |             finished | duration:  7103ms | start: 10:30:46.228 | end: 10:30:53.328 | scale:     NONE (adaptive=1.00) | flags:    0 | usage: ALARM | io.github.sephirockdev.spotschasse (uid=10216, deviceId=0) | reason: null | played: [Step=0ms(amplitude=0.00),Step=900ms(amplitude=1.00),Step=250ms(amplitude=0.00),Step=900ms(amplitude=1.00),Step=250ms(amplitude=0.00),Step=900ms(amplitude=1.00),Step=700ms(amplitude=0.00),Step=900ms(amplitude=1.00),Step=250ms(amplitude=0.00),Step=900ms(amplitude=1.00),Step=250ms(amplitude=0.00),Step=900ms(amplitude=1.00)] | original: [Step=0ms(amplitude=0.00),Step=900ms(amplitude=-1.00),Step=250ms(amplitude=0.00),Step=900ms(amplitude=-1.00),Step=250ms(amplitude=0.00),Step=900ms(amplitude=-1.00),Step=700ms(amplitude=0.00),Step=900ms(amplitude=-1.00),Step=250ms(amplitude=0.00),Step=900ms(amplitude=-1.00),Step=250ms(amplitude=0.00),Step=900ms(amplitude=-1.00)]"]
+
+# Écran éteint, veille profonde, mode silencieux
+sonnerie avant : Ringer mode: - mode (internal) = NORMAL - mode (external) = NORMAL
+
+OK  téléphone en silencieux Ringer mode: - mode (internal) = SILENT - mode (external) = SILENT
+programmée : {"at":1798194732062,"fini":0,"exacte":true,"vibreur":true}
+OK  alarme de type réveil enregistrée par Android ["      tag=*walarm*:io.github.sephirockdev.spotschasse.RETOUR","    tag=*walarm*:io.github.sephirockdev.spotschasse.RETOUR"]
+Unable to go deep idle; stopped at INACTIVE | veille : INACTIVE | écran : mWakefulness=Asleep
+OK  signal à l'heure ["12-25 10:32:12.068  2046  2046 I Retour  : signal 0, retard 6 ms"]
+OK  vibration malgré le mode silencieux ["      12-25 10:32:12.071 |   effect |             finished | duration:  7106ms | start: 10:32:12.075 | end: 10:32:19.176 | scale:     NONE (adaptive=1.00) | flags:    0 | usage: ALARM | io.github.sephirockdev.spotschasse (uid=10216, deviceId=0) | reason: null | played: [Step=0ms(amplitude=0.00),Step=900ms(amplitude=1.00),Step=250ms(amplitude=0.00),Step=900ms(amplitude=1.00),Step=250ms(amplitude=0.00),Step=900ms(amplitude=1.00),Step=700ms(amplitude=0.00),Step=900ms(amplitude=1.00),Step=250ms(amplitude=0.00),Step=900ms(amplitude=1.00),Step=250ms(amplitude=0.00),Step=900ms(amplitude=1.00)] | original: [Step=0ms(amplitude=0.00),Step=900ms(amplitude=-1.00),Step=250ms(amplitude=0.00),Step=900ms(amplitude=-1.00),Step=250ms(amplitude=0.00),Step=900ms(amplitude=-1.00),Step=700ms(amplitude=0.00),Step=900ms(amplitude=-1.00),Step=250ms(amplitude=0.00),Step=900ms(amplitude=-1.00),Step=250ms(amplitude=0.00),Step=900ms(amplitude=-1.00)]"]
+OK  notification affichée 
+OK  un rappel ["12-25 10:32:12.068  2046  2046 I Retour  : signal 0, retard 6 ms","12-25 10:33:12.065  2046  2046 I Retour  : signal 1, retard 3 ms"]
+OK  texte du rappel 
+OK  pas de troisième signal 2
+
+# Réponse depuis la notification
+OK  bouton « On est remontés » 
+<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<map>
+    <long name="fini" value="1798194903795" />
+</map>
+OK  plus d'alarme ni de notification []
+OK  pas de rappel après la réponse 1
+OK  l'appli a compris la réponse {"at":0,"fini":0,"exacte":true,"vibreur":true}
+
+# Redémarrage du téléphone
+OK  alarme remise en place sans ouvrir l'appli ["      tag=*walarm*:io.github.sephirockdev.spotschasse.RETOUR","    tag=*walarm*:io.github.sephirockdev.spotschasse.RETOUR"]
+
+TOUT EST BON
