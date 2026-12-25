@@ -1917,6 +1917,19 @@
       cold ? 'bonnet, gants et veste imperméable' : 'coupe-vent', ...(w?.pr >= 0.2 && !cold ? ['cirés'] : []), ...(sunny ? ['casquette et crème solaire'] : []),
       cold ? 'goûter et boisson chaude' : 'goûter et eau', 'téléphone chargé'];
   }
+  // ce qu'on trouve, selon le sol et le mois (a à b : mois de présence près du bord ; crabes et crevettes passent l'hiver plus au large)
+  const FAM_VIE = {
+    rochers: [{ n: 'bigorneaux' }, { n: 'patelles' }, { n: 'anémones' }, { n: 'crabes verts', a: 4, b: 11 }, { n: 'crevettes roses', a: 5, b: 11, fermee: 7 }, { n: 'petits poissons', a: 4, b: 11 }],
+    sable: [{ n: 'coquillages vides' }, { n: 'tortillons de vers' }, { n: 'crevettes grises', ou: 'au bord de l\'eau', a: 4, b: 10 }],
+  };
+  function famVie(b, mo) {
+    const la = x => !x.a || (mo >= x.a && mo <= x.b), m = MOIS[mo - 1];
+    const ici = k => FAM_VIE[k].filter(la).map(x => x.n + (x.ou ? ' ' + x.ou : '') + (x.fermee && mo <= x.fermee ? ' (à relâcher jusqu\'à fin juillet)' : '')).join(', ');
+    const rares = [...(b.rochers ? FAM_VIE.rochers : []), ...FAM_VIE.sable].filter(x => !la(x)).map(x => x.n);
+    return `<h3>Ce qu'on y trouve en ${m}</h3><ul class="small fam-vie">${b.rochers ? `<li><b>Rochers et mares</b>, ${esc(b.rochers)} : ${esc(ici('rochers'))}.</li>` : ''}
+      <li><b>Sable</b> : ${esc(ici('sable'))}.</li>${rares.length ? `<li><b>Plus rares en ${m}</b>${mo <= 3 || mo >= 11 ? ', car plus au large l\'hiver' : ''} : ${esc(rares.join(', '))}.</li>` : ''}</ul>
+      <p class="small muted">D'après le type de sol et la saison, pas un relevé sur place.</p>`;
+  }
   function famDialog(id, t) {
     const b = famBeach(id); if (!b) return;
     const now = Date.now(), next = Core.famNext(b, now, 5);
@@ -1932,6 +1945,7 @@
       <div class="fam-map" aria-label="Carte de la plage : zone conseillée en vert, zones encerclées par la mer en rouge"></div>
       <p class="small fam-key"><i class="z"></i> où rester, à moins de 150 m du haut de plage${b.pieges.length ? '<br><i class="p"></i> la mer entoure ces endroits avant de les couvrir : n\'y allez pas' : ''}</p>
       <p>${esc(b.resume)}</p>
+      ${famVie(b, mo)}
       ${b.attention.length || (mo >= 5 && mo <= 10) ? `<div class="card warn-card"><b>Attention</b><ul>${b.attention.map(x => `<li>${esc(x)}</li>`).join('')}${mo >= 5 && mo <= 10 ? '<li>Des vives peuvent être enfouies dans le sable : jamais pieds nus. <a href="#" data-act="vive">En cas de piqûre</a></li>' : ''}</ul></div>` : ''}
       <p class="small">${b.acces ? esc(b.acces) + ' ' : ''}<span id="fam-osm">${famOsmLong(b)}</span></p>
       <div class="actions"><a class="btn primary" id="fam-itin" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${dest[0]},${dest[1]}">Itinéraire</a></div>
@@ -2066,7 +2080,7 @@
       <p><b>Visibilité estimée</b> : la base est la profondeur de Secchi mesurée par satellite (Copernicus Marine, couleur de l'eau, maille 1 km, sinon 4 km ; image de la veille, souvent masquée par les nuages), relevée pour chaque spot trois fois par jour par une tâche GitHub. Entre deux images, l'app la fait évoluer avec la houle des 72 h passées sur le spot (selon son exposition, sa profondeur et son fond), la pluie des 48 h, le coefficient et la saison du plancton. Un plongeur voit en général moins loin à l'horizontale que la profondeur de Secchi : l'app en compte ${fr1(Sat.k)} fois la valeur${Sat.kN ? `, d'après ${Sat.kN} de vos relevés` : ' par défaut, puis cale ce rapport sur vos relevés'}. Vos observations récentes (même spot ou spots voisins, sur 4 jours) corrigent ensuite l'estimation. Les mètres affichés restent une estimation. La couche « Transparence de l'eau (satellite) » montre l'image : jaune = eau claire, violet = eau trouble.</p>
       <p><b>Bande des 300 m</b> : la bande littorale se compte depuis le bord de l'eau ; les bateaux y sont limités à 5 nœuds. L'app calcule pour chaque spot la distance au bord de l'eau selon la hauteur de marée (trait de côte Shom et estran Litto3D) et la signale dans la fiche et le Conseil. Chenaux : balisage latéral et zones portuaires du Shom. Vérifiez les arrêtés du préfet maritime et les règlements de port.</p>
       <p><b>Quoi chasser</b> : tendances générales de présence près des côtes du Cotentin, croisées avec vos règles (tailles, périodes) et vos prises passées.</p>
-      <p><b>En famille</b> : 12 plages choisies pour leur pente douce et leur retour facile. La zone verte est la bande de moins de 150 m du haut de plage, découverte à une basse mer moyenne, d'où le chemin vers la terre ne descend jamais ; en rouge, les rochers et bancs de sable que la mer entoure avant de les couvrir (relief Litto3D, 2016-2018, maille 5 m : le sable a pu bouger). L'heure de remonter est celle de la basse mer, comme le recommandent les Sauveteurs en mer (SNSM). Météo : vert au-dessus de 8 °C ressentis, par vent faible et sans pluie ; ces seuils sont un choix de l'appli. Parkings, toilettes et jeux : © contributeurs OpenStreetMap. Interdictions permanentes de ramassage : ARS Normandie, bilan 2025.</p>
+      <p><b>En famille</b> : 12 plages choisies pour leur pente douce et leur retour facile. La zone verte est la bande de moins de 150 m du haut de plage, découverte à une basse mer moyenne, d'où le chemin vers la terre ne descend jamais ; en rouge, les rochers et bancs de sable que la mer entoure avant de les couvrir (relief Litto3D, 2016-2018, maille 5 m : le sable a pu bouger). L'heure de remonter est celle de la basse mer, comme le recommandent les Sauveteurs en mer (SNSM). Météo : vert au-dessus de 8 °C ressentis, par vent faible et sans pluie ; ces seuils sont un choix de l'appli. « Ce qu'on y trouve » est déduit du type de sol (relief, carte des fonds, photo aérienne) et de la saison, sans inventaire plage par plage. Parkings, toilettes et jeux : © contributeurs OpenStreetMap. Interdictions permanentes de ramassage : ARS Normandie, bilan 2025.</p>
       <p><b>Webcams</b> : liens vers des webcams publiques (Windy, Windfinder et autres sites), qui peuvent changer ou disparaître.</p>
       <p><b>Licences</b> : natures de fond, Litto3D, limite terre-mer, références altimétriques, réglementation © Shom, Licence Ouverte 2.0 ; épaves et câbles © Shom, CC BY-SA 4.0 ; atlas de courants et levés bathymétriques © Shom, Licence Ouverte 2.0 ; transparence satellite : E.U. Copernicus Marine Service Information ; balisage et zones portuaires © Shom (Licence Ouverte 2.0) ; accès © contributeurs OpenStreetMap (ODbL) ; fonds de carte © IGN, © contributeurs OpenStreetMap ; balisage © OpenSeaMap ; Leaflet (BSD-2).</p>
       <p class="muted">Ne pas utiliser pour la navigation. La réglementation (tailles, quotas, périodes, zones) évolue : vérifiez-la auprès de la DDTM de la Manche.</p>`;
