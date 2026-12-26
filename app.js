@@ -13,7 +13,7 @@
   const H = 3600000;
   const fr1 = v => (v == null || isNaN(v)) ? '–' : (Math.round(v * 10) / 10).toLocaleString('fr-FR');
   const fmtTime = ms => new Intl.DateTimeFormat('fr-FR', { timeZone: TZ, hour: '2-digit', minute: '2-digit' }).format(ms).replace(':', 'h');
-  const fmtDay = ms => new Intl.DateTimeFormat('fr-FR', { timeZone: TZ, weekday: 'long', day: 'numeric', month: 'long' }).format(ms);
+  const fmtDay = ms => new Intl.DateTimeFormat('fr-FR', { timeZone: TZ, weekday: 'long', day: 'numeric', month: 'long' }).format(ms).replace(/ 1 /, ' 1er ');
   const fmtDate = ms => new Intl.DateTimeFormat('fr-FR', { timeZone: TZ, day: '2-digit', month: '2-digit', year: 'numeric' }).format(ms);
   const fmtDT = ms => `${fmtDate(ms)} ${fmtTime(ms)}`;
   function tzOffset(ms) {
@@ -625,12 +625,15 @@
   }
 
   // ------------------------------------------------------------------ fiche spot
-  // cantonnements à crustacés cités par l'arrêté n°116/2026 (article 7), limites introuvables : spots marqués par pipeline/cantonnements.py
-  const CANTON = { cosqueville: ['Cosqueville', '18 mai 1965'], quineville: ['Quinéville', '5 février 1980'] };
+  // cantonnements à crustacés aux limites introuvables ou imprécises : spots marqués par pipeline/cantonnements.py
+  const CANTON_LARGE = (lieu, date) => `Un cantonnement à crustacés existe au large de ${lieu} (arrêté du ${date}, toujours applicable). La pêche sous-marine y est interdite. Ses limites restent introuvables en ligne : ce spot est peut-être dedans.`;
+  const CANTON = {
+    cosqueville: CANTON_LARGE('Cosqueville', '18 mai 1965'), quineville: CANTON_LARGE('Quinéville', '5 février 1980'),
+    dielette: 'Un cantonnement à crustacés entoure la centrale de Flamanville, jusqu\'à la bouée cardinale ouest (arrêté du 16 novembre 1999). La pêche sous-marine y est interdite d\'après la FNPSA. Ses limites près de la côte sont imprécises : ce spot est peut-être dedans.',
+  };
   function cantonHtml(p) {
     const c = CANTON[p.canton]; if (!c) return '';
-    return `<div class="card warn-card" id="canton-card"><b>À vérifier avant d'y aller</b><br>Un cantonnement à crustacés existe au large de ${c[0]} (arrêté du ${c[1]}, toujours applicable). La pêche sous-marine y est interdite.
-      Ses limites exactes n'ont pas été trouvées : ce spot est peut-être dedans. Demandez-les à la DDTM de la Manche : <a href="tel:+33250791500">02&nbsp;50&nbsp;79&nbsp;15&nbsp;00</a>.</div>`;
+    return `<div class="card warn-card" id="canton-card"><b>À vérifier avant d'y aller</b><br>${esc(c)} Limites à demander à la DDTM de la Manche : <a href="tel:+33250791500">02&nbsp;50&nbsp;79&nbsp;15&nbsp;00</a>.</div>`;
   }
   function closeSheet() { $('#sheet').classList.add('hidden'); $('#v-carte').classList.remove('sheet-open'); accessLayer?.clearLayers(); }
   function openSheet(html) {
@@ -1244,7 +1247,7 @@
   }
   function spotName(id) {
     if (!id) return '';
-    return S.byId.get(id)?.properties.name || S.myspots.find(x => x.id === id)?.name || '';
+    return S.byId.get(id)?.properties.name || S.myspots.find(x => x.id === id)?.name || S.retires?.[id] || '';
   }
   function nearestSpotId(lat, lon) {
     let best = null, bd = 400;
@@ -1893,17 +1896,19 @@
     return [w.tf != null ? `ressenti ${Math.round(w.tf)} °C` : '', `vent ${Math.round(w.ws)} km/h ${dirName(w.wd)}${w.shelter ? ' (abrité)' : ''}`,
       w.pr == null ? '' : w.pr >= 1 ? 'pluie' : w.pr >= 0.2 ? 'un peu de pluie' : 'sec', w.hs != null && w.hs >= 0.5 ? `vagues ≈ ${fr1(w.hs)} m` : ''].filter(Boolean).join(' · ');
   }
-  const famRow = s => `<button class="fam-row" type="button" data-fam="${esc(s.b.id)}" data-t="${s.ret}"><i class="vdot" style="background:${s.v.color}"></i>
+  const famRow = s => `<button class="fam-row" type="button" data-fam="${esc(s.b.id)}" data-t="${s.ret}">${s.v.lv != null ? `<i class="vdot" style="background:${s.v.color}"></i>` : ''}
       <b>${fmtTime(s.arr)} → ${fmtTime(s.ret)}</b><span class="grow">${esc(s.b.nom)}${s.small ? ' <span class="small muted">(peu de plage)</span>' : ''}</span><span class="small muted">${famKm(s.b)}</span></button>`;
+  function famWxWait(t) { // pas de prévision pour cette date : jour où elle arrive
+    const d = t - (Core.WX_LOAD - 1) * 24 * H;
+    return d > Date.now() ? `Pas encore de météo : elle arrive le ${fmtDay(d)}.` : 'Météo indisponible pour l\'instant.';
+  }
   function famDraw() {
     if (!Fam.data) return;
     const D = Core.famDates(Fam.data.plages, Date.now(), Fam.n, homeKm), N = 3;
-    let told = false;
-    $('#fa-dates').innerHTML = D.map((d, i) => {
+    $('#fa-dates').innerHTML = D.map(d => {
       const s = d.items[0], all = Fam.open.has(d.day), rest = d.items.length - N;
-      const later = s.v.lv == null && !told && Wx.data ? (told = true, `<p class="small muted">${i ? 'Ensuite, seulement la marée : la' : 'La'} météo s'affiche 7 jours avant.</p>`) : '';
-      return `${later}<div class="card fam-day"><div><b>${esc(famDayName(s.ret))}</b>${s.coef >= 95 ? ' <span class="tag warn">grande marée</span>' : ''}</div>
-        ${s.v.lv != null ? `<div class="small"><b>${esc(cap(s.v.label))}</b> · ${esc(famWxText(s.wx))}</div>` : ''}
+      return `<div class="card fam-day"><div><b>${esc(famDayName(s.ret))}</b>${s.coef >= 95 ? ' <span class="tag warn">grande marée</span>' : ''}</div>
+        ${s.v.lv != null ? `<div class="small"><b>${esc(cap(s.v.label))}</b> · ${esc(famWxText(s.wx))}</div>` : Wx.data ? `<div class="small muted">${famWxWait(s.ret)}</div>` : ''}
         ${(all ? d.items : d.items.slice(0, N)).map(famRow).join('')}
         ${!all && rest > 0 ? `<button class="btn link small" type="button" data-open="${d.day}">${rest > 1 ? `Voir les ${rest} autres plages` : 'Voir l\'autre plage'}</button>` : ''}</div>`;
     }).join('') || '<p>Aucune date trouvée.</p>';
@@ -2011,7 +2016,7 @@
       ${s ? `<div class="card attime"><b>${esc(famDayName(s.ret))}</b>
         <div class="fam-h"><div><span>On arrive</span><b>${fmtTime(s.arr)}</b></div><div><span>On remonte</span><b>${fmtTime(s.ret)}</b></div></div>
         <p class="small">Mer au plus bas vers ${fmtTime(s.t)} (${fr1(s.h)} m, coef. ${s.coef ?? '–'})${s.sea != null ? `, à environ ${s.sea} m du haut de plage` : ''}. Ensuite elle revient.${s.arr < now ? ` <b>Il reste ${fmtDur(s.ret - now)}.</b>` : ''}</p>
-        <p class="small">${s.v.lv != null ? `<i class="vdot" style="background:${s.v.color}"></i> <b>${esc(cap(s.v.label))}</b> · ${esc(famWxText(s.wx))}` : '<span class="muted">La météo s\'affichera 7 jours avant.</span>'}</p>
+        <p class="small">${s.v.lv != null ? `<i class="vdot" style="background:${s.v.color}"></i> <b>${esc(cap(s.v.label))}</b> · ${esc(famWxText(s.wx))}` : `<span class="muted">${famWxWait(s.ret)}</span>`}</p>
         <div id="fam-arm"></div></div>` : '<p>Pas de créneau dans les prochains mois.</p>'}
       <div class="fam-map" aria-label="Carte de la plage : zone conseillée en vert, zones encerclées par la mer en rouge"></div>
       <p class="small fam-key"><i class="z"></i> où rester, à moins de 150 m du haut de plage${s?.coef >= Core.FAM.grande && b.baszone ? '<br><i class="c"></i> bas de plage découvert ce jour-là, retour direct : couteaux' : ''}${b.pieges.length ? '<br><i class="p"></i> la mer entoure ces endroits avant de les couvrir : n\'y allez pas' : ''}</p>
@@ -2143,9 +2148,9 @@
     renderBackupStatus(); renderOfflineList(); renderReliability();
     $('#s-rules').value = JSON.stringify(S.rules, null, 1);
     $('#s-about').innerHTML = `
-      <p><b>Spots</b> : générés automatiquement en croisant la carte des natures de fond au 1/50 000 et le relief Litto3D Normandie (lidar 2016-2018, maille 5 m) du Shom. Saint-Jacques = fond meuble peu accidenté de 0,5 à 14 m sous le zéro ; homard = roche accidentée de 0 à 10 m ; poisson = roche avec relief de 1 à 15 m. Les zones de cultures marines (+150 m), la rade de Cherbourg, les passes, les cantonnements et les zones où la pêche ou la plongée sont interdites sont exclues. Deux cantonnements à crustacés, au large de Cosqueville et de Quinéville, manquent dans les données du Shom et leurs limites n'ont pas été trouvées : leurs spots restent affichés avec un avertissement, et leur note est divisée par deux. Un trait pointillé signale un fond déduit seulement du relief, à vérifier en plongée. Zone couverte : de Saint-Germain-sur-Ay (havre compris) à Barfleur puis jusqu'à la baie des Veys (Utah Beach, pointe de Brévands) et aux îles Saint-Marcouf ; les eaux de Jersey (Écréhou) et la côte du Calvados ne sont pas couvertes. Sur la côte ouest et vers Saint-Marcouf, le relief laser est plus lisse et les rides de sable sont écartées : vérifiez sur place.</p>
+      <p><b>Spots</b> : générés automatiquement en croisant la carte des natures de fond au 1/50 000 et le relief Litto3D Normandie (lidar 2016-2018, maille 5 m) du Shom. Saint-Jacques = fond meuble peu accidenté de 0,5 à 14 m sous le zéro ; homard = roche accidentée de 0 à 10 m ; poisson = roche avec relief de 1 à 15 m. Les zones de cultures marines (+150 m), la rade de Cherbourg, les passes, les cantonnements et les zones où la pêche ou la plongée sont interdites sont exclues. Il est aussi interdit de naviguer à moins de 50 m des digues et des forts de Cherbourg (arrêté n° 09 du 28 février 2019) : aucun spot n'y déborde. Trois cantonnements à crustacés, au large de Cosqueville et de Quinéville et autour de la centrale de Flamanville, manquent dans les données du Shom et leurs limites restent introuvables ou imprécises : leurs spots restent affichés avec un avertissement, et leur note est divisée par deux. Un trait pointillé signale un fond déduit seulement du relief, à vérifier en plongée. Zone couverte : de Saint-Germain-sur-Ay (havre compris) à Barfleur puis jusqu'à la baie des Veys (Utah Beach, pointe de Brévands) et aux îles Saint-Marcouf ; les eaux de Jersey (Écréhou) et la côte du Calvados ne sont pas couvertes. Sur la côte ouest et vers Saint-Marcouf, le relief laser est plus lisse et les rides de sable sont écartées : vérifiez sur place.</p>
       <p><b>Marée</b> : prédictions calculées à partir de trois ans d'observations des marégraphes de Cherbourg, Diélette et Brest (Shom, réseau REFMAR), et des corrections de ports rattachés pour Omonville, Barfleur, Saint-Vaast, Carteret, Portbail, Saint-Germain-sur-Ay, les îles Saint-Marcouf et la baie des Veys (ces six-là calées sur les prédictions publiées du Shom : écart médian de quelques minutes et de moins de 10 cm). Écart typique de quelques minutes et ±15 cm avec l'annuaire officiel ; Goury est approximatif. Valable jusqu'à fin 2029. ${esc(Tides.note)}</p>
-      <p><b>Météo</b> : modèles de Météo-France (AROME à 2 jours, puis ARPEGE jusqu'à 4 jours), complétés par le modèle européen ECMWF jusqu'à 7 jours, et modèles de vagues, via Open-Meteo. Au-delà de 2 à 3 jours, la prévision devient nettement moins sûre.</p>
+      <p><b>Météo</b> : modèles de Météo-France (AROME à 2 jours, puis ARPEGE jusqu'à 4 jours), complétés au-delà par le modèle européen ECMWF, et modèles de vagues, via Open-Meteo. Au-delà de 2 à 3 jours, la prévision devient nettement moins sûre.</p>
       <p><b>Courants</b> : atlas de courants de marée 2D du Shom (Manche, maille 2 km, pleine mer de Cherbourg ± 6 h, coefficients 45 et 95 interpolés), ramené sur chaque spot à la vitesse maximale Shom de l'endroit. Près de la côte, la renverse arrive souvent un peu plus tôt qu'au large.</p>
       <p><b>Profondeur au doigt</b> : relevé laser Litto3D (2016-2018) en priorité ; ailleurs, dans le Nord-Cotentin, sondes des levés bathymétriques du Shom (1900-2019), recalées sur Litto3D et indiquées comme moins précises. Sur la côte ouest au sud de Flamanville et sur la côte est au sud de Quinéville, seul le relevé laser est utilisé (pas de donnée là où le laser n'a pas porté, au large de Ravenoville par exemple). Aux îles Saint-Marcouf et à Saint-Germain-sur-Ay, le zéro des cartes est estimé d'après les ports voisins (±20 cm). Comparées aux levés récents du Shom, les profondeurs de l'app s'écartent typiquement de 20 à 40 cm (jusqu'à 0,7 m vers Barfleur).</p>
       <p><b>Accès</b> : plages, cales, parkings, toilettes, douches et points d'eau d'OpenStreetMap (© contributeurs OpenStreetMap, ODbL).</p>
@@ -2954,7 +2959,7 @@
     try { Cur.init(currents); CurAnim.layer?.draw(); } catch (e) { console.warn('courants', e); }
     fetch('data/webcams.json').then(r => r.json()).then(j => { S.webcams = j.webcams || []; }).catch(() => { });
     Depth.init();
-    S.spots = spots.features;
+    S.spots = spots.features; S.retires = spots.meta?.retires || {};   // spots supprimés : leur nom reste lisible dans le carnet
     for (const f of S.spots) { f.properties.sector = sectorOf(f.properties.lat, f.properties.lon); S.byId.set(f.properties.id, f); }
     zonesLayer.addData(zones); epavesLayer.addData(epaves); cablesLayer.addData(cables);
     buildFilters(); refreshSpots(); renderMySpots(); renderTracks(); fillDays(); renderCurrent();

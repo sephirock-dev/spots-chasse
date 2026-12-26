@@ -230,6 +230,7 @@
     return lat >= 49.685 ? 'gatt' : 'vaast';
   }
   const WX_MODELS = ['meteofrance_seamless', 'ecmwf_ifs025'], WX_DAYS = 7;
+  const WX_LOAD = WX_DAYS + 2; // jours demandés : aujourd'hui en heure GMT (encore hier jusqu'à 1 h ou 2 h du matin), puis 7 jours entiers
   const Wx = {
     data: null, at: 0,
     load(force) {
@@ -239,9 +240,9 @@
     },
     async _load() {
       const lat = SECTORS.map(s => s.lat).join(','), lon = SECTORS.map(s => s.lon).join(',');
-      // Météo-France (AROME puis ARPEGE, environ 4 jours), complété par ECMWF au-delà : prévisions sur 7 jours
-      const fu = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=wind_speed_10m,wind_direction_10m,wind_gusts_10m,precipitation,temperature_2m,weather_code&daily=sunrise,sunset&models=${WX_MODELS.join(',')}&timezone=GMT&timeformat=unixtime&past_days=6&forecast_days=${WX_DAYS}&wind_speed_unit=kmh`;
-      const mu = `https://marine-api.open-meteo.com/v1/marine?latitude=${lat}&longitude=${lon}&hourly=wave_height,wave_direction,wave_period,sea_surface_temperature&timezone=GMT&timeformat=unixtime&past_days=7&forecast_days=${WX_DAYS}`;
+      // Météo-France (AROME puis ARPEGE, environ 4 jours), complété par ECMWF au-delà
+      const fu = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=wind_speed_10m,wind_direction_10m,wind_gusts_10m,precipitation,temperature_2m,weather_code&daily=sunrise,sunset&models=${WX_MODELS.join(',')}&timezone=GMT&timeformat=unixtime&past_days=6&forecast_days=${WX_LOAD}&wind_speed_unit=kmh`;
+      const mu = `https://marine-api.open-meteo.com/v1/marine?latitude=${lat}&longitude=${lon}&hourly=wave_height,wave_direction,wave_period,sea_surface_temperature&timezone=GMT&timeformat=unixtime&past_days=7&forecast_days=${WX_LOAD}`;
       const pick = (h, k) => { // variable d'un modèle, ou fusion des modèles demandés (le premier qui a une valeur)
         if (!h) return [];
         if (h[k]) return h[k];
@@ -685,6 +686,6 @@
 
   G.Core = { getJSON, clamp, TZ, H, fr1, tzOffset, ymd, midnight, mmdd, fmtTime, haversine, DIRS16, DIRS8, dirName, LEVEL, LV_ORDER, TYPE_LABEL,
     Tides, Cur, SECTORS, sectorOf, Wx, openness, exposureText, currentText, VIS_CAT, visCat, visToIdx, ageText, nearbyObs, visiAt, LV, scoreAt,
-    dayBest, weekendDays, weekendSummary, summaryText, visiModel, Sat, idxToVis, visTxt, edgeAt, GREEN, ORANGE, verdict, daysStrip, greenSlots, greenText, dayLabel, weekday, WX_DAYS, notifWeekend, notifGreen, notifData, sunTimes,
+    dayBest, weekendDays, weekendSummary, summaryText, visiModel, Sat, idxToVis, visTxt, edgeAt, GREEN, ORANGE, verdict, daysStrip, greenSlots, greenText, dayLabel, weekday, WX_DAYS, WX_LOAD, notifWeekend, notifGreen, notifData, sunTimes,
     FAM, feels, famSea, famWx, famVerdict, famSlot, famDates, famNext };
 })();
