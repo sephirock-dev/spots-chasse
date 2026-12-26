@@ -1,0 +1,32 @@
+OCEANCOLOUR_ATL_BGC_L3_NRT_009_111 : 1 couche(s) ZSD : cmems_obs-oc_atl_bgc-transp_nrt_l3-multi-1km_P1D_202311
+OCEANCOLOUR_ATL_BGC_L4_NRT_009_116 : 0 couche(s) ZSD : 
+OCEANCOLOUR_GLO_BGC_L3_NRT_009_101 : 1 couche(s) ZSD : cmems_obs-oc_glo_bgc-transp_nrt_l3-multi-4km_P1D_202311
+OCEANCOLOUR_GLO_BGC_L4_NRT_009_102 : 2 couche(s) ZSD : cmems_obs-oc_glo_bgc-transp_nrt_l4-gapfree-multi-4km_P1D_202311, cmems_obs-oc_glo_bgc-transp_nrt_l4-multi-4km_P1M_202311
+Couche OCEANCOLOUR_ATL_BGC_L3_NRT_009_111/cmems_obs-oc_atl_bgc-transp_nrt_l3-multi-1km_P1D_202311/ZSD | jours : 2026-12-25, 2026-12-24, 2026-12-23, 2026-12-22, 2026-12-21, 2026-12-20
+  style cmap:gray,range:0/30 | légende {'valueMin': 0, 'valueMax': 30, 'logScale': False, 'units': 'm', 'cmapName': 'gray', 'clamp': True}
+   2026-12-25 : 15 tuiles, aucun pixel valide (nuages)
+   2026-12-24 : 16 tuiles, aucun pixel valide (nuages)
+    étalonnage sur 23 pixels (gris 23-76, 3.5-10.2 m) : écart type 0.05 m, max 0.12 m
+   2026-12-23 : 16 tuiles, 296581 pixels valides (médiane 7.3 m)
+   2026-12-22 : 16 tuiles, 266265 pixels valides (médiane 7.7 m)
+   2026-12-21 : 16 tuiles, aucun pixel valide (nuages)
+   2026-12-20 : 16 tuiles, 290574 pixels valides (médiane 8.4 m)
+Couche OCEANCOLOUR_GLO_BGC_L3_NRT_009_101/cmems_obs-oc_glo_bgc-transp_nrt_l3-multi-4km_P1D_202311/ZSD | jours : 2026-12-24, 2026-12-23, 2026-12-22, 2026-12-21, 2026-12-20, 2026-12-19
+  style cmap:gray,range:0/30 | légende {'valueMin': 0, 'valueMax': 30, 'logScale': False, 'units': 'm', 'cmapName': 'gray', 'clamp': True}
+   2026-12-24 : 16 tuiles, aucun pixel valide (nuages)
+    étalonnage sur 21 pixels (gris 21-79, 3.3-10.7 m) : écart type 0.04 m, max 0.10 m
+   2026-12-23 : 16 tuiles, 370844 pixels valides (médiane 7.3 m)
+   2026-12-22 : 16 tuiles, 405165 pixels valides (médiane 8.1 m)
+   2026-12-21 : 16 tuiles, aucun pixel valide (nuages)
+   2026-12-20 : 16 tuiles, 387570 pixels valides (médiane 8.7 m)
+   2026-12-19 : 16 tuiles, 531996 pixels valides (médiane 7.7 m)
+Couche OCEANCOLOUR_GLO_BGC_L4_NRT_009_102/cmems_obs-oc_glo_bgc-transp_nrt_l4-gapfree-multi-4km_P1D_202311/ZSD | jours : 2026-12-24, 2026-12-23, 2026-12-22, 2026-12-21, 2026-12-20, 2026-12-19
+  style cmap:gray,range:0/30 | légende {'valueMin': 0, 'valueMax': 30, 'logScale': False, 'units': 'm', 'cmapName': 'gray', 'clamp': True}
+    étalonnage sur 22 pixels (gris 26-74, 3.3-10.0 m) : écart type 0.09 m, max 0.28 m
+   2026-12-24 : 16 tuiles, 555207 pixels valides (médiane 7.5 m)
+   2026-12-23 : 16 tuiles, 555207 pixels valides (médiane 7.5 m)
+   2026-12-22 : 16 tuiles, 555207 pixels valides (médiane 8.0 m)
+   2026-12-21 : 16 tuiles, 555207 pixels valides (médiane 8.9 m)
+   2026-12-20 : 16 tuiles, 555207 pixels valides (médiane 8.9 m)
+   2026-12-19 : 16 tuiles, 555207 pixels valides (médiane 7.8 m)
+Spots avec une valeur : {'spots': 2863, 'fin': 0, 'comble': 2863} | durée 159 s
