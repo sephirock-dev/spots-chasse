@@ -25,10 +25,12 @@ def r6(o):
     return o
 RESTRN = {'1': 'mouillage interdit', '2': 'mouillage réglementé', '3': 'pêche interdite', '4': 'pêche réglementée',
           '7': 'accès interdit', '8': 'accès réglementé', '11': 'plongée interdite', '12': 'plongée réglementée', '27': 'vitesse limitée'}
+# 100 m : arrêté n° 15/1964 (pêche sous-marine en Normandie), distance lue sur calvados.gouv.fr ; 3 m : arrêté n° 116/2026, article 7
+PARC = "Pêche sous-marine interdite à moins de 100 m. À pied, pas de coquillage de l'espèce élevée à moins de 3 m."
 zones = []
 for f in feats('marcul.json') + feats('marcul_pt.json'):
     zones.append({'type': 'Feature', 'geometry': r6(f['geometry']) if f['geometry']['type'] != 'Point' else f['geometry'],
-                  'properties': {'kind': 'culture', 'label': 'Culture marine – chasse interdite à proximité'}})
+                  'properties': {'kind': 'culture', 'label': 'Culture marine', 'info': PARC}})
 for f in feats('resare.json'):
     p = f['properties']
     codes = [c for c in (p.get('restrn') or '').split(',') if c]

@@ -102,16 +102,17 @@
   const kvSet = (k, v) => DB.put('kv', { k, v });
 
   // ------------------------------------------------------------------ règles de pêche (modifiables)
-  // Pêche de loisir dans la Manche, vérifiée le 21/12/2026 : tailles (arrêté du 26/10/2012 modifié le 6/1/2026),
-  // périodes et quantités par jour (arrêté préfectoral Manche n°116/2026), bar et lieu jaune (règles 2026), marquage (arrêté du 17/5/2011 modifié).
-  const RULES_CHECKED = '2026-12-21';
+  // Pêche de loisir dans la Manche. Périodes, quantités par jour et outils : arrêté préfectoral n°116/2026 du 30/6/2026, texte signé
+  // relu le 26/12/2026 (annexe II ; `outils`, ou `outils_pied` pour les crustacés pris à la main en apnée : engins permis, sans le casier à seiche pour le poulpe, que l'annexe I réserve à la seiche).
+  // Tailles : arrêté du 26/10/2012 modifié le 6/1/2026. Bar et lieu jaune (règles 2026), marquage (arrêté du 17/5/2011 modifié) : vérifiés le 21/12/2026.
+  const RULES_CHECKED = '2026-12-26';
   const DEFAULT_RULES = [
-    { id: 'sj', nom: 'Coquille Saint-Jacques', taille_min_cm: 11, quota_jour: 30, ouverture: '10-01', fermeture: '05-14', note: 'Quota par pêcheur, pied et apnée cumulés.' },
-    { id: 'ormeau', nom: 'Ormeau', taille_min_cm: 9, quota_jour: 12, ouverture: '09-16', fermeture: '04-30', note: 'À pied seulement, la tête hors de l\'eau, aux marées de coefficient 100 ou plus. Pêche sous-marine interdite.' },
-    { id: 'homard', nom: 'Homard', taille_min_cm: 9, mesure: 'carapace', quota_jour: 2, marquage: true, note: 'En apnée : à la main, 2 par jour. À pied : 4 par jour.' },
-    { id: 'tourteau', nom: 'Tourteau', taille_min_cm: 15, mesure: 'largeur', quota_jour: 10, note: 'En apnée : à la main uniquement.' },
-    { id: 'araignee', nom: 'Araignée', taille_min_cm: 12, mesure: 'carapace', quota_jour: 20, note: 'En apnée : à la main uniquement.' },
-    { id: 'etrille', nom: 'Étrille', taille_min_cm: 6.5, mesure: 'largeur', quota_jour: 40, note: 'En apnée : à la main uniquement.' },
+    { id: 'sj', nom: 'Coquille Saint-Jacques', taille_min_cm: 11, quota_jour: 30, ouverture: '10-01', fermeture: '05-14', outils: 'couteau, croc, épuisette', note: 'Quota par pêcheur, pied et apnée cumulés. À rapporter entières : les décortiquer sur place est interdit.' },
+    { id: 'ormeau', nom: 'Ormeau', taille_min_cm: 9, quota_jour: 12, ouverture: '09-16', fermeture: '04-30', outils: 'couteau, croc', note: 'À pied seulement, la tête hors de l\'eau, aux marées de coefficient 100 ou plus. Pêche sous-marine interdite.' },
+    { id: 'homard', nom: 'Homard', taille_min_cm: 9, mesure: 'carapace', quota_jour: 2, marquage: true, outils_pied: 'balance, croc, épuisette, gaffe', note: 'En apnée : à la main, 2 par jour. À pied : 4 par jour.' },
+    { id: 'tourteau', nom: 'Tourteau', taille_min_cm: 15, mesure: 'largeur', quota_jour: 10, outils_pied: 'balance, croc, épuisette, gaffe', note: 'En apnée : à la main uniquement.' },
+    { id: 'araignee', nom: 'Araignée', taille_min_cm: 12, mesure: 'carapace', quota_jour: 20, outils_pied: 'balance, croc, épuisette, gaffe', note: 'En apnée : à la main uniquement.' },
+    { id: 'etrille', nom: 'Étrille', taille_min_cm: 6.5, mesure: 'largeur', quota_jour: 40, outils_pied: 'balance, croc, épuisette', note: 'En apnée : à la main uniquement.' },
     { id: 'bar', nom: 'Bar', taille_min_cm: 42, quota_jour: 3, fermeture_debut: '02-01', fermeture_fin: '03-31', marquage: true, recfishing: true, note: 'Du 1er février au 31 mars, seul le pêcher-relâcher à la ligne est permis : aucun bar gardé.' },
     { id: 'lieu', nom: 'Lieu jaune', taille_min_cm: 42, quota_jour: 2, fermeture_debut: '01-01', fermeture_fin: '04-30', marquage: true, recfishing: true, note: 'Pêcher-relâcher interdit toute l\'année.' },
     { id: 'vieille', nom: 'Vieille', taille_min_cm: null, quota_jour: null, note: 'Pas de taille minimale légale.' },
@@ -123,19 +124,19 @@
     { id: 'sole', nom: 'Sole', taille_min_cm: 25, quota_jour: null, marquage: true },
     { id: 'turbot', nom: 'Turbot', taille_min_cm: 30, quota_jour: null, note: 'Barbue : 30 cm aussi.' },
     { id: 'rouget', nom: 'Rouget barbet', taille_min_cm: 15, quota_jour: null },
-    { id: 'seiche', nom: 'Seiche', taille_min_cm: null, quota_jour: null, note: 'Consommation familiale. Engins prévus : épuisette, fourche, ligne, piquot, casier.' },
-    { id: 'poulpe', nom: 'Poulpe', taille_min_cm: null, poids_min_g: 750, quota_jour: null, note: 'Consommation familiale. Engins prévus : croc, épuisette, fourche, ligne, piquot, casier à seiche.' },
-    // pêche à pied, vérifiée le 25/12/2026 (arrêté n°116/2026, lu sur pecheapied-loisir.fr et monestran.fr)
-    { id: 'coque', nom: 'Coque', taille_min_cm: 2.7, quota_jour: 500, pied: true, note: 'Baie des Veys : seulement quand le gisement est ouvert.' },
-    { id: 'palourde', nom: 'Palourde', taille_min_cm: 4, quota_jour: 100, pied: true, note: 'Palourdes européennes et japonaises comptées ensemble.' },
-    { id: 'couteau', nom: 'Couteau', taille_min_cm: 10, quota_jour: null, pied: true, note: 'Consommation familiale.' },
-    { id: 'moule', nom: 'Moule', taille_min_cm: 4, quota_jour: null, quota_txt: '5 litres', pied: true, note: 'Moulière de Barfleur fermée.' },
-    { id: 'huitre', nom: 'Huître creuse', taille_min_cm: 5, quota_jour: 72, ouverture: '09-01', fermeture: '04-30', pied: true, note: 'Huître plate : 6 cm, 40 par jour, mêmes dates.' },
-    { id: 'bigorneau', nom: 'Bigorneau', taille_min_cm: null, quota_jour: null, pied: true, note: 'Consommation familiale, à la main seulement.' },
-    { id: 'patelle', nom: 'Patelle', taille_min_cm: null, quota_jour: null, taille_txt: 'Ni taille ni quantité trouvées dans les textes consultés', pied: true, note: 'Consommation familiale.' },
-    { id: 'bouquet', nom: 'Bouquet', taille_min_cm: 5, quota_jour: null, quota_txt: '5 litres', ouverture: '07-01', fermeture: '02-28', pied: true, note: 'En juillet, les femelles qui portent des œufs sont à relâcher.' },
-    { id: 'crevette_grise', nom: 'Crevette grise', taille_min_cm: 3, quota_jour: null, quota_txt: '5 litres', pied: true },
-    { id: 'crabe_vert', nom: 'Crabe vert', taille_min_cm: null, quota_jour: 20, pied: true },
+    { id: 'seiche', nom: 'Seiche', taille_min_cm: null, quota_jour: null, outils: 'épuisette, fourche, ligne, piquot, casier à seiche (du 15 mars au 30 juin)', note: 'Consommation familiale. Pas de fusil-harpon : il est réservé aux poissons.' },
+    { id: 'poulpe', nom: 'Poulpe', taille_min_cm: null, poids_min_g: 750, quota_jour: null, outils: 'croc, épuisette, fourche, ligne, piquot', note: 'Consommation familiale. Pas de fusil-harpon : il est réservé aux poissons.' },
+    // pêche à pied
+    { id: 'coque', nom: 'Coque', taille_min_cm: 2.7, quota_jour: 500, pied: true, outils: 'couteau, griffe à dents, pelle triangulaire, piquot, râteau', note: 'Baie des Veys : seulement quand le gisement est ouvert.' },
+    { id: 'palourde', nom: 'Palourde', taille_min_cm: 4, quota_jour: 100, pied: true, outils: 'couteau, griffe à dents, pelle triangulaire, piquot, râteau', note: 'Palourdes européennes et japonaises comptées ensemble.' },
+    { id: 'couteau', nom: 'Couteau', taille_min_cm: 10, quota_jour: null, pied: true, outils: 'fourche, pelle triangulaire, piquot', note: 'Consommation familiale.' },
+    { id: 'moule', nom: 'Moule', taille_min_cm: 4, quota_jour: null, quota_txt: '5 litres', pied: true, outils: 'couteau', note: 'Moulière de Barfleur fermée.' },
+    { id: 'huitre', nom: 'Huître creuse', taille_min_cm: 5, quota_jour: 72, ouverture: '09-01', fermeture: '04-30', pied: true, outils: 'couteau, croc, détroqueur', note: 'Huître plate : 6 cm, 40 par jour, mêmes dates.' },
+    { id: 'bigorneau', nom: 'Bigorneau', taille_min_cm: null, quota_jour: null, pied: true, note: 'L\'arrêté ne le cite pas : ni quantité ni outil prévus, donc à la main, pour la table familiale.' },
+    { id: 'patelle', nom: 'Patelle', taille_min_cm: null, quota_jour: null, pied: true, note: 'L\'arrêté ne la cite pas : ni quantité ni outil prévus, donc à la main, pour la table familiale.' },
+    { id: 'bouquet', nom: 'Bouquet', taille_min_cm: 5, quota_jour: null, quota_txt: '5 litres', ouverture: '07-01', fermeture: '02-28', pied: true, outils: 'épuisette ou autre filet sur cadre, balance, casier à bouquet', note: 'En juillet, les femelles qui portent des œufs sont à relâcher.' },
+    { id: 'crevette_grise', nom: 'Crevette grise', taille_min_cm: 3, quota_jour: null, quota_txt: '5 litres', pied: true, outils: 'épuisette ou autre filet sur cadre' },
+    { id: 'crabe_vert', nom: 'Crabe vert', taille_min_cm: null, quota_jour: 20, pied: true, outils: 'balance, croc, épuisette, gaffe' },
     { id: 'autre', nom: 'Autre', taille_min_cm: null, quota_jour: null },
   ];
   // règles enregistrées : celles d'avant la vérification sont remplacées, les espèces ajoutées à la main sont gardées
@@ -552,6 +553,7 @@
 
   function initMap() {
     map = L.map('map', { zoomControl: false, preferCanvas: true, tapHold: true });
+    L.Popup.mergeOptions({ autoPanPaddingTopLeft: L.point(10, 170) });   // une bulle ne s'ouvre pas sous la barre de marée
     let view = null;
     try { view = JSON.parse(localStorage.getItem('view') || 'null'); } catch { }
     if (view) map.setView([view.lat, view.lng], view.z); else map.fitBounds([[49.53, -1.98], [49.75, -1.20]]);
@@ -565,8 +567,9 @@
     });
     mySpotsLayer = L.layerGroup();
     zonesLayer = L.geoJSON(null, {
-      style: f => ({ color: f.properties.kind === 'interdit' || f.properties.kind === 'culture' ? '#c92a2a' : '#9c36b5', weight: 1.5, dashArray: f.properties.kind === 'info' ? '6 6' : null, fillOpacity: f.properties.kind === 'info' ? 0.03 : 0.18 }),
-      pointToLayer: (f, ll) => L.circleMarker(ll, { radius: 7, color: '#c92a2a', fillOpacity: 0.4 }),
+      style: f => f.properties.kind === 'averifier' ? { color: '#c92a2a', weight: 2.5, dashArray: '3 9', fill: false } : ({ color: f.properties.kind === 'interdit' || f.properties.kind === 'culture' ? '#c92a2a' : '#9c36b5', weight: 1.5, dashArray: f.properties.kind === 'info' ? '6 6' : null, fillOpacity: f.properties.kind === 'info' ? 0.03 : 0.18 }),
+      pointToLayer: (f, ll) => f.properties.kind === 'averifier' ? L.marker(ll, { icon: L.divIcon({ className: 'zone-q', html: '?', iconSize: [30, 30] }), title: f.properties.label })
+        : L.circleMarker(ll, { radius: 7, color: '#c92a2a', fillOpacity: 0.4 }),
       onEachFeature: (f, layer) => layer.bindPopup(`<b>${esc(f.properties.label)}</b>${f.properties.info ? `<br>${esc(f.properties.info)}` : ''}`),
     });
     epavesLayer = L.geoJSON(null, {
@@ -622,6 +625,13 @@
   }
 
   // ------------------------------------------------------------------ fiche spot
+  // cantonnements à crustacés cités par l'arrêté n°116/2026 (article 7), limites introuvables : spots marqués par pipeline/cantonnements.py
+  const CANTON = { cosqueville: ['Cosqueville', '18 mai 1965'], quineville: ['Quinéville', '5 février 1980'] };
+  function cantonHtml(p) {
+    const c = CANTON[p.canton]; if (!c) return '';
+    return `<div class="card warn-card" id="canton-card"><b>À vérifier avant d'y aller</b><br>Un cantonnement à crustacés existe au large de ${c[0]} (arrêté du ${c[1]}, toujours applicable). La pêche sous-marine y est interdite.
+      Ses limites exactes n'ont pas été trouvées : ce spot est peut-être dedans. Demandez-les à la DDTM de la Manche : <a href="tel:+33250791500">02&nbsp;50&nbsp;79&nbsp;15&nbsp;00</a>.</div>`;
+  }
   function closeSheet() { $('#sheet').classList.add('hidden'); $('#v-carte').classList.remove('sheet-open'); accessLayer?.clearLayers(); }
   function openSheet(html) {
     const sh = $('#sheet'); $('.sheet-body', sh).innerHTML = html; sh.classList.remove('hidden'); sh.scrollTop = 0;
@@ -661,6 +671,7 @@
         ${ed.history.length > 1 ? `<div class="small muted">${ed.history.length} observations enregistrées</div>` : ''}</div>` : '';
     openSheet(`<h2>${esc(p.name)}</h2>
       <div>${typeTag}${lvl}${conf}${cur}${navTag}</div>
+      ${cantonHtml(p)}
       ${atTimeHtml(p)}
       <p class="small">${why}</p>
       ${depthNowHtml(p)}
@@ -1010,8 +1021,9 @@
     const out = [], closed = seasonState(r, ms);
     out.push(closed ? `<span class="tag bad">Fermée aujourd'hui</span> ${esc(closed.replace(/^fermée /, ''))}`
       : `<span class="tag ok">Ouverte aujourd'hui</span>${r.ouverture ? ` du ${md(r.ouverture)} au ${md(r.fermeture)}` : r.fermeture_debut ? ` (fermée du ${md(r.fermeture_debut)} au ${md(r.fermeture_fin)})` : ''}`);
-    out.push(r.taille_min_cm ? `Taille minimale : <b>${fr1(r.taille_min_cm)} cm</b>` : r.poids_min_g ? `Poids minimal : <b>${r.poids_min_g} g</b>` : r.taille_txt ? esc(r.taille_txt) : 'Pas de taille minimale légale');
+    out.push(r.taille_min_cm ? `Taille minimale : <b>${fr1(r.taille_min_cm)} cm</b>` : r.poids_min_g ? `Poids minimal : <b>${r.poids_min_g} g</b>` : 'Pas de taille minimale légale');
     if (r.quota_jour || r.quota_txt) out.push(`Au plus <b>${esc(r.quota_txt || r.quota_jour)}</b> par pêcheur et par jour`);
+    if (r.outils || r.outils_pied) out.push(`Outils permis${r.outils ? '' : ' à pied'} : ${esc(r.outils || r.outils_pied)}`);
     if (r.marquage) out.push('Marquage obligatoire : bas de la nageoire caudale coupé, dès le retour au rivage');
     if (r.recfishing) out.push('Enregistrement et déclaration sous 24 h sur l\'appli RecFishing');
     if (r.note) out.push(esc(r.note).replace(/ ([:;])/g, '\u00a0$1'));   // la ponctuation ne passe pas seule à la ligne
@@ -1832,6 +1844,7 @@
       if (b.bonus) chips.push(`<span class="tag ok">Déjà des prises ici (${S.catchIdx.get(p.id)} jour${S.catchIdx.get(p.id) > 1 ? 's' : ''})</span>`);
       chips.push(`<span class="tag ${b.vis.cat.cls}">Visibilité ${visTxt(b.vis.m)} (${b.vis.cat.label})${b.vis.sat ? ' · satellite' : ''}</span>`);
       const eg = edgeAt(p, b.t);
+      if (p.canton) chips.push('<span class="tag bad">Cantonnement à vérifier : note divisée par deux</span>');
       if (p.chenal_m === 0) chips.push('<span class="tag bad">Dans un chenal ou un port</span>');
       else if (p.chenal_m < 300) chips.push(`<span class="tag warn">Chenal à ${p.chenal_m} m</span>`);
       if (eg != null && eg > 300) chips.push(`<span class="tag warn">Hors bande des 300 m (≈ ${eg} m du bord) : bouée bien visible</span>`);
@@ -2130,7 +2143,7 @@
     renderBackupStatus(); renderOfflineList(); renderReliability();
     $('#s-rules').value = JSON.stringify(S.rules, null, 1);
     $('#s-about').innerHTML = `
-      <p><b>Spots</b> : générés automatiquement en croisant la carte des natures de fond au 1/50 000 et le relief Litto3D Normandie (lidar 2016-2018, maille 5 m) du Shom. Saint-Jacques = fond meuble peu accidenté de 0,5 à 14 m sous le zéro ; homard = roche accidentée de 0 à 10 m ; poisson = roche avec relief de 1 à 15 m. Les zones de cultures marines (+150 m), la rade de Cherbourg, les passes, les cantonnements et les zones où la pêche ou la plongée sont interdites sont exclues. Un trait pointillé signale un fond déduit seulement du relief, à vérifier en plongée. Zone couverte : de Saint-Germain-sur-Ay (havre compris) à Barfleur puis jusqu'à la baie des Veys (Utah Beach, pointe de Brévands) et aux îles Saint-Marcouf ; les eaux de Jersey (Écréhou) et la côte du Calvados ne sont pas couvertes. Sur la côte ouest et vers Saint-Marcouf, le relief laser est plus lisse et les rides de sable sont écartées : vérifiez sur place.</p>
+      <p><b>Spots</b> : générés automatiquement en croisant la carte des natures de fond au 1/50 000 et le relief Litto3D Normandie (lidar 2016-2018, maille 5 m) du Shom. Saint-Jacques = fond meuble peu accidenté de 0,5 à 14 m sous le zéro ; homard = roche accidentée de 0 à 10 m ; poisson = roche avec relief de 1 à 15 m. Les zones de cultures marines (+150 m), la rade de Cherbourg, les passes, les cantonnements et les zones où la pêche ou la plongée sont interdites sont exclues. Deux cantonnements à crustacés, au large de Cosqueville et de Quinéville, manquent dans les données du Shom et leurs limites n'ont pas été trouvées : leurs spots restent affichés avec un avertissement, et leur note est divisée par deux. Un trait pointillé signale un fond déduit seulement du relief, à vérifier en plongée. Zone couverte : de Saint-Germain-sur-Ay (havre compris) à Barfleur puis jusqu'à la baie des Veys (Utah Beach, pointe de Brévands) et aux îles Saint-Marcouf ; les eaux de Jersey (Écréhou) et la côte du Calvados ne sont pas couvertes. Sur la côte ouest et vers Saint-Marcouf, le relief laser est plus lisse et les rides de sable sont écartées : vérifiez sur place.</p>
       <p><b>Marée</b> : prédictions calculées à partir de trois ans d'observations des marégraphes de Cherbourg, Diélette et Brest (Shom, réseau REFMAR), et des corrections de ports rattachés pour Omonville, Barfleur, Saint-Vaast, Carteret, Portbail, Saint-Germain-sur-Ay, les îles Saint-Marcouf et la baie des Veys (ces six-là calées sur les prédictions publiées du Shom : écart médian de quelques minutes et de moins de 10 cm). Écart typique de quelques minutes et ±15 cm avec l'annuaire officiel ; Goury est approximatif. Valable jusqu'à fin 2029. ${esc(Tides.note)}</p>
       <p><b>Météo</b> : modèles de Météo-France (AROME à 2 jours, puis ARPEGE jusqu'à 4 jours), complétés par le modèle européen ECMWF jusqu'à 7 jours, et modèles de vagues, via Open-Meteo. Au-delà de 2 à 3 jours, la prévision devient nettement moins sûre.</p>
       <p><b>Courants</b> : atlas de courants de marée 2D du Shom (Manche, maille 2 km, pleine mer de Cherbourg ± 6 h, coefficients 45 et 95 interpolés), ramené sur chaque spot à la vitesse maximale Shom de l'endroit. Près de la côte, la renverse arrive souvent un peu plus tôt qu'au large.</p>
@@ -2139,7 +2152,7 @@
       <p><b>Visibilité estimée</b> : la base est la profondeur de Secchi mesurée par satellite (Copernicus Marine, couleur de l'eau, maille 1 km, sinon 4 km ; image de la veille, souvent masquée par les nuages), relevée pour chaque spot trois fois par jour par une tâche GitHub. Entre deux images, l'app la fait évoluer avec la houle des 72 h passées sur le spot (selon son exposition, sa profondeur et son fond), la pluie des 48 h, le coefficient et la saison du plancton. Un plongeur voit en général moins loin à l'horizontale que la profondeur de Secchi : l'app en compte ${fr1(Sat.k)} fois la valeur${Sat.kN ? `, d'après ${Sat.kN} de vos relevés` : ' par défaut, puis cale ce rapport sur vos relevés'}. Vos observations récentes (même spot ou spots voisins, sur 4 jours) corrigent ensuite l'estimation. Les mètres affichés restent une estimation. La couche « Transparence de l'eau (satellite) » montre l'image : jaune = eau claire, violet = eau trouble.</p>
       <p><b>Bande des 300 m</b> : la bande littorale se compte depuis le bord de l'eau ; les bateaux y sont limités à 5 nœuds. L'app calcule pour chaque spot la distance au bord de l'eau selon la hauteur de marée (trait de côte Shom et estran Litto3D) et la signale dans la fiche et le Conseil. Chenaux : balisage latéral et zones portuaires du Shom. Vérifiez les arrêtés du préfet maritime et les règlements de port.</p>
       <p><b>Quoi chasser</b> : tendances générales de présence près des côtes du Cotentin, croisées avec vos règles (tailles, périodes) et vos prises passées.</p>
-      <p><b>En famille</b> : 12 plages choisies pour leur pente douce et leur retour facile. La zone verte est la bande de moins de 150 m du haut de plage, découverte à une basse mer moyenne, d'où le chemin vers la terre ne descend jamais ; en rouge, les rochers et bancs de sable que la mer entoure avant de les couvrir (relief Litto3D, 2016-2018, maille 5 m : le sable a pu bouger). L'heure de remonter est celle de la basse mer, comme le recommandent les Sauveteurs en mer (SNSM). Météo : vert au-dessus de 8 °C ressentis, par vent faible et sans pluie ; ces seuils sont un choix de l'appli. « Ce qu'on y trouve » est déduit du type de sol (relief, carte des fonds, photo aérienne) et de la saison, sans inventaire plage par plage. Couteaux et coques : signalés par secteur (CPIE du Cotentin, Attitude Manche, Cotentin Tourisme) ; le bas de plage en sable vient du relief. Tailles, quantités et périodes : arrêté n° 116/2026 du 30 juin 2026, lu sur pecheapied-loisir.fr et monestran.fr. Classement sanitaire : arrêté du 4 novembre 2026 (atlas-sanitaire-coquillages.fr). Parkings, toilettes et jeux : © contributeurs OpenStreetMap. Interdictions permanentes de ramassage : ARS Normandie.</p>
+      <p><b>En famille</b> : 12 plages choisies pour leur pente douce et leur retour facile. La zone verte est la bande de moins de 150 m du haut de plage, découverte à une basse mer moyenne, d'où le chemin vers la terre ne descend jamais ; en rouge, les rochers et bancs de sable que la mer entoure avant de les couvrir (relief Litto3D, 2016-2018, maille 5 m : le sable a pu bouger). L'heure de remonter est celle de la basse mer, comme le recommandent les Sauveteurs en mer (SNSM). Météo : vert au-dessus de 8 °C ressentis, par vent faible et sans pluie ; ces seuils sont un choix de l'appli. « Ce qu'on y trouve » est déduit du type de sol (relief, carte des fonds, photo aérienne) et de la saison, sans inventaire plage par plage. Couteaux et coques : signalés par secteur (CPIE du Cotentin, Attitude Manche, Cotentin Tourisme) ; le bas de plage en sable vient du relief. Quantités, périodes et outils : arrêté n° 116/2026 du 30 juin 2026, texte signé. Tailles : arrêté du 26 octobre 2012, modifié le 6 janvier 2026. Classement sanitaire : arrêté du 4 novembre 2026 (atlas-sanitaire-coquillages.fr). Parkings, toilettes et jeux : © contributeurs OpenStreetMap. Interdictions permanentes de ramassage : ARS Normandie.</p>
       <p><b>Webcams</b> : liens vers des webcams publiques (Windy, Windfinder et autres sites), qui peuvent changer ou disparaître.</p>
       <p><b>Licences</b> : natures de fond, Litto3D, limite terre-mer, références altimétriques, réglementation © Shom, Licence Ouverte 2.0 ; épaves et câbles © Shom, CC BY-SA 4.0 ; atlas de courants et levés bathymétriques © Shom, Licence Ouverte 2.0 ; transparence satellite : E.U. Copernicus Marine Service Information ; balisage et zones portuaires © Shom (Licence Ouverte 2.0) ; accès © contributeurs OpenStreetMap (ODbL) ; fonds de carte © IGN, © contributeurs OpenStreetMap ; balisage © OpenSeaMap ; Leaflet (BSD-2).</p>
       <p class="muted">Ne pas utiliser pour la navigation. La réglementation (tailles, quotas, périodes, zones) évolue : vérifiez-la auprès de la DDTM de la Manche.</p>`;

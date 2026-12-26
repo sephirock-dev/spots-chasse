@@ -478,6 +478,7 @@
       if ((ed.vus || []).some(v => want.includes(v))) score = Math.min(100, score * 1.15);
     }
     if (spot.chenal_m === 0) score *= 0.5; // dans un chenal ou une zone portuaire : passage de bateaux
+    if (spot.canton) score *= 0.5; // peut-être dans un cantonnement (pêche sous-marine interdite), limites à demander
     const bonus = ctx?.bonus ? ctx.bonus(spot) : 0;
     if (bonus) score = Math.min(100, score * (1 + bonus));
     return { score, tide, dmed, dlo, dhi, w, o, ow, hsEff, cur, curDir: cc?.dir, coef, vis, windPen, wavePen, curPen, offshore, bonus };

@@ -1,38 +1,45 @@
 {
  "verifie": "2026-12-21",
- "verifie_pied": "2026-12-25",
+ "verifie_pied": "2026-12-26",
  "zone": "Manche (nord Cotentin)",
  "general": [
-  "Chasse en apnée uniquement, sans bouteille. Fusil-harpon pour les poissons, à partir de 16 ans.",
+  "Chasse en apnée uniquement, sans bouteille. Fusil-harpon à partir de 16 ans, pour les poissons seulement : ni seiche, ni poulpe, ni crustacé.",
   "Interdite entre le coucher et le lever du soleil.",
-  "Crustacés à la main : ni fusil ni foëne.",
+  "Crustacés à la main, sans foëne.",
   "À plus de 150 m des navires en pêche et des engins de pêche balisés.",
+  "À plus de 100 m des parcs à coquillages, et jamais dans un port.",
+  "Interdite dans les cantonnements à crustacés : Cosqueville, Quinéville, Saint-Germain-sur-Ay, Pirou, Blainville et Chausey. Les limites des deux premiers restent à demander à la DDTM (02 50 79 15 00).",
   "Fusil jamais chargé hors de l'eau ; pas de lampe pour attirer le poisson.",
   "Signalement du plongeur (bouée) : selon l'arrêté du préfet maritime.",
   "Marquage (bas de la nageoire caudale coupé) dès le retour au rivage pour le bar, le lieu jaune, le lieu noir, la dorade royale, la sole et le homard.",
+  "Prises gardées entières pour le contrôle de la taille : ni coquillage décortiqué, ni poisson étêté. Vider est permis.",
   "Bar et lieu jaune : enregistrement sur l'appli RecFishing (au plus tard la veille, valable 12 mois) et déclaration des captures dans les 24 h.",
   "Vente des captures interdite."
  ],
  "general_pied": [
   "Pour la table familiale seulement : la vente est interdite.",
   "Trier sur place : ce qui est trop petit repart tout de suite, là où on l'a pris.",
-  "Outils : seulement ceux de l'arrêté (couteau, griffe, petit râteau, pelle triangulaire, épuisette, croc…).",
-  "Reposer chaque pierre comme on l'a trouvée. Ni griffe ni râteau dans les herbiers.",
+  "Garder les coquillages entiers jusqu'à la maison : les décortiquer sur place est interdit.",
+  "Outils : seulement ceux indiqués dans chaque fiche. Couteau de 27 cm au plus, griffe de 10 cm de large et 4 dents au plus, râteau de 20 cm de large au plus, épuisette à mailles étirées de 16 à 24 mm.",
+  "Reposer chaque pierre comme on l'a trouvée, sans arracher les algues. Ne rien gratter ni creuser dans les herbiers et les récifs de tubes de sable.",
   "Coquillages toujours interdits dans les ports, les havres, la rade de Cherbourg et à l'embouchure de la Saire et de la Sinope.",
   "Ailleurs, cela dépend du classement sanitaire : zone A ou B, permis ; zone C, interdit ; zone non classée, sans garantie.",
   "Rester à plus de 3 m des parcs à huîtres et à moules.",
-  "Pas de lampe pour attirer les animaux."
+  "Pas de lampe pour attirer les animaux.",
+  "Toujours interdits : crabe nageur, anguille, hippocampe et syngnathe."
  ],
  "sources": [
   "Arrêté du 26 octobre 2012 modifié (tailles minimales de capture, pêche de loisir ; dernière modification le 6 janvier 2026)",
-  "Arrêté préfectoral n°116/2026 du 30 juin 2026 réglementant la pêche de loisir à pied et sous-marine dans la Manche (périodes, quantités par jour)",
+  "Arrêté préfectoral n° 116/2026 du 30 juin 2026 réglementant la pêche de loisir à pied et sous-marine dans la Manche (périodes, quantités par jour, outils, zones), texte signé relu le 26 décembre 2026",
   "Arrêté du 1er avril 2026 réglementant la pêche de loisir du bar ; règles du lieu jaune en zone CIEM 7",
   "Arrêté du 17 mai 2011 modifié (marquage des captures)",
   "Arrêté du 7 novembre 2025 modifié (enregistrement et déclaration RecFishing)",
-  "Code rural et de la pêche maritime, articles R921-90 à R921-92 (pêche sous-marine)"
+  "Code rural et de la pêche maritime, articles R921-90 à R921-92 (pêche sous-marine)",
+  "Arrêté n° 15/1964 sur la pêche sous-marine en Normandie (ports, 100 m des parcs), d'après les services de l'État du Calvados"
  ],
  "sources_pied": [
-  "Arrêté préfectoral n°116/2026 du 30 juin 2026 (tailles, quantités, périodes, outils), lu sur pecheapied-loisir.fr et monestran.fr",
+  "Arrêté préfectoral n° 116/2026 du 30 juin 2026 (quantités, périodes, outils), texte signé",
+  "Arrêté du 26 octobre 2012 modifié le 6 janvier 2026 (tailles minimales)",
   "Classement sanitaire de la Manche, arrêté du 4 novembre 2026 (atlas-sanitaire-coquillages.fr)",
   "Interdictions permanentes de ramassage : ARS Normandie",
   "Lieux : CPIE du Cotentin, Attitude Manche, Cotentin Tourisme (par secteur, pas plage par plage)"
@@ -79,7 +86,8 @@
     ]
    },
    "mode": "deux",
-   "ou": "À pied : Saint-Vaast-la-Hougue et Portbail."
+   "ou": "À pied : Saint-Vaast-la-Hougue et Portbail.",
+   "verifie": "2026-12-26"
   },
   {
    "id": "ormeau",
@@ -100,7 +108,8 @@
    "conseil": "Dans la Manche, la pêche sous-marine de l'ormeau est interdite : à pied uniquement, la tête toujours hors de l'eau.",
    "spots": null,
    "mode": "pied",
-   "ou": "Signalé à Querqueville, Urville, Cosqueville et Gatteville."
+   "ou": "Signalé à Querqueville, Urville, Cosqueville et Gatteville.",
+   "verifie": "2026-12-26"
   },
   {
    "id": "coque",
@@ -122,7 +131,7 @@
    "conseil": "Pour enlever le sable, la laisser 12 à 24 h dans de l'eau de mer propre.",
    "ou": "Présente à Réville (Jonville) et à Morsalines, mais ces zones ne sont pas classées pour les coques : à regarder, pas à manger. Les zones classées sont plus loin : Brévands en baie des Veys, quand le gisement est ouvert, puis Gouville-Blainville, Agon nord et Hauteville-sur-Mer.",
    "mode": "pied",
-   "verifie": "2026-12-25",
+   "verifie": "2026-12-26",
    "spots": null
   },
   {
@@ -145,7 +154,7 @@
    "conseil": "Reboucher les trous et remettre les petites au même endroit.",
    "ou": "Signalée entre Querqueville et Fermanville, sans précision de plage, et en baie des Veys. La zone « Ouest et nord Cotentin » est classée A pour les coquillages du sable : vérifiez sur l'atlas qu'elle couvre votre plage. Autour de Saint-Vaast, la zone n'est pas classée : à relâcher.",
    "mode": "pied",
-   "verifie": "2026-12-25",
+   "verifie": "2026-12-26",
    "spots": null
   },
   {
@@ -163,12 +172,12 @@
    "habitat": "Sable propre ou un peu vaseux, enfoncé jusqu'à 35 cm.",
    "profondeur": "Tout en bas de la plage, près de l'eau.",
    "moment": "Aux grandes marées (coefficient 90 et plus), dans l'heure avant la basse mer.",
-   "technique": "Verser une pincée de gros sel dans le trou et attendre qu'il sorte. Le saisir fermement, puis tirer doucement, sans à-coup.",
+   "technique": "Verser une pincée de gros sel dans le trou et attendre qu'il sorte. Le saisir fermement, puis tirer doucement, sans à-coup. Le sel n'est pas cité dans l'arrêté, ni pour l'autoriser ni pour l'interdire.",
    "mesure": "Plus grande longueur de la coquille.",
    "conseil": "La coquille coupe : c'est l'adulte qui l'attrape. Reposé sur le sable mouillé, il s'enfouit tout seul.",
    "ou": "Signalé entre Querqueville et Fermanville, autour de Saint-Vaast et à Barneville-Carteret. Le bas de plage le plus facile d'accès : la Mondrée, le Brick et Bretteville. La zone « Ouest et nord Cotentin » est classée A pour les coquillages du sable : vérifiez sur l'atlas qu'elle couvre votre plage. À Collignon et autour de Saint-Vaast, à relâcher.",
    "mode": "pied",
-   "verifie": "2026-12-25",
+   "verifie": "2026-12-26",
    "spots": null
   },
   {
@@ -190,7 +199,7 @@
    "conseil": "Avant de cuire, jeter celles qui restent ouvertes quand on les touche.",
    "ou": "Signalée à Barfleur, à Montfarville et à Portbail, hors du havre. La moulière de Barfleur est fermée à la pêche de loisir.",
    "mode": "pied",
-   "verifie": "2026-12-25",
+   "verifie": "2026-12-26",
    "spots": null
   },
   {
@@ -209,14 +218,14 @@
    "moment": "Du 1er septembre au 30 avril seulement.",
    "technique": "La détacher avec un couteau solide ou un détroqueur, en portant des gants épais.",
    "mesure": "Plus grande longueur de la coquille.",
-   "conseil": "Rester à plus de 3 m des parcs d'élevage.",
+   "conseil": "Rester loin des parcs d'élevage : plus de 3 m à pied, plus de 100 m en apnée.",
    "ou": "Signalée à Saint-Vaast-la-Hougue, en zone classée A pour les huîtres et les moules. Le secteur peut fermer d'un coup : fin décembre 2023 (norovirus), puis du 5 au 13 mai 2026. À vérifier le jour même.",
    "mode": "deux",
    "verifie": "2026-12-26",
    "spots": null,
    "apnee": [
-    "Dans les textes lus, seul l'ormeau est fermé sous l'eau. Rien ne dit noir sur blanc que les huîtres sont permises en apnée : la DDTM de la Manche peut le confirmer.",
-    "Parcs : aucun coquillage d'élevage à moins de 3 m. En apnée, garder plutôt 150 m, la marge des spots de l'appli (couche « Zones réglementées » de la carte).",
+    "Permises sous l'eau : l'arrêté de la Manche règle la pêche à pied et la pêche sous-marine ensemble, et n'interdit sous l'eau que l'ormeau.",
+    "Parcs : pas de pêche sous-marine à moins de 100 m. Ils sont sur la carte, couche « Zones réglementées » ; les spots de l'appli en sont tous à plus de 140 m.",
     "Avec les Saint-Jacques : chaque espèce a son quota. Prendre les huîtres en dernier, sur les rochers près du bord.",
     "Accrocher le filet à la bouée, pas à la ceinture : les deux quotas pleins pèsent une dizaine de kilos."
    ]
@@ -235,12 +244,12 @@
    "habitat": "Rochers, algues et mares.",
    "profondeur": "Du haut au bas de la plage : pas besoin de grande marée.",
    "moment": "Toute l'année.",
-   "technique": "À la main seulement.",
+   "technique": "À la main : l'arrêté ne prévoit aucun outil pour lui.",
    "mesure": null,
    "conseil": "Assez petit pour être avalé : à surveiller avec les plus jeunes.",
    "ou": "Signalé à Querqueville et Urville, au cap de la Hague, à Barneville-Carteret et à Saint-Vaast.",
    "mode": "pied",
-   "verifie": "2026-12-25",
+   "verifie": "2026-12-26",
    "spots": null
   },
   {
@@ -257,12 +266,12 @@
    "habitat": "Rochers, du haut au bas de la plage.",
    "profondeur": "Visible à toutes les marées basses.",
    "moment": "Toute l'année.",
-   "technique": "Glisser une lame dessous d'un geste vif, avant qu'elle se plaque.",
+   "technique": "À la main, d'un geste vif sur le côté, avant qu'elle se plaque. L'arrêté ne prévoit aucun outil pour elle.",
    "mesure": null,
    "conseil": "Une fois décollée, elle a du mal à se refixer : la laisser en place si c'est juste pour la regarder.",
    "ou": "Signalée à la Hague, entre Querqueville et Fermanville et sur les plages des Pieux.",
    "mode": "pied",
-   "verifie": "2026-12-25",
+   "verifie": "2026-12-26",
    "spots": null
   },
   {
@@ -279,13 +288,14 @@
    "habitat": "Herbiers, fonds de sable et de cailloutis près des roches.",
    "profondeur": "De 2 à 15 m au printemps ; plus au large en hiver.",
    "moment": "Arrive à la côte au printemps pour pondre : grappes d'œufs noirs fixées aux algues et aux herbiers.",
-   "technique": "Approche lente et sans à-coup ; elle lâche un nuage d'encre en dernier recours. Dans la Manche, les engins prévus sont l'épuisette, la fourche, la ligne, le piquot et le casier ; le fusil-harpon est prévu pour les poissons.",
+   "technique": "Approche lente et sans à-coup ; elle lâche un nuage d'encre en dernier recours. Pas de fusil-harpon : l'arrêté de la Manche le réserve aux poissons (article 6).",
    "mesure": null,
    "conseil": "Épargner les pontes au printemps : ce sont les seiches de l'année suivante.",
    "spots": {
     "fond": "mele"
    },
-   "mode": "apnee"
+   "mode": "apnee",
+   "verifie": "2026-12-26"
   },
   {
    "id": "poulpe",
@@ -301,7 +311,7 @@
    "habitat": "Fonds de roche et de sable ; le jour, caché dans un trou, les yeux à l'entrée.",
    "profondeur": "De la côte jusqu'à une centaine de mètres.",
    "moment": "Autorisé toute l'année. Sa saison près du bord est mal connue dans la Manche.",
-   "technique": "Regarder les trous de la roche : des coquilles vides devant l'entrée trahissent souvent son abri. Engins prévus : croc, épuisette, fourche, ligne, piquot ou casier à seiche. Pas de fusil-harpon pour l'instant : il n'est pas dans cette liste, et le projet d'arrêté le réservait aux poissons.",
+   "technique": "Regarder les trous de la roche : des coquilles vides devant l'entrée trahissent souvent son abri. Le prendre à la main gantée ou au croc. Pas de fusil-harpon : l'arrêté de la Manche le réserve aux poissons (article 6).",
    "mesure": null,
    "conseil": "Sa morsure est très douloureuse : garder les gants et la main loin du bec, au centre des bras. S'il s'accroche à la roche, ne pas insister en fin d'apnée. Laisser en place une femelle qui garde ses œufs au fond d'un trou.",
    "ou": "Revenu dans la Manche fin 2024, après une soixantaine d'années d'absence. Les prises viennent surtout du large : environ une tonne par semaine à Cherbourg à l'été 2025, 15 tonnes à Granville de janvier à octobre 2026. Aucun témoignage trouvé près du bord dans le Cotentin.",
@@ -336,7 +346,8 @@
     ]
    },
    "mode": "deux",
-   "ou": "À pied : Saint-Vaast et Barneville-Carteret."
+   "ou": "À pied : Saint-Vaast et Barneville-Carteret.",
+   "verifie": "2026-12-26"
   },
   {
    "id": "tourteau",
@@ -360,7 +371,8 @@
     ]
    },
    "mode": "deux",
-   "ou": "À pied : Querqueville, cap de la Hague, Flamanville, Fermanville, Saint-Vaast et Barneville-Carteret."
+   "ou": "À pied : Querqueville, cap de la Hague, Flamanville, Fermanville, Saint-Vaast et Barneville-Carteret.",
+   "verifie": "2026-12-26"
   },
   {
    "id": "araignee",
@@ -385,7 +397,8 @@
     ]
    },
    "mode": "deux",
-   "ou": "À pied : cap de la Hague et Flamanville."
+   "ou": "À pied : cap de la Hague et Flamanville.",
+   "verifie": "2026-12-26"
   },
   {
    "id": "etrille",
@@ -397,7 +410,7 @@
     "Dernière paire de pattes aplatie en palette pour nager.",
     "Se dresse pinces ouvertes quand on l'approche."
    ],
-   "confusions": "Crabe vert : ni palettes ni yeux rouges.",
+   "confusions": "Crabe vert : ni palettes ni yeux rouges. Crabe nageur : des palettes, mais ni duvet ni yeux rouges ; sa pêche est interdite toute l'année.",
    "habitat": "Sous les pierres et dans les failles, du bas de l'estran aux fonds rocheux.",
    "profondeur": "De 0 à 20 m.",
    "moment": "Toute l'année ; nombreuse de la fin de l'été à l'automne.",
@@ -410,7 +423,8 @@
     ]
    },
    "mode": "deux",
-   "ou": "À pied : Querqueville, Omonville-la-Rogue, Fermanville, Cosqueville, Barfleur, Saint-Vaast, Flamanville et Barneville-Carteret."
+   "ou": "À pied : Querqueville, Omonville-la-Rogue, Fermanville, Cosqueville, Barfleur, Saint-Vaast, Flamanville et Barneville-Carteret.",
+   "verifie": "2026-12-26"
   },
   {
    "id": "bouquet",
@@ -432,7 +446,7 @@
    "conseil": "En juillet, relâcher les femelles qui portent des œufs sous le ventre.",
    "ou": "Signalé à Fermanville, Barfleur, Saint-Vaast, Omonville-la-Rogue, Flamanville et Barneville-Carteret.",
    "mode": "pied",
-   "verifie": "2026-12-25",
+   "verifie": "2026-12-26",
    "spots": null
   },
   {
@@ -455,7 +469,7 @@
    "conseil": "Avec des petits, 10 cm d'eau suffisent, un adulte juste à côté.",
    "ou": "Signalée à Morsalines, en baie des Veys et entre Portbail et Barneville-Carteret.",
    "mode": "pied",
-   "verifie": "2026-12-25",
+   "verifie": "2026-12-26",
    "spots": null
   },
   {
@@ -478,7 +492,7 @@
    "conseil": "Il pince : gants pour les petits. Dans le seau, un fond d'eau de mer fraîche, à l'ombre, puis on le relâche au même endroit.",
    "ou": "Commun sous les pierres de presque toutes les plages à rochers.",
    "mode": "pied",
-   "verifie": "2026-12-25",
+   "verifie": "2026-12-26",
    "spots": null
   },
   {
@@ -621,7 +635,8 @@
      "poisson"
     ]
    },
-   "mode": "apnee"
+   "mode": "apnee",
+   "verifie": "2026-12-26"
   },
   {
    "id": "congre",
@@ -646,7 +661,8 @@
      "poisson"
     ]
    },
-   "mode": "apnee"
+   "mode": "apnee",
+   "verifie": "2026-12-26"
   },
   {
    "id": "plie",
@@ -667,7 +683,8 @@
    "spots": {
     "fond": "sable"
    },
-   "mode": "apnee"
+   "mode": "apnee",
+   "verifie": "2026-12-26"
   },
   {
    "id": "sole",
@@ -689,7 +706,8 @@
    "spots": {
     "fond": "sable"
    },
-   "mode": "apnee"
+   "mode": "apnee",
+   "verifie": "2026-12-26"
   },
   {
    "id": "turbot",
