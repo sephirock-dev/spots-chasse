@@ -1,7 +1,7 @@
 /* Service worker : app utilisable hors ligne (coquille + données), tuiles de carte mises en cache,
  * alerte du week-end et alerte « ça passe au vert » (synchronisation périodique). */
 importScripts('core.js');
-const VERSION = 'v23-2026-12-27';
+const VERSION = 'v24-2026-12-27';
 const SHELL = 'shell-' + VERSION;
 const TILES = 'tiles-v1';
 const DATA = 'data-v1';

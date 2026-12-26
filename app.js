@@ -16,20 +16,7 @@
   const fmtDay = ms => new Intl.DateTimeFormat('fr-FR', { timeZone: TZ, weekday: 'long', day: 'numeric', month: 'long' }).format(ms).replace(/ 1 /, ' 1er ');
   const fmtDate = ms => new Intl.DateTimeFormat('fr-FR', { timeZone: TZ, day: '2-digit', month: '2-digit', year: 'numeric' }).format(ms);
   const fmtDT = ms => `${fmtDate(ms)} ${fmtTime(ms)}`;
-  function tzOffset(ms) {
-    const p = {};
-    for (const x of new Intl.DateTimeFormat('en-US', { timeZone: TZ, hour12: false, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }).formatToParts(new Date(ms))) p[x.type] = x.value;
-    return Math.round((Date.UTC(+p.year, p.month - 1, +p.day, p.hour % 24, +p.minute, +p.second) - ms) / 60000);
-  }
-  function ymd(ms) { // AAAA-MM-JJ (heure de Paris)
-    const d = new Date(ms + tzOffset(ms) * 60000);
-    return d.toISOString().slice(0, 10);
-  }
-  function midnight(dateStr) { // ms UTC de 00h00 heure de Paris
-    const [y, m, d] = dateStr.split('-').map(Number);
-    const guess = Date.UTC(y, m - 1, d);
-    return guess - tzOffset(guess - 2 * H) * 60000;
-  }
+  const { tzOffset, ymd, midnight } = Core;   // heure de Paris (core.js)
   function localInputValue(ms) { // pour input datetime-local
     const d = new Date(ms + tzOffset(ms) * 60000);
     return d.toISOString().slice(0, 16);
@@ -382,6 +369,10 @@
     tbPending = a + clamp((e.clientX - r.left) / r.width, 0, 1) * (b - a);
     if (!tbRaf) tbRaf = requestAnimationFrame(() => { tbRaf = 0; if (tbPending != null) setMapTime(tbPending, { light: true, keep: true }); });
   }
+  function tbTop(day) { // meilleur créneau d'un jour du panneau : sur les favoris, sinon sur les spots à l'écran
+    const e = TB.strip?.days?.find(x => x.day === day);
+    return e?.wx && e.top?.best.score >= 5 ? e.top : null;
+  }
   function renderTbPanel() {
     $('#tbar').classList.toggle('open', TB.open);
     $('#tb-panel').classList.toggle('hidden', !TB.open);
@@ -395,11 +386,12 @@
       const col = e && e.v.key !== 'na' ? e.v.color : '#dee2e6', fg = !e || e.v.key === 'na' ? '#495057' : e.v.key === 'orange' ? '#1d1600' : '#fff';
       return `<button type="button" class="tday${on ? ' on' : ''}" data-day="${d}" aria-pressed="${on}"><span>${Core.weekday(midnight(d) + 12 * H).slice(0, 3)}.</span><b>${+d.slice(8)}</b><i style="background:${col};color:${fg}">${txt}</i></button>`;
     }).join('');
-    $('#tb-days-note').textContent = !st ? 'Calcul des notes…' : st.empty ? 'Pas de note : aucun spot affiché ici.'
-      : `Note : meilleur créneau du jour ${st.favs ? 'sur vos favoris' : 'sur les spots affichés à l\'écran'}, comme dans le Conseil.`;
+    const best = tbTop(sel);
+    $('#tb-days-note').innerHTML = !st ? 'Calcul des notes…' : st.empty ? 'Pas de note : aucun spot affiché ici.'
+      : `${best ? `Au mieux <b>${Math.round(best.best.score)}</b>, à <a href="#" data-spot="${esc(best.p.id)}">${esc(best.p.name)}</a>. ` : ''}Notes au meilleur moment du jour, pour ${st.favs ? 'vos favoris' : 'les spots à l\'écran'}.`;
     const port = tbPort(), m = midnight(sel);
-    $('#tb-quick').innerHTML = Tides.extremes(port, m + 5 * H, m + 22 * H).map(e => `<button type="button" class="chip" data-t="${Math.round(e.t)}">${e.type === 'BM' ? 'Basse mer' : 'Pleine mer'} · ${fmtTime(e.t)}</button>`).join('')
-      + '<button type="button" class="chip now" data-now="1">Maintenant</button>';
+    $('#tb-quick').innerHTML = (best ? `<button type="button" class="chip" data-t="${best.best.t}" aria-pressed="${Math.abs(mapT() - best.best.t) < Q15 / 2}">Meilleur · ${fmtTime(best.best.t)}</button>` : '')
+      + Tides.extremes(port, m + 5 * H, m + 22 * H).map(e => `<button type="button" class="chip" data-t="${Math.round(e.t)}">${e.type === 'BM' ? 'Basse mer' : 'Pleine mer'} · ${fmtTime(e.t)}</button>`).join('');
   }
   function computeStrip(force) { // notes des 7 jours : favoris, sinon spots affichés à l'écran
     if (!Wx.data || !map) return;
@@ -411,7 +403,7 @@
       const bb = map.getBounds();
       cands = (S.shown || []).map(f => f.properties).filter(p => bb.contains([p.lat, p.lon])).slice(0, 150);
     }
-    const key = [Wx.at, S.settings.level, cands.map(p => p.id).join(',')].join('|');
+    const key = [Wx.at, Math.floor(Date.now() / (30 * 60000)), S.settings.level, cands.map(p => p.id).join(',')].join('|');   // demi-heure : aujourd'hui, un créneau passé ne compte plus
     if (TB.stripKey === key) return;
     TB.stripKey = key;
     TB.strip = cands.length ? { favs: isFav, days: Core.daysStrip(cands, S.settings.level, CTX, Date.now(), WX_DAYS) } : { favs: isFav, days: [], empty: true };
@@ -432,13 +424,16 @@
     };
     $('#tb-now').onclick = () => setMapTime(null);
     $('#tb-panel').onclick = e => {
+      const a = e.target.closest('[data-spot]');
+      if (a) { e.preventDefault(); TB.open = false; drawTimeBar(); renderTbPanel(); goSpot(a.dataset.spot); return; }
       const b = e.target.closest('[data-day]'); if (!b) return;
-      const t = mapT(), hm = t - midnight(ymd(t));
-      setMapTime(midnight(b.dataset.day) + hm, { keep: true });
+      computeStrip(true);                             // la carte a pu bouger depuis l'ouverture du panneau
+      const top = tbTop(b.dataset.day), t = mapT();   // meilleur moment du jour choisi ; sans prévision ni créneau : même heure que le jour affiché
+      setMapTime(top ? top.best.t : midnight(b.dataset.day) + t - midnight(ymd(t)), { keep: true });
     };
     $('#tb-quick').onclick = e => {
       const b = e.target.closest('.chip'); if (!b) return;
-      if (b.dataset.now) setMapTime(null); else setMapTime(+b.dataset.t, { keep: true });
+      setMapTime(+b.dataset.t, { keep: true });
     };
     $('#btn-filters').onclick = () => filtersDialog();
     window.addEventListener('resize', () => drawTbTide());

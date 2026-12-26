@@ -26,11 +26,15 @@
     }
     return out;
   }
-  function tzOffset(ms) {
+  const tzMemo = new Map();
+  function tzOffset(ms) { // décalage de Paris (min) : constant dans une heure UTC, donc gardé en mémoire (Intl prenait 80 % du temps de calcul des notes)
     if (!HAS_INTL) return parisOffset(ms);
+    const k = Math.floor(ms / H), v = tzMemo.get(k); if (v !== undefined) return v;
+    if (tzMemo.size > 20000) tzMemo.clear();
     const p = {};
     for (const x of new Intl.DateTimeFormat('en-US', { timeZone: TZ, hour12: false, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }).formatToParts(new Date(ms))) p[x.type] = x.value;
-    return Math.round((Date.UTC(+p.year, p.month - 1, +p.day, p.hour % 24, +p.minute, +p.second) - ms) / 60000);
+    const o = Math.round((Date.UTC(+p.year, p.month - 1, +p.day, p.hour % 24, +p.minute, +p.second) - ms) / 60000);
+    tzMemo.set(k, o); return o;
   }
   function ymd(ms) { // AAAA-MM-JJ (heure de Paris)
     const d = new Date(ms + tzOffset(ms) * 60000);
