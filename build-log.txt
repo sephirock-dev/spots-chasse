@@ -1,0 +1,250 @@
+> Task :capacitor-android:processDebugNavigationResources
+> Task :capacitor-app:preBuild UP-TO-DATE
+> Task :capacitor-app:preDebugBuild UP-TO-DATE
+> Task :capacitor-app:processDebugNavigationResources
+> Task :capacitor-app-launcher:preBuild UP-TO-DATE
+> Task :capacitor-app-launcher:preDebugBuild UP-TO-DATE
+> Task :capacitor-app-launcher:processDebugNavigationResources
+> Task :capacitor-background-runner:preBuild UP-TO-DATE
+> Task :capacitor-background-runner:preDebugBuild UP-TO-DATE
+> Task :capacitor-background-runner:processDebugNavigationResources
+> Task :capacitor-community-background-geolocation:preBuild UP-TO-DATE
+> Task :capacitor-community-background-geolocation:preDebugBuild UP-TO-DATE
+> Task :capacitor-community-background-geolocation:processDebugNavigationResources
+> Task :capacitor-filesystem:preBuild UP-TO-DATE
+> Task :capacitor-filesystem:preDebugBuild UP-TO-DATE
+> Task :capacitor-filesystem:processDebugNavigationResources
+> Task :capacitor-local-notifications:preBuild UP-TO-DATE
+> Task :capacitor-local-notifications:preDebugBuild UP-TO-DATE
+> Task :capacitor-local-notifications:processDebugNavigationResources
+> Task :capacitor-share:preBuild UP-TO-DATE
+> Task :capacitor-share:preDebugBuild UP-TO-DATE
+> Task :capacitor-share:processDebugNavigationResources
+> Task :app:processDebugNavigationResources
+> Task :capacitor-android:generateDebugResources
+> Task :capacitor-android:packageDebugResources
+> Task :app:parseDebugLocalResources
+> Task :capacitor-app:generateDebugResources
+> Task :capacitor-android:parseDebugLocalResources
+> Task :capacitor-android:javaPreCompileDebug
+> Task :app:generateDebugRFile
+> Task :capacitor-app:packageDebugResources
+> Task :capacitor-android:generateDebugRFile
+> Task :capacitor-app:parseDebugLocalResources
+> Task :capacitor-app:javaPreCompileDebug
+> Task :capacitor-android:compileDebugKotlin NO-SOURCE
+
+> Task :capacitor-android:compileDebugJavaWithJavac
+Note: Some input files use unchecked or unsafe operations.
+Note: Recompile with -Xlint:unchecked for details.
+
+> Task :capacitor-app-launcher:generateDebugResources
+> Task :capacitor-app:generateDebugRFile
+> Task :capacitor-app-launcher:packageDebugResources
+> Task :capacitor-android:bundleLibCompileToJarDebug
+> Task :capacitor-app-launcher:javaPreCompileDebug
+> Task :capacitor-app-launcher:parseDebugLocalResources
+> Task :capacitor-background-runner:generateDebugResources
+> Task :capacitor-app:compileDebugKotlin NO-SOURCE
+> Task :capacitor-app:compileDebugJavaWithJavac
+> Task :capacitor-app:bundleLibCompileToJarDebug
+> Task :capacitor-app-launcher:generateDebugRFile
+> Task :capacitor-background-runner:packageDebugResources
+> Task :capacitor-app-launcher:compileDebugKotlin NO-SOURCE
+> Task :capacitor-app-launcher:compileDebugJavaWithJavac
+> Task :capacitor-app-launcher:bundleLibCompileToJarDebug
+> Task :capacitor-background-runner:javaPreCompileDebug
+> Task :capacitor-community-background-geolocation:generateDebugResources
+> Task :capacitor-background-runner:parseDebugLocalResources
+> Task :capacitor-community-background-geolocation:packageDebugResources
+> Task :capacitor-background-runner:generateDebugRFile
+> Task :capacitor-community-background-geolocation:javaPreCompileDebug
+> Task :capacitor-filesystem:generateDebugResources
+> Task :capacitor-community-background-geolocation:parseDebugLocalResources
+> Task :capacitor-community-background-geolocation:generateDebugRFile
+> Task :capacitor-filesystem:packageDebugResources
+> Task :capacitor-community-background-geolocation:compileDebugKotlin NO-SOURCE
+
+> Task :capacitor-community-background-geolocation:compileDebugJavaWithJavac
+Note: Some input files use or override a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+
+> Task :capacitor-community-background-geolocation:bundleLibCompileToJarDebug
+> Task :capacitor-filesystem:javaPreCompileDebug
+> Task :capacitor-local-notifications:generateDebugResources
+> Task :capacitor-filesystem:parseDebugLocalResources
+> Task :capacitor-local-notifications:packageDebugResources
+> Task :capacitor-filesystem:generateDebugRFile
+> Task :capacitor-local-notifications:parseDebugLocalResources
+> Task :capacitor-local-notifications:generateDebugRFile
+> Task :capacitor-local-notifications:javaPreCompileDebug
+> Task :capacitor-share:generateDebugResources
+> Task :capacitor-share:packageDebugResources
+> Task :capacitor-share:parseDebugLocalResources
+> Task :capacitor-share:generateDebugRFile
+> Task :capacitor-share:compileDebugKotlin NO-SOURCE
+> Task :capacitor-share:javaPreCompileDebug
+> Task :capacitor-share:compileDebugJavaWithJavac
+> Task :capacitor-share:bundleLibCompileToJarDebug
+> Task :app:javaPreCompileDebug
+> Task :app:generateDebugAssets UP-TO-DATE
+> Task :capacitor-android:generateDebugAssets UP-TO-DATE
+> Task :capacitor-android:mergeDebugAssets
+> Task :capacitor-app:generateDebugAssets UP-TO-DATE
+> Task :capacitor-app:mergeDebugAssets
+> Task :capacitor-app-launcher:generateDebugAssets UP-TO-DATE
+> Task :capacitor-app-launcher:mergeDebugAssets
+> Task :capacitor-background-runner:generateDebugAssets UP-TO-DATE
+> Task :capacitor-background-runner:mergeDebugAssets
+> Task :capacitor-community-background-geolocation:generateDebugAssets UP-TO-DATE
+> Task :capacitor-community-background-geolocation:mergeDebugAssets
+> Task :capacitor-filesystem:generateDebugAssets UP-TO-DATE
+> Task :capacitor-filesystem:mergeDebugAssets
+> Task :capacitor-local-notifications:generateDebugAssets UP-TO-DATE
+> Task :capacitor-local-notifications:mergeDebugAssets
+> Task :capacitor-share:generateDebugAssets UP-TO-DATE
+> Task :capacitor-share:mergeDebugAssets
+> Task :app:mergeDebugAssets
+> Task :app:compressDebugAssets
+> Task :app:generateDebugGlobalSynthetics
+> Task :capacitor-android:processDebugJavaRes
+> Task :capacitor-app:processDebugJavaRes NO-SOURCE
+> Task :capacitor-app-launcher:processDebugJavaRes NO-SOURCE
+> Task :capacitor-community-background-geolocation:processDebugJavaRes NO-SOURCE
+> Task :capacitor-share:processDebugJavaRes NO-SOURCE
+> Task :app:checkDebugDuplicateClasses
+> Task :app:desugarDebugFileDependencies
+> Task :capacitor-background-runner:compileDebugKotlin
+> Task :capacitor-filesystem:compileDebugKotlin
+> Task :capacitor-local-notifications:compileDebugKotlin
+> Task :capacitor-background-runner:compileDebugJavaWithJavac NO-SOURCE
+> Task :capacitor-filesystem:compileDebugJavaWithJavac NO-SOURCE
+> Task :capacitor-background-runner:bundleLibCompileToJarDebug
+> Task :capacitor-local-notifications:compileDebugJavaWithJavac NO-SOURCE
+> Task :capacitor-filesystem:bundleLibCompileToJarDebug
+> Task :capacitor-local-notifications:bundleLibCompileToJarDebug
+> Task :capacitor-background-runner:processDebugJavaRes
+> Task :app:compileDebugKotlin NO-SOURCE
+
+> Task :app:compileDebugJavaWithJavac
+Note: /home/runner/work/spots-chasse/spots-chasse/android/app/src/main/java/io/github/sephirockdev/spotschasse/Retour.java uses or overrides a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+
+> Task :app:processDebugJavaRes NO-SOURCE
+> Task :capacitor-filesystem:processDebugJavaRes
+> Task :capacitor-local-notifications:processDebugJavaRes
+> Task :capacitor-app:bundleLibRuntimeToDirDebug
+> Task :capacitor-community-background-geolocation:bundleLibRuntimeToDirDebug
+> Task :capacitor-app-launcher:bundleLibRuntimeToDirDebug
+> Task :capacitor-background-runner:bundleLibRuntimeToDirDebug
+> Task :capacitor-filesystem:bundleLibRuntimeToDirDebug
+> Task :capacitor-local-notifications:bundleLibRuntimeToDirDebug
+> Task :capacitor-share:bundleLibRuntimeToDirDebug
+> Task :capacitor-android:bundleLibRuntimeToDirDebug
+> Task :capacitor-android:writeDebugAarMetadata
+> Task :app:mergeDebugJavaResource
+> Task :capacitor-app:writeDebugAarMetadata
+> Task :capacitor-app-launcher:writeDebugAarMetadata
+> Task :capacitor-background-runner:writeDebugAarMetadata
+> Task :capacitor-community-background-geolocation:writeDebugAarMetadata
+> Task :capacitor-filesystem:writeDebugAarMetadata
+> Task :capacitor-local-notifications:writeDebugAarMetadata
+> Task :capacitor-share:writeDebugAarMetadata
+> Task :app:mapDebugSourceSetPaths
+> Task :app:checkDebugAarMetadata
+> Task :app:compileDebugNavigationResources
+> Task :app:mergeExtDexDebug
+> Task :app:createDebugCompatibleScreenManifests
+> Task :app:extractDeepLinksDebug
+> Task :capacitor-android:extractDeepLinksDebug
+> Task :capacitor-app:extractDeepLinksDebug
+> Task :app:mergeLibDexDebug
+> Task :capacitor-app-launcher:extractDeepLinksDebug
+> Task :app:mergeDebugResources
+> Task :capacitor-background-runner:extractDeepLinksDebug
+> Task :capacitor-app-launcher:processDebugManifest
+> Task :capacitor-android:processDebugManifest
+> Task :capacitor-app:processDebugManifest
+> Task :capacitor-background-runner:processDebugManifest
+> Task :capacitor-community-background-geolocation:extractDeepLinksDebug
+> Task :capacitor-filesystem:extractDeepLinksDebug
+> Task :capacitor-community-background-geolocation:processDebugManifest
+> Task :capacitor-local-notifications:extractDeepLinksDebug
+> Task :capacitor-filesystem:processDebugManifest
+> Task :capacitor-share:extractDeepLinksDebug
+> Task :capacitor-local-notifications:processDebugManifest
+> Task :capacitor-share:processDebugManifest
+> Task :capacitor-android:mapDebugSourceSetPaths
+
+> Task :app:processDebugMainManifest
+/home/runner/work/spots-chasse/spots-chasse/android/app/src/main/AndroidManifest.xml:66:5-144 Warning:
+	uses-permission#android.permission.SCHEDULE_EXACT_ALARM@android:maxSdkVersion was tagged at AndroidManifest.xml:66 to replace other declarations but no other declaration present
+
+> Task :app:processDebugManifest
+> Task :capacitor-app:mapDebugSourceSetPaths
+> Task :capacitor-app:compileDebugLibraryResources
+> Task :capacitor-app-launcher:mapDebugSourceSetPaths
+> Task :capacitor-android:compileDebugLibraryResources
+> Task :app:processDebugManifestForPackage
+> Task :capacitor-app-launcher:compileDebugLibraryResources
+> Task :capacitor-background-runner:mapDebugSourceSetPaths
+> Task :capacitor-background-runner:compileDebugLibraryResources
+> Task :capacitor-community-background-geolocation:mapDebugSourceSetPaths
+> Task :capacitor-community-background-geolocation:compileDebugLibraryResources
+> Task :capacitor-filesystem:mapDebugSourceSetPaths
+> Task :capacitor-filesystem:compileDebugLibraryResources
+> Task :capacitor-local-notifications:mapDebugSourceSetPaths
+> Task :capacitor-local-notifications:compileDebugLibraryResources
+> Task :capacitor-share:mapDebugSourceSetPaths
+> Task :capacitor-share:compileDebugLibraryResources
+> Task :app:mergeDebugJniLibFolders
+> Task :capacitor-android:mergeDebugJniLibFolders
+> Task :capacitor-android:mergeDebugNativeLibs NO-SOURCE
+> Task :capacitor-app:mergeDebugJniLibFolders
+> Task :capacitor-app:mergeDebugNativeLibs NO-SOURCE
+> Task :capacitor-android:copyDebugJniLibsProjectOnly
+> Task :capacitor-app:copyDebugJniLibsProjectOnly
+> Task :capacitor-app-launcher:mergeDebugJniLibFolders
+> Task :capacitor-app-launcher:mergeDebugNativeLibs NO-SOURCE
+> Task :capacitor-app-launcher:copyDebugJniLibsProjectOnly
+> Task :capacitor-background-runner:mergeDebugJniLibFolders
+> Task :capacitor-background-runner:mergeDebugNativeLibs NO-SOURCE
+> Task :capacitor-background-runner:copyDebugJniLibsProjectOnly
+> Task :capacitor-community-background-geolocation:mergeDebugJniLibFolders
+> Task :capacitor-community-background-geolocation:mergeDebugNativeLibs NO-SOURCE
+> Task :capacitor-filesystem:mergeDebugJniLibFolders
+> Task :capacitor-community-background-geolocation:copyDebugJniLibsProjectOnly
+> Task :capacitor-filesystem:mergeDebugNativeLibs NO-SOURCE
+> Task :capacitor-filesystem:copyDebugJniLibsProjectOnly
+> Task :capacitor-local-notifications:mergeDebugJniLibFolders
+> Task :capacitor-local-notifications:mergeDebugNativeLibs NO-SOURCE
+> Task :capacitor-local-notifications:copyDebugJniLibsProjectOnly
+> Task :capacitor-share:mergeDebugJniLibFolders
+> Task :capacitor-share:mergeDebugNativeLibs NO-SOURCE
+> Task :capacitor-share:copyDebugJniLibsProjectOnly
+> Task :app:validateSigningDebug
+> Task :app:writeDebugAppMetadata
+> Task :app:mergeDebugNativeLibs
+> Task :app:writeDebugSigningConfigVersions
+
+> Task :app:stripDebugDebugSymbols
+Unable to strip the following libraries, packaging them as they are: libJSEngine.so, libandroid_js_engine.so. Run with --info option to learn more.
+
+> Task :app:processDebugResources
+> Task :app:dexBuilderDebug
+> Task :app:mergeProjectDexDebug
+> Task :app:packageDebug
+> Task :app:createDebugApkListingFileRedirect
+> Task :app:assembleDebug
+
+[Incubating] Problems report is available at: file:///home/runner/work/spots-chasse/spots-chasse/android/build/reports/problems/problems-report.html
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 10.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/9.8.2/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD SUCCESSFUL in 1m 44s
+175 actionable tasks: 175 executed
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.8.2/userguide/configuration_cache_enabling.html
