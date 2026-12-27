@@ -1910,13 +1910,25 @@
     const d = t - (Core.WX_LOAD - 1) * 24 * H;
     return d > Date.now() ? `Pas encore de météo : elle arrive ${ymd(d) === ymd(Date.now()) ? 'aujourd\'hui' : `le ${fmtDay(d)}`}.` : 'Météo indisponible pour l\'instant.';
   }
+  const lendemain = d => ymd(midnight(d) + 36 * H);
+  function famTrou(l) { // jours sans créneau, entre deux dates de la liste
+    if (!l.length) return '';
+    const auj = ymd(Date.now()), n = l.length, a = l.map(d => ({ j: Core.dayLabel(midnight(d) + 12 * H), m: MOIS[+d.slice(5, 7) - 1] })), un = a.every(x => x.m === a[0].m), z = a[n - 1];
+    if (l[0] === auj && Fam.data.plages.some(b => Core.famSlot(b, auj))) return `<p class="small muted fam-trou">Aujourd'hui : les créneaux sont passés.</p>` + famTrou(l.slice(1));
+    const mo = x => un ? '' : ` ${x.m}`, suite = n > 2 && l.every((d, i) => !i || lendemain(l[i - 1]) === d);
+    const nom = n === 1 ? `${z.j} ${z.m}` : suite ? `du ${a[0].j}${mo(a[0])} au ${z.j} ${z.m}` : `${a.slice(0, -1).map(x => x.j + mo(x)).join(', ')} et ${z.j} ${z.m}`;
+    return `<p class="small muted fam-trou"><b>${esc(cap(nom))}</b>\u00a0: pas de créneau, la mer est basse trop tôt le matin et trop tard le soir.</p>`;
+  }
   function famDraw() {
     if (!Fam.data) return;
+    let cur = ymd(Date.now()); const auj = cur;
     const D = Core.famDates(Fam.data.plages, Date.now(), Fam.n, homeKm, famJours()), N = 3, gm = new Map((Pied.data ? piedDays(20) : []).map(d => [d.day, d]));
     $$('#fa-jours .chip').forEach(c => c.setAttribute('aria-pressed', String((c.dataset.jours === 'semaine') === !!famJours())));
     $('#fa-dates').innerHTML = D.map(d => {
-      const s = d.items[0], all = Fam.open.has(d.day), rest = d.items.length - N;
-      return `<div class="card fam-day"><div><b>${esc(famDayName(s.ret))}</b>${s.coef >= 95 ? ' <span class="tag warn">grande marée</span>' : ''}</div>
+      const s = d.items[0], all = Fam.open.has(d.day), rest = d.items.length - N, vide = [];
+      for (; cur < d.day; cur = lendemain(cur)) if (Core.famDay(cur, famJours())) vide.push(cur);
+      cur = lendemain(d.day);
+      return `${famTrou(vide)}<div class="card fam-day"><div><b>${esc(famDayName(s.ret))}</b>${d.day === auj ? ' <span class="small muted">aujourd\'hui</span>' : d.day === lendemain(auj) ? ' <span class="small muted">demain</span>' : ''}${s.coef >= 95 ? ' <span class="tag warn">grande marée</span>' : ''}</div>
         ${s.v.lv != null ? `<div class="small"><b>${esc(cap(s.v.label))}</b> · ${esc(famWxText(s.wx))}</div>` : Wx.data ? `<div class="small muted">${famWxWait(s.ret)}</div>` : ''}
         ${(all ? d.items : d.items.slice(0, N)).map(famRow).join('')}
         ${!all && rest > 0 ? `<button class="btn link small" type="button" data-open="${d.day}">${rest > 1 ? `Voir les ${rest} autres plages` : 'Voir l\'autre plage'}</button>` : ''}
@@ -1986,7 +1998,7 @@
   // ---- fiche d'une plage : créneau, carte des zones, conseils
   function famPack(s, b) { // à emporter, selon la météo du créneau ou, à défaut, la saison
     const mo = +ymd(s ? s.ret : Date.now()).slice(5, 7), w = s?.wx, cold = w?.tf != null ? w.tf < 9 : mo >= 11 || mo <= 3, sunny = mo >= 4 && mo <= 9;
-    return [mo >= 6 && mo <= 9 ? 'chaussures fermées qui vont à l\'eau' : 'bottes', 'seau et petite épuisette', ...(b?.couteaux && b.bas && s?.coef >= Core.FAM.grande ? ['gros sel pour les couteaux'] : []), 'rechange complet et serviette',
+    return [mo >= 6 && mo <= 9 ? 'chaussures fermées qui vont à l\'eau' : 'bottes', 'seau et petite épuisette', ...(b?.couteaux && b.bas && s?.grande ? ['gros sel pour les couteaux'] : []), 'rechange complet et serviette',
       cold ? 'bonnet, gants et veste imperméable' : 'coupe-vent', ...(w?.pr >= 0.2 && !cold ? ['cirés'] : []), ...(sunny ? ['casquette et crème solaire'] : []),
       cold ? 'goûter et boisson chaude' : 'goûter et eau', 'téléphone chargé'];
   }
@@ -1999,9 +2011,9 @@
   const espLien = (id, txt) => id ? `<a href="#" data-esp="${id}">${txt}</a>` : txt;   // nom d'espèce qui ouvre sa fiche
   // couteaux et coques : signalés par secteur, pas plage par plage ; b.bas = bas de plage en sable à moins de 150 m, découvert aux grandes marées
   function famSable(b, s, now) {
-    const G = Core.FAM.grande, big = s?.coef >= G, out = [];
+    const G = Core.FAM.grande, big = !!s?.grande, out = [];
     if (b.couteaux) {
-      const n = b.bas && !big ? Core.famNext(b, now, 1, x => x.coef >= G)[0] : null;
+      const n = b.bas && !big ? Core.famNext(b, now, 1, x => x.grande)[0] : null;
       out.push(`<b>${espLien('couteau', 'Couteaux')}</b>, signalés ${esc(b.couteaux)} : ` + (!b.bas ? `ici, ils sont tout en bas de la plage, à environ ${Core.famSea(b, big ? s.h : b.bmve)} m du haut. C'est au-delà des 150 m conseillés avec des petits.`
         : big ? `grande marée ce jour-là. Dans le sable mouillé, entre ${b.bas[0]} et ${b.bas[1]} m du haut de plage (en jaune sur la carte), cherchez un trou en forme de 8. Une pincée de gros sel dessus et le couteau sort. Attrapez-le vous-même : la coquille coupe.${b.relacher ? ' Puis relâchez-le : ici, rien à manger.' : ''}`
           : `tout en bas de la plage, qui se découvre seulement aux grandes marées (coef. ${G} et plus).${n ? ` Prochaine : <a href="#" data-fam="${esc(b.id)}" data-t="${n.ret}">${esc(fmtDay(n.ret))}, ${fmtTime(n.arr)} → ${fmtTime(n.ret)}</a>.` : ''}${b.relacher ? ' À relâcher ensuite : ici, rien à manger.' : ''}`));
@@ -2027,11 +2039,11 @@
     openModal(`<div class="fam-fiche" data-id="${esc(b.id)}" data-t="${s ? s.ret : ''}"><h2>${esc(b.nom)}</h2><p class="small muted">${[b.commune !== b.nom ? esc(b.commune) : '', famKm(b) ? `${famKm(b)} de chez vous` : ''].filter(Boolean).join(' · ')}</p>
       ${s ? `<div class="card attime"><b>${esc(famDayName(s.ret))}</b>
         <div class="fam-h"><div><span>On arrive</span><b>${fmtTime(s.arr)}</b></div><div><span>On remonte</span><b>${fmtTime(s.ret)}</b></div></div>
-        <p class="small">Mer au plus bas vers ${fmtTime(s.t)} (${fr1(s.h)} m, coef. ${s.coef ?? '–'})${s.sea != null ? `, à environ ${s.sea} m du haut de plage` : ''}. Ensuite elle revient.${s.arr < now ? ` <b>Il reste ${fmtDur(s.ret - now)}.</b>` : ''}</p>
+        <p class="small">Mer au plus bas vers ${fmtTime(s.t)} (${fr1(s.h)} m, coef. ${s.coef ?? '–'})${s.tot ? `. ${s.nuit ? 'La nuit tombe avant' : 'C\'est trop tard pour les petits'} : on vient plus tôt, pendant que la mer descend${s.sea != null ? `. À ${fmtTime(s.ret)}, elle est à environ ${s.sea} m du haut de plage` : ''}.` : `${s.sea != null ? `, à environ ${s.sea} m du haut de plage` : ''}. Ensuite elle revient.`}${s.arr < now ? ` <b>Il reste ${fmtDur(s.ret - now)}.</b>` : ''}</p>
         <p class="small">${s.v.lv != null ? `<i class="vdot" style="background:${s.v.color}"></i> <b>${esc(cap(s.v.label))}</b> · ${esc(famWxText(s.wx))}` : `<span class="muted">${famWxWait(s.ret)}</span>`}</p>
         <div id="fam-arm"></div></div>` : '<p>Pas de créneau dans les prochains mois.</p>'}
       <div class="fam-map" aria-label="Carte de la plage : zone conseillée en vert, zones encerclées par la mer en rouge"></div>
-      <p class="small fam-key"><i class="z"></i> où rester, à moins de 150 m du haut de plage${s?.coef >= Core.FAM.grande && b.baszone ? '<br><i class="c"></i> bas de plage découvert ce jour-là, retour direct : couteaux' : ''}${b.pieges.length ? '<br><i class="p"></i> la mer entoure ces endroits avant de les couvrir : n\'y allez pas' : ''}</p>
+      <p class="small fam-key"><i class="z"></i> où rester, à moins de 150 m du haut de plage${s?.grande && b.baszone ? '<br><i class="c"></i> bas de plage découvert ce jour-là, retour direct : couteaux' : ''}${b.pieges.length ? '<br><i class="p"></i> la mer entoure ces endroits avant de les couvrir : n\'y allez pas' : ''}</p>
       <p>${esc(b.resume)}</p>
       ${famVie(b, mo, s, now)}
       ${b.attention.length || (mo >= 5 && mo <= 10) ? `<div class="card warn-card"><b>Attention</b><ul>${b.attention.map(x => `<li>${esc(x)}</li>`).join('')}${mo >= 5 && mo <= 10 ? '<li>Des vives peuvent être enfouies dans le sable : jamais pieds nus. <a href="#" data-esp="vive">En cas de piqûre</a></li>' : ''}</ul></div>` : ''}
@@ -2047,7 +2059,7 @@
       <p class="small muted">Urgence en mer : 196 (gratuit).</p>
       <div class="actions"><button class="btn" data-close type="button">Fermer</button></div></div>`, box => {
       if (s) famArmUi($('#fam-arm', box), b, s);
-      famMini($('.fam-map', box), b, s?.coef >= Core.FAM.grande);
+      famMini($('.fam-map', box), b, !!s?.grande);
       box.addEventListener('click', e => {
         const r = e.target.closest('[data-fam]'); if (r) { e.preventDefault(); return famDialog(r.dataset.fam, +r.dataset.t); }
       });
@@ -2103,11 +2115,11 @@
   }
   const famTest = () => Native.retourTest().then(() => toast('Voilà le signal pour remonter'), e => toast('Vibration impossible : ' + (e?.message || e), 5000));
   function famNative(f) {
-    return Native.retourSet({ at: Math.round(f.ret), rappel: FAM_RAPPEL, titre: 'On remonte !', texte: f.nuit ? `La nuit va tomber à ${f.nom}.` : `C'est la basse mer à ${f.nom} : la mer va revenir.`,
-      titreRappel: 'On remonte maintenant', texteRappel: f.nuit ? `Il fait bientôt nuit à ${f.nom}.` : `La mer remonte à ${f.nom} depuis la basse mer de ${fmtTime(f.ret)}.` });
+    return Native.retourSet({ at: Math.round(f.ret), rappel: FAM_RAPPEL, titre: 'On remonte !', texte: f.nuit ? `La nuit va tomber à ${f.nom}.` : f.soir ? `C'est l'heure prévue à ${f.nom}.` : `C'est la basse mer à ${f.nom} : la mer va revenir.`,
+      titreRappel: 'On remonte maintenant', texteRappel: f.nuit ? `Il fait bientôt nuit à ${f.nom}.` : f.soir ? `L'heure prévue à ${f.nom} est passée.` : `La mer remonte à ${f.nom} depuis la basse mer de ${fmtTime(f.ret)}.` });
   }
   async function famArm(b, s) {
-    const f = { id: b.id, nom: b.nom, arr: s.arr, ret: s.ret, ...(s.nuit ? { nuit: true } : {}) };
+    const f = { id: b.id, nom: b.nom, arr: s.arr, ret: s.ret, ...(s.nuit ? { nuit: true } : s.soir ? { soir: true } : {}) };
     if (Native.isNative) {
       const notif = await Native.notifPermission().catch(() => false);
       try { await famNative(f); } catch (e) { toast('Alerte impossible : ' + (e?.message || e), 6000); return; }

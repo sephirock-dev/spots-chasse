@@ -635,7 +635,7 @@
   // ------------------------------------------------------------------ pêche à pied en famille (jeunes enfants)
   // Consigne des Sauveteurs en mer : l'heure de la basse mer est le signal pour remonter. On arrive donc une heure avant et on repart à la basse mer.
   // Tous les jours, de jour ; « semaine » : mercredis et week-ends seulement, au choix. Plages et zones : data/famille.json (pipeline/famille.py).
-  const FAM = { stay: 60, min: 20, from: 9, to: 18.5, semaine: [3, 6, 0], larg: 50, step: 0.5, horizon: 200, grande: 90 }; // grande : coefficient d'une grande marée
+  const FAM = { stay: 60, min: 20, from: 9, to: 18.5, semaine: [3, 6, 0], larg: 50, step: 0.5, horizon: 200, grande: 90, tot: 90 }; // grande : coefficient d'une grande marée ; tot : minutes d'avance acceptées sur la basse mer
   const M5 = 5 * 60000;
   const hourOf = ms => { const d = local(ms); return d.getUTCHours() + d.getUTCMinutes() / 60; };
   function feels(t, ws) { // température ressentie : refroidissement éolien, à partir de 10 °C et moins et 4,8 km/h de vent
@@ -684,13 +684,15 @@
     return r;
   }
   function famSlot(b, day, now = 0) { // créneau d'une plage ce jour-là, ou null
-    const sun = sunTimes(b.lat, b.lon, midnight(day) + 12 * H);
+    // Si la nuit (ou 18h30) arrive avant la basse mer, on vient plus tôt : la mer descend encore pendant tout le créneau, et la plage doit déjà être assez large.
+    const mn = 60000, midi = midnight(day) + 12 * H, sun = sunTimes(b.lat, b.lon, midi), soir = midi + (FAM.to - hourOf(midi)) * H, nuit = sun ? sun.set - 30 * mn : Infinity;
     for (const e of famLows(b.port, day)) {
-      const ret = Math.floor(e.t / M5) * M5, arr = ret - FAM.stay * 60000;
-      if (hourOf(arr) < FAM.from || hourOf(ret) > FAM.to || ret - now < FAM.min * 60000) continue;
-      if (sun && (arr < sun.rise + 15 * 60000 || ret > sun.set - 30 * 60000)) continue;
-      const wx = famWx(b, Math.max(arr, now), ret), sea = famSea(b, e.h);
-      return { b, day, t: e.t, h: e.h, arr, ret, coef: Tides.coefAt(e.t), sea, small: sea != null && sea < FAM.larg, wx, v: famVerdict(wx) };
+      const bm = Math.floor(e.t / M5) * M5, ret = Math.floor(Math.min(bm, soir, nuit) / M5) * M5, arr = ret - FAM.stay * mn, tot = Math.round((bm - ret) / mn);
+      if (tot > FAM.tot || hourOf(arr) < FAM.from || ret - now < FAM.min * mn || (sun && arr < sun.rise + 15 * mn)) continue;
+      const sea = famSea(b, tot ? Tides.height(b.port, ret) : e.h), small = sea != null && sea < FAM.larg;
+      if (tot > 10 && small) continue;
+      const wx = famWx(b, Math.max(arr, now), ret), coef = Tides.coefAt(e.t);
+      return { b, day, t: e.t, h: e.h, arr, ret, coef, sea, small, wx, v: famVerdict(wx), ...(tot > 10 ? { tot, [nuit < soir ? 'nuit' : 'soir']: true } : {}), grande: coef >= FAM.grande && tot <= 20 };
     }
     return null;
   }
@@ -792,5 +794,5 @@
   G.Core = { getJSON, clamp, TZ, H, fr1, tzOffset, ymd, midnight, mmdd, fmtTime, haversine, DIRS16, DIRS8, dirName, LEVEL, LV_ORDER, TYPE_LABEL,
     Tides, Cur, SECTORS, sectorOf, Wx, openness, exposureText, currentText, VIS_CAT, visCat, visToIdx, ageText, nearbyObs, visiAt, LV, scoreAt,
     dayBest, weekendDays, weekendSummary, summaryText, visiModel, Sat, idxToVis, visTxt, edgeAt, GREEN, ORANGE, verdict, daysStrip, greenSlots, greenText, dayLabel, weekday, WX_DAYS, WX_LOAD, notifWeekend, notifGreen, notifData, sunTimes,
-    FAM, feels, famSea, famWx, famVerdict, famSlot, famDates, famNext, Gis, PIED, PIED_ESP, piedOpen, piedSlots, piedVerdict, piedDays, piedGroups, piedPlan, piedTxt };
+    FAM, feels, famSea, famWx, famVerdict, famDay, famSlot, famDates, famNext, Gis, PIED, PIED_ESP, piedOpen, piedSlots, piedVerdict, piedDays, piedGroups, piedPlan, piedTxt };
 })();

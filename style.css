@@ -283,6 +283,7 @@ th.cal-sep { text-align: left; padding-top: 10px; color: var(--muted); }
 .fam-btn { min-height: 40px; padding: 6px 14px; border-color: #99e9f2; background: #e3fafc; color: #0b5563; }
 .fa-back { padding: 0 8px 0 0; min-height: 40px; }
 .fam-day { padding: 10px 12px; }
+.fam-trou { margin: 12px 4px; }
 .fam-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 6px 2px; border: 0; border-top: 1px solid var(--line); background: none; text-align: left; color: var(--ink); cursor: pointer; }
 .fam-day .fam-row:first-of-type { margin-top: 8px; }
 .fam-row .grow { flex: 1; }
