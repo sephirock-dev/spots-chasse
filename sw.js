@@ -1,19 +1,19 @@
 /* Service worker : app utilisable hors ligne (coquille + données), tuiles de carte mises en cache,
  * alerte du week-end et alerte « ça passe au vert » (synchronisation périodique). */
-importScripts('core.js');
-const VERSION = 'v24-2026-12-27';
+importScripts('core.js', 'version.js');
+const VERSION = `v${self.APP_VERSION.n}-${self.APP_VERSION.date}`;   // version.js
 const SHELL = 'shell-' + VERSION;
 const TILES = 'tiles-v1';
 const DATA = 'data-v1';
 const DEPTH = 'depth-v1';
 const OFFLINE = 'offline-v1';
-const FILES = ['./', 'index.html', 'style.css', 'core.js', 'native.js', 'app.js', 'manifest.webmanifest',
+const FILES = ['./', 'index.html', 'style.css', 'version.js', 'core.js', 'native.js', 'app.js', 'manifest.webmanifest',
   'vendor/leaflet/leaflet.js', 'vendor/leaflet/leaflet.css',
   'vendor/leaflet/images/layers.png', 'vendor/leaflet/images/layers-2x.png', 'vendor/leaflet/images/marker-icon.png',
   'vendor/leaflet/images/marker-icon-2x.png', 'vendor/leaflet/images/marker-shadow.png',
   'icons/icon-192.png', 'icons/icon-512.png',
   'data/spots.geojson', 'data/tides.json', 'data/currents.json', 'data/zones.geojson', 'data/epaves.geojson', 'data/cables.geojson',
-  'data/depth/index.json', 'data/navigation.geojson', 'data/webcams.json', 'data/especes.json', 'data/famille.json',
+  'data/depth/index.json', 'data/navigation.geojson', 'data/webcams.json', 'data/especes.json', 'data/famille.json', 'data/apied.json', 'data/gisements.json',
   'data/especes/sj.jpg', 'data/especes/coque.jpg', 'data/especes/palourde.jpg', 'data/especes/couteau.jpg', 'data/especes/moule.jpg', 'data/especes/huitre.jpg', 'data/especes/bigorneau.jpg', 'data/especes/patelle.jpg', 'data/especes/bouquet.jpg', 'data/especes/crevette_grise.jpg', 'data/especes/crabe_vert.jpg', 'data/especes/ormeau.jpg', 'data/especes/seiche.jpg', 'data/especes/poulpe.jpg', 'data/especes/homard.jpg', 'data/especes/tourteau.jpg', 'data/especes/araignee.jpg', 'data/especes/etrille.jpg', 'data/especes/bar.jpg', 'data/especes/lieu.jpg', 'data/especes/vieille.jpg', 'data/especes/dorade.jpg', 'data/especes/dorade_royale.jpg', 'data/especes/mulet.jpg', 'data/especes/congre.jpg', 'data/especes/plie.jpg', 'data/especes/sole.jpg', 'data/especes/turbot.jpg', 'data/especes/rouget.jpg', 'data/especes/vive.jpg', 'data/especes/meduse.jpg'];
 const TILE_HOSTS = ['data.geopf.fr', 'tile.openstreetmap.org', 'services.data.shom.fr', 'tiles.openseamap.org'];
 const MAX_TILES = 3000;
@@ -97,12 +97,13 @@ async function loadAll(settings) {
   const C = self.Core;
   const [spots, tides, currents] = await Promise.all(['data/spots.geojson', 'data/tides.json', 'data/currents.json'].map(jsonData));
   C.Tides.init(tides); C.Cur.init(currents);
+  try { C.Gis.init(await jsonData('data/gisements.json')); } catch { }
   try { C.Sat.init(await (await fetch(CLARTE)).json()); } catch { }
   const pairs = await kvGet('satPairs') || [];
   const r = pairs.map(x => x.visi / x.zsd).filter(x => x > 0 && isFinite(x)).sort((a, b) => a - b);
   if (r.length) { const n = r.length, med = n % 2 ? r[n >> 1] : (r[n / 2 - 1] + r[n / 2]) / 2; C.Sat.k = Math.max(0.2, Math.min(1.5, (1.2 + n * med) / (2 + n))); C.Sat.kN = n; }
   const byId = new Map(), all = [];
-  for (const f of spots.features) { f.properties.sector = C.sectorOf(f.properties.lat, f.properties.lon); byId.set(f.properties.id, f); all.push(f.properties); }
+  for (const f of spots.features) { f.properties.sector = C.sectorOf(f.properties.lat, f.properties.lon); C.Gis.tag(f.properties); byId.set(f.properties.id, f); all.push(f.properties); }
   await C.Wx.load(true);
   const edits = new Map((await idb('edits', 'readonly', s => s.getAll())).map(e => [e.id, e]));
   const favs = new Set(await kvGet('favs') || []), level = settings.level || 'debutant', type = settings.alert?.type || 'fav';

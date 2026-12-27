@@ -68,6 +68,16 @@
       if (at) n.schedule = { at: new Date(at), allowWhileIdle: true };
       return P('LocalNotifications').schedule({ notifications: [n] });
     },
+    async notifGranted() { try { return (await P('LocalNotifications').checkPermissions()).display === 'granted'; } catch (e) { return false; } },   // sans rien demander
+    // alertes datées d'avance (grandes marées) : remplace celles qui attendent dans cette plage de numéros. Le module garde aussi celles déjà parties :
+    // on les laisse deux jours, pour ne pas effacer une notification pas encore lue.
+    async notifPlan([lo, hi], list) {
+      const LN = P('LocalNotifications'), now = Date.now();
+      const old = ((await LN.getPending()).notifications || []).filter(n => { const at = n.extra && n.extra.at; return n.id >= lo && n.id <= hi && !(at <= now && at > now - 2 * 864e5); });
+      if (old.length) await LN.cancel({ notifications: old.map(n => ({ id: n.id })) });
+      if (list.length) await LN.schedule({ notifications: list.map(x => ({ id: x.id, title: x.title, body: x.body, largeBody: x.body, smallIcon: 'ic_stat_spots', iconColor: '#0b3954', autoCancel: true,
+        schedule: { at: new Date(x.at), allowWhileIdle: true }, extra: x.extra })) });
+    },
     cancelNotif(id) { return P('LocalNotifications').cancel({ notifications: [{ id }] }).catch(() => { }); },
     // notification touchée : fn(contenu). Alertes de la tâche de fond : contenu complet dans actionTypeId (Core.notifData),
     // rendu par l'évènement du module, gardé jusqu'à l'écoute (app lancée par la notification). Notifications locales : titre et texte.
@@ -80,8 +90,8 @@
       });
       if (LN && LN.addListener) LN.addListener('localNotificationActionPerformed', e => {
         const n = e && e.notification; if (!n) return;
-        const at = n.schedule && n.schedule.at ? new Date(n.schedule.at).getTime() : Date.now();
-        fn({ v: 1, kind: 'local', at, title: n.title, body: n.largeBody || n.body, items: [] });
+        const x = n.extra && typeof n.extra === 'object' ? n.extra : null, at = x && x.at || (n.schedule && n.schedule.at ? new Date(n.schedule.at).getTime() : Date.now());
+        fn({ v: 1, kind: x && x.kind || 'local', at, title: n.title, body: n.largeBody || n.body, items: [], extra: x });
       });
     },
 

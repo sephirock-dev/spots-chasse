@@ -449,9 +449,34 @@
   }
   const visTxt = m => m >= 8 ? 'plus de 8 m' : `≈ ${fr1(Math.round(m * 2) / 2)} m`;
 
+  // ------------------------------------------------------------------ gisements de Saint-Jacques, ouverts ou fermés (data/gisements.json, rafraîchi en ligne)
+  // Fermé aux bateaux de pêche, fermé aussi à la pêche de loisir, à pied comme en apnée (code rural et de la pêche maritime, art. R. 921-84).
+  const Gis = {
+    d: null, z: {},
+    init(j) {
+      if (!j || !j.zones) return false;
+      this.d = j; this.z = {};
+      for (const k of Object.keys(j.zones)) { const v = j.zones[k]; this.z[k] = { ...v, id: k, t0: midnight(v.du), t1: midnight(v.au) + 24 * H, tx: v.doute ? midnight(v.doute) : Infinity }; }
+      return true;
+    },
+    of(lat, lon) { // baie de Seine au sud puis au nord du parallèle 49°32' N, côte ouest, côte nord
+      if (lon > -1.35 && lat < 49 + 32 / 60) return 'b1s';
+      if (lon > -1.3 && lat < 49.7) return 'b1n';
+      return lon < -1.93 || (lon < -1.75 && lat < 49.68) || (lon < -1.5 && lat < 49.6) ? 'ouest' : 'nord';
+    },
+    tag(p) { if (p.type === 'sj') p.gis = this.of(p.lat, p.lon); return p; },
+    state(id, ms) { // s : 'ouvert', 'ferme' ou 'inconnu' (saison pas encore publiée) ; avant : ouverture à venir ; doute : fermeture anticipée possible
+      const z = this.z[id];
+      if (!z || ms >= z.t1) return { s: 'inconnu', z };
+      if (z.ferme || ms < z.t0) return { s: 'ferme', z, avant: !z.ferme };
+      return { s: 'ouvert', z, doute: ms >= z.tx };
+    },
+  };
+
   const LV = { debutant: { lo: 1.5, hi: 6, hs: 0.5, cur: 1.0 }, intermediaire: { lo: 2, hi: 10, hs: 0.8, cur: 2.0 }, confirme: { lo: 2.5, hi: 15, hs: 1.2, cur: 3.5 } };
   function scoreAt(spot, ms, level, ctx) {
     const L = LV[level];
+    if (spot.gis && Gis.state(spot.gis, ms).s === 'ferme') return null;   // Saint-Jacques : gisement fermé à la pêche
     const tide = Tides.height(spot.port, ms); if (tide == null) return null;
     const dmed = spot.sond_med + tide, dlo = spot.sond_p10 + tide, dhi = spot.sond_p90 + tide;
     const lo = spot.type === 'homard' ? 0.6 : L.lo, hi = L.hi;
@@ -601,7 +626,7 @@
     }
     return out.sort((a, b) => a.best.t - b.best.t);
   }
-  function dayLabel(t) { return `${weekday(t)} ${+ymd(t).slice(8)}`; }
+  function dayLabel(t) { const j = +ymd(t).slice(8); return `${weekday(t)} ${j === 1 ? '1er' : j}`; }
   function greenText(list) {
     return list.slice(0, 3).map(g => `${g.p.name} : ${dayLabel(g.best.t)} à ${fmtTime(g.best.t)} (${Math.round(g.best.score)}/100, visibilité ${visTxt(g.best.vis.m)})`).join(' · ')
       + (list.length > 3 ? ` · et ${list.length - 3} autre${list.length > 4 ? 's' : ''}` : '');
@@ -609,8 +634,8 @@
 
   // ------------------------------------------------------------------ pêche à pied en famille (jeunes enfants)
   // Consigne des Sauveteurs en mer : l'heure de la basse mer est le signal pour remonter. On arrive donc une heure avant et on repart à la basse mer.
-  // Mercredis, samedis et dimanches, de jour. Plages et zones : data/famille.json (pipeline/famille.py).
-  const FAM = { stay: 60, min: 20, from: 9, to: 18.5, days: [3, 6, 0], larg: 50, step: 0.5, horizon: 200, grande: 90 }; // grande : coefficient d'une grande marée
+  // Tous les jours, de jour ; « semaine » : mercredis et week-ends seulement, au choix. Plages et zones : data/famille.json (pipeline/famille.py).
+  const FAM = { stay: 60, min: 20, from: 9, to: 18.5, semaine: [3, 6, 0], larg: 50, step: 0.5, horizon: 200, grande: 90 }; // grande : coefficient d'une grande marée
   const M5 = 5 * 60000;
   const hourOf = ms => { const d = local(ms); return d.getUTCHours() + d.getUTCMinutes() / 60; };
   function feels(t, ws) { // température ressentie : refroidissement éolien, à partir de 10 °C et moins et 4,8 km/h de vent
@@ -646,6 +671,9 @@
     const tf = w.tf == null ? null : Math.round(w.tf);
     if (tf != null && tf < 2) why.push([2, 'froid vif']); else if (tf != null && tf < 8) why.push([1, 'froid']);
     add(w.hs, 1.2, 0.7, 'grosses vagues', 'des vagues');
+    return verdictOf(why);
+  }
+  function verdictOf(why) { // [[gravité, texte], …] -> avis
     const lv = why.reduce((m, x) => Math.max(m, x[0]), 0), txt = why.filter(x => x[0] === lv).map(x => x[1]).join(', ');
     return { lv, why: why.map(x => x[1]), label: lv === 2 ? 'à reporter : ' + txt : lv === 1 ? 'possible, mais ' + txt : 'favorable', color: ['#2b8a3e', '#f59f00', '#e03131'][lv] };
   }
@@ -666,12 +694,12 @@
     }
     return null;
   }
-  const famDay = day => FAM.days.includes(new Date(midnight(day) + 12 * H).getUTCDay());
-  function famDates(bs, now, n, km = () => 0) { // les n prochaines dates, chacune avec ses plages : la météo d'abord, puis la plage découverte, puis la distance
+  const famDay = (day, days) => !days || days.includes(new Date(midnight(day) + 12 * H).getUTCDay());
+  function famDates(bs, now, n, km = () => 0, days = null) { // les n prochaines dates, chacune avec ses plages : la météo d'abord, puis la plage découverte, puis la distance
     const out = [], noon = midnight(ymd(now)) + 12 * H;
     for (let k = 0; k < FAM.horizon && out.length < n; k++) {
       const day = ymd(noon + k * 24 * H);
-      if (!famDay(day) || midnight(day) + 24 * H > Tides.end) continue;
+      if (!famDay(day, days) || midnight(day) + 24 * H > Tides.end) continue;
       const it = bs.map(b => famSlot(b, day, now)).filter(Boolean);
       if (!it.length) continue;
       const cost = s => (s.v.lv || 0) * 1000 + s.v.why.length * 100 + (s.small ? 300 : 0) + (km(s.b) || 0);
@@ -679,17 +707,90 @@
     }
     return out;
   }
-  function famNext(b, now, n = 4, ok = () => true) { // prochains créneaux d'une plage
+  function famNext(b, now, n = 4, ok = () => true, days = null) { // prochains créneaux d'une plage
     const out = [], noon = midnight(ymd(now)) + 12 * H;
     for (let k = 0; k < FAM.horizon && out.length < n; k++) {
-      const day = ymd(noon + k * 24 * H); if (!famDay(day) || midnight(day) + 24 * H > Tides.end) continue;
+      const day = ymd(noon + k * 24 * H); if (!famDay(day, days) || midnight(day) + 24 * H > Tides.end) continue;
       const s = famSlot(b, day, now); if (s && ok(s)) out.push(s);
     }
     return out;
   }
 
+  // ------------------------------------------------------------------ Saint-Jacques et huîtres à pied, entre adultes (data/apied.json, pipeline/apied.py)
+  // Un jour est retenu si la mer descend assez bas, de jour, pendant au moins une demi-heure, là où la pêche est ouverte.
+  // On remonte à la basse mer, ou un quart d'heure avant le coucher du soleil. especes.h : hauteur d'eau à ne pas dépasser à la basse mer, par lieu.
+  const PIED = { max: 90, utile: 30, marge: 0.15, nuit: 15, tard: 75, horizon: 260, huitre: ['09-01', '04-30'], avant: 3, heure: 18, ids: [4000000, 4199999] };   // ids : numéros réservés à ces alertes
+  const PIED_ESP = { sj: 'Saint-Jacques', huitre: 'huîtres' };
+  function piedOpen(l, e, t) { // l'espèce est-elle permise à cet endroit, ce jour-là ? doute : la fermeture peut avancer ; why : raison
+    const al = (Gis.d && Gis.d.alertes || []).find(a => a.lieu === l.id && (!a.especes || a.especes.includes(e)) && t >= midnight(a.du) && (!a.au || t < midnight(a.au) + 24 * H));
+    if (al) return { ok: false, why: al.txt };
+    if (e === 'sj') { const g = Gis.state(l.gis, t); return { ok: g.s === 'ouvert', doute: !!g.doute, why: g.z ? g.z.note : '' }; }
+    const md = mmdd(t), [a, b] = PIED.huitre; return { ok: md >= a || md <= b };
+  }
+  function piedSlots(l, day, now = 0) { // créneaux d'un lieu ce jour-là
+    const sun = sunTimes(l.lat, l.lon, midnight(day) + 12 * H), out = [], mn = 60000;
+    if (!sun) return out;
+    for (const e of famLows(l.port, day)) {
+      const ret = Math.floor(Math.min(e.t, sun.set - PIED.nuit * mn) / M5) * M5, tot = sun.rise + 10 * mn;
+      if (ret < e.t - PIED.tard * mn || ret - now < PIED.utile * mn) continue;   // nuit trop tôt, ou créneau passé
+      const esp = []; let u = 0, doute = false;
+      for (const k of Object.keys(l.especes)) {
+        const x = l.especes[k], o = e.h <= x.h ? piedOpen(l, k, e.t) : null;
+        if (!o || !o.ok) continue;
+        let n = 0; for (let t = ret; t >= tot && n < PIED.max && Tides.height(l.port, t) <= x.h + PIED.marge; t -= M5) n += 5;   // minutes où l'eau est assez basse
+        if (n < PIED.utile) continue;
+        esp.push(k); u = Math.max(u, n); doute = doute || !!o.doute;
+      }
+      if (!esp.length) continue;
+      const walk = Math.round((l.dist ? (l.dist[0] + l.dist[1]) / 2 : 400) / 50 / 5) * 5;   // descente à pied, environ 3 km/h
+      const arr = Math.max(Math.ceil(tot / M5) * M5, ret - (u + walk) * mn), x = l.especes[esp[0]], wx = famWx(l, Math.max(arr, now), ret);
+      out.push({ l, b: l, day, t: e.t, h: e.h, coef: Tides.coefAt(e.t), arr, ret, esp, doute, belle: e.h <= x.belle, nuit: ret < e.t - 20 * mn, wx, v: piedVerdict(wx) });
+    }
+    return out;
+  }
+  function piedVerdict(w) { // 0 favorable, 1 moyen, 2 à reporter : on est loin du bord, avec de l'eau jusqu'aux cuisses
+    if (!w) return { lv: null, label: 'météo pas encore connue', color: '#adb5bd', why: [] };
+    const why = [], ws = w.ws * (w.shelter ? 0.7 : 1), wg = (w.wg || 0) * (w.shelter ? 0.8 : 1);
+    if (w.wc != null && w.wc >= 95) why.push([2, 'orage']);
+    if (w.wc === 45 || w.wc === 48) why.push([2, 'brouillard']);
+    if (w.hs >= 1) why.push([2, 'grosses vagues']); else if (w.hs >= 0.6) why.push([1, 'des vagues']);
+    if (ws >= 45 || wg >= 65) why.push([2, 'vent fort']); else if (ws >= 30 || wg >= 50) why.push([1, 'du vent']);
+    if (w.pr >= 2) why.push([1, 'pluie']);
+    return verdictOf(why);
+  }
+  function piedDays(ls, now, n, want = null, km = () => 0) { // les n prochains jours, chacun avec ses lieux (Saint-Jacques d'abord, puis la plus belle marée, le plein jour et la distance)
+    const out = [], noon = midnight(ymd(now)) + 12 * H, cost = s => (s.esp.includes('sj') ? 0 : 1000) + (s.belle ? 0 : 300) + (s.nuit ? 200 : 0) + (km(s.l) || 0);
+    for (let k = 0; k < PIED.horizon && out.length < n; k++) {
+      const day = ymd(noon + k * 24 * H); if (midnight(day) + 24 * H > Tides.end) break;
+      const it = ls.reduce((a, l) => a.concat(piedSlots(l, day, now)), []).filter(s => !want || s.esp.some(e => want.includes(e)));
+      if (it.length) out.push({ day, items: it.sort((x, y) => cost(x) - cost(y)), sj: it.some(s => s.esp.includes('sj')), huitre: it.some(s => s.esp.includes('huitre')) });
+    }
+    return out;
+  }
+  function piedGroups(days) { // jours qui se suivent (un jour manquant au plus) = une grande marée
+    const g = [];
+    for (const d of days) { const l = g[g.length - 1], p = l && l[l.length - 1]; if (p && midnight(d.day) - midnight(p.day) <= 2.1 * 24 * H) l.push(d); else g.push([d]); }
+    return g;
+  }
+  const piedTxt = d => d.sj && d.huitre ? 'Saint-Jacques et huîtres' : d.sj ? 'Saint-Jacques' : 'Huîtres';
+  const piedHrs = s => `${s.l.nom} ${fmtTime(s.arr)} → ${fmtTime(s.ret)}`;
+  function piedNote(d) { // valeur d'un jour, pour choisir le meilleur d'une grande marée
+    return Math.max(...d.items.map(s => { const x = s.l.especes[s.esp[0]]; return (s.esp.includes('sj') ? 10 : 0) + (x.h - s.h) / x.h - (s.nuit ? 0.4 : 0); }));
+  }
+  function piedPlan(ls, now, want = null, max = 10, km = () => 0) { // alertes datées d'avance : 3 jours avant la grande marée, puis la veille du meilleur jour
+    const out = [], at = (day, k) => midnight(ymd(midnight(day) + 12 * H - k * 24 * H)) + PIED.heure * H, noon = day => midnight(day) + 12 * H, num = (day, k) => PIED.ids[0] + 2 * Math.round(midnight(day) / 864e5) + k;
+    piedGroups(piedDays(ls, now, 60, want, km)).slice(0, max).forEach(g => {
+      const sj = g.filter(d => d.sj), best = (sj.length ? sj : g).slice().sort((x, y) => piedNote(y) - piedNote(x))[0], b = best.items[0], quoi = sj.length ? 'Saint-Jacques' : 'Huîtres';
+      out.push({ id: num(g[0].day, 0), at: at(g[0].day, PIED.avant), day: g[0].day, jours: g.map(d => d.day), title: `${quoi} à pied dès ${dayLabel(noon(g[0].day))}`,
+        body: g.slice(0, 6).map(d => `${weekday(noon(d.day)).slice(0, 3)}. ${+d.day.slice(8)} : ${d.items.map(s => piedHrs(s) + (sj.length && !s.esp.includes('sj') ? ' (huîtres)' : '')).join(', ')}`).join('\n') });
+      out.push({ id: num(best.day, 1), at: at(best.day, 1), day: best.day, jours: [best.day], title: `Demain : ${best.sj ? 'Saint-Jacques' : 'huîtres'} à pied à ${b.l.nom}`,
+        body: `On arrive à ${fmtTime(b.arr)}, on remonte à ${fmtTime(b.ret)} (coef. ${b.coef}).${best.items.length > 1 ? ` Aussi : ${best.items.slice(1).map(piedHrs).join(', ')}.` : ''} Vérifiez la météo, et que la pêche est ouverte.` });
+    });
+    return out.filter(x => x.at > now + 60000).sort((x, y) => x.at - y.at);
+  }
+
   G.Core = { getJSON, clamp, TZ, H, fr1, tzOffset, ymd, midnight, mmdd, fmtTime, haversine, DIRS16, DIRS8, dirName, LEVEL, LV_ORDER, TYPE_LABEL,
     Tides, Cur, SECTORS, sectorOf, Wx, openness, exposureText, currentText, VIS_CAT, visCat, visToIdx, ageText, nearbyObs, visiAt, LV, scoreAt,
     dayBest, weekendDays, weekendSummary, summaryText, visiModel, Sat, idxToVis, visTxt, edgeAt, GREEN, ORANGE, verdict, daysStrip, greenSlots, greenText, dayLabel, weekday, WX_DAYS, WX_LOAD, notifWeekend, notifGreen, notifData, sunTimes,
-    FAM, feels, famSea, famWx, famVerdict, famSlot, famDates, famNext };
+    FAM, feels, famSea, famWx, famVerdict, famSlot, famDates, famNext, Gis, PIED, PIED_ESP, piedOpen, piedSlots, piedVerdict, piedDays, piedGroups, piedPlan, piedTxt };
 })();

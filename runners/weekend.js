@@ -12,10 +12,11 @@ function kvGet(k) {
 async function loadData(C, cfg) { // spots, marées, courants, météo et clarté satellite
   const [spots, tides, currents] = await Promise.all(['data/spots.geojson', 'data/tides.json', 'data/currents.json'].map(u => C.getJSON(SITE + u)));
   C.Tides.init(tides); C.Cur.init(currents);
+  try { C.Gis.init(await C.getJSON(SITE + 'data/gisements.json')); } catch (e) { console.log('gisements indisponibles'); }   // zones de Saint-Jacques fermées : pas d'alerte
   try { C.Sat.init(await C.getJSON(CLARTE)); } catch (e) { console.log('clarté satellite indisponible'); }
   if (cfg.k) { C.Sat.k = cfg.k; C.Sat.kN = cfg.kN || 0; }
   const byId = new Map(), all = [];
-  for (const f of spots.features) { f.properties.sector = C.sectorOf(f.properties.lat, f.properties.lon); byId.set(f.properties.id, f); all.push(f.properties); }
+  for (const f of spots.features) { f.properties.sector = C.sectorOf(f.properties.lat, f.properties.lon); C.Gis.tag(f.properties); byId.set(f.properties.id, f); all.push(f.properties); }
   await C.Wx.load(true);
   const favs = new Set(cfg.favs || []), level = cfg.level || 'debutant', type = cfg.type || 'fav';
   const favList = all.filter(p => favs.has(p.id));

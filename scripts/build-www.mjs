@@ -4,7 +4,7 @@ import { cpSync, mkdirSync, rmSync, readFileSync, writeFileSync } from 'node:fs'
 const OUT = 'www';
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(`${OUT}/runners`, { recursive: true });
-for (const f of ['index.html', 'style.css', 'core.js', 'native.js', 'app.js', 'manifest.webmanifest']) cpSync(f, `${OUT}/${f}`);
+for (const f of ['index.html', 'style.css', 'version.js', 'core.js', 'native.js', 'app.js', 'manifest.webmanifest']) cpSync(f, `${OUT}/${f}`);
 for (const d of ['vendor', 'icons', 'data']) cpSync(d, `${OUT}/${d}`, { recursive: true });
 writeFileSync(`${OUT}/runners/weekend.js`,
   '/* Généré par scripts/build-www.mjs : core.js puis runners/weekend.js. Ne pas modifier ici. */\n'

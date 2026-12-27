@@ -231,8 +231,15 @@
   const live = {};
   function layerOf(key, def) { if (!live[key]) live[key] = def.layer(); return live[key]; }
 
+  const spotFerme = p => !!p.gis && (!S.filters.species || S.filters.species.id === 'sj') && Core.Gis.state(p.gis, Date.now()).s === 'ferme';   // Saint-Jacques : gisement fermé en ce moment
+  function gisHtml(p) {
+    const g = p.gis ? Core.Gis.state(p.gis, Date.now()) : null;
+    if (g?.s === 'ferme') return `<div class="card ferme-card" id="ferme-card"><b>Saint-Jacques : pêche fermée ici</b><br>${esc(nb(g.z.note))} Cela vaut à pied comme en apnée.</div>`;
+    return g?.doute ? `<div class="card warn-card" id="ferme-card"><b>Ouverture à vérifier</b><br>${esc(nb(g.z.note))}</div>` : '';
+  }
   function spotStyle(f) {
     const p = f.properties, ed = S.edits.get(p.id);
+    if (spotFerme(p)) return { color: '#495057', weight: S.favs.has(p.id) ? 3 : 1.6, opacity: 0.9, fillColor: '#495057', fillOpacity: 0.2, dashArray: '3 5' };
     const op = { debutant: 0.38, intermediaire: 0.26, confirme: 0.14 }[p.level];
     const col = S.filters.species ? ESP_COL : TYPE[p.type].color;
     return {
@@ -450,6 +457,7 @@
     return !sun || (t >= sun.rise && t <= sun.set);
   }
   function labelOf(p, t, mode) {
+    if (mode !== 'prof' && spotFerme(p)) return { txt: 'fermé', dot: '#e03131' };
     if (mode === 'visi') { const v = visiAt(p, t); return { txt: v.m >= 8 ? '8 m +' : `${fr1(Math.round(v.m * 2) / 2)} m`, dot: v.cat.color }; }
     if (mode === 'prof') { const d = depthAt(p, t); if (d == null) return null; return { txt: d <= 0.2 ? 'à sec' : `${fr1(Math.round(d * 2) / 2)} m`, dot: depthCol(d) }; }
     if (mode === 'score') { const r = scoreAt(p, t, S.settings.level); if (!r) return null; return { txt: String(Math.round(r.score)), dot: verdict(r.score).color }; }
@@ -669,6 +677,7 @@
         ${ed.history.length > 1 ? `<div class="small muted">${ed.history.length} observations enregistrées</div>` : ''}</div>` : '';
     openSheet(`<h2>${esc(p.name)}</h2>
       <div>${typeTag}${lvl}${conf}${cur}${navTag}</div>
+      ${gisHtml(p)}
       ${cantonHtml(p)}
       ${atTimeHtml(p)}
       <p class="small">${why}</p>
@@ -1094,17 +1103,19 @@
         ${cal && !danger ? `<div class="mbar">${cal.map((lv, m) => `<span class="lv${seasonState(r || {}, Date.UTC(+ymd(now).slice(0, 4), m, 15, 12)) ? 'x' : lv}${m === mo ? ' now' : ''}" title="${MOIS[m]}">${MOIS[m][0].toUpperCase()}</span>`).join('')}</div>
         <div class="small muted">Présence près des côtes du Cotentin, mois par mois (rouge : pêche fermée).</div>` : ''}</div>
       ${e.ou ? `<div class="card"><b>Dans le Cotentin</b><br>${esc(e.ou)}</div>` : ''}
+      ${id === 'sj' ? `<div class="card"><b>Zones ouvertes ou fermées</b>${piedEtat()}</div>` : ''}
       ${e.technique ? `<div class="card"><b>Technique</b><br>${esc(e.technique)}</div>` : ''}
       ${e.apnee ? `<div class="card"><b>En apnée</b>${li(e.apnee)}</div>` : ''}
       ${!danger && e.conseil ? `<div class="card"><b>Conseil</b><br>${esc(e.conseil)}</div>` : ''}
       ${danger ? '' : myCatchesOf(id)}
       <div class="links small">${e.doris ? `<a href="${esc(e.doris)}" target="_blank" rel="noopener">Fiche DORIS</a>` : ''}${e.wikipedia ? `<a href="${esc(e.wikipedia)}" target="_blank" rel="noopener">Wikipédia</a>` : ''}</div>
-      <div class="actions">${e.spots ? '<button class="btn" data-act="spots" type="button">Voir les spots</button>' : ''}${!danger && r ? '<button class="btn" data-act="prise" type="button">Ajouter une prise</button>' : ''}<button class="btn primary" data-close type="button">Fermer</button></div>
+      <div class="actions">${e.spots ? '<button class="btn" data-act="spots" type="button">Voir les spots</button>' : ''}${id === 'sj' || id === 'huitre' ? '<button class="btn" data-act="apied" type="button">Jours à pied</button>' : ''}${!danger && r ? '<button class="btn" data-act="prise" type="button">Ajouter une prise</button>' : ''}<button class="btn primary" data-close type="button">Fermer</button></div>
     </div>`, box => {
       box.addEventListener('click', ev => {
         const b = ev.target.closest('button[data-act]'); if (!b) return;
         if (b.dataset.act === 'back') return back();
         if (b.dataset.act === 'prise') return catchDialog({ species: id });
+        if (b.dataset.act === 'apied') { closeModal(); return openPied(); }
         if (b.dataset.act === 'spots') {
           closeModal(); S.filters.species = { id: e.id, nom: e.nom.replace(/ \(.*\)$/, ''), spots: e.spots }; S.filters.favs = false;
           buildFilters(); refreshSpots(); showView('v-carte');
@@ -1121,7 +1132,7 @@
     const el = ev.target.closest('[data-esp]'); if (!el) return;
     ev.preventDefault();
     const f = el.closest('.fam-fiche');
-    especeDialog(el.dataset.esp, f ? () => famDialog(f.dataset.id, +f.dataset.t || undefined) : null);
+    especeDialog(el.dataset.esp, f ? () => lieuDialog(f.dataset.id, +f.dataset.t || undefined) : null);
   });
 
   // ------------------------------------------------------------------ bandeau 7 jours et alerte « ça passe au vert »
@@ -1842,6 +1853,7 @@
       if (b.bonus) chips.push(`<span class="tag ok">Déjà des prises ici (${S.catchIdx.get(p.id)} jour${S.catchIdx.get(p.id) > 1 ? 's' : ''})</span>`);
       chips.push(`<span class="tag ${b.vis.cat.cls}">Visibilité ${visTxt(b.vis.m)} (${b.vis.cat.label})${b.vis.sat ? ' · satellite' : ''}</span>`);
       const eg = edgeAt(p, b.t);
+      if (p.gis && Core.Gis.state(p.gis, b.t).doute) chips.push('<span class="tag warn">Pêche encore ouverte ? À vérifier</span>');
       if (p.canton) chips.push('<span class="tag bad">Cantonnement à vérifier : note divisée par deux</span>');
       if (p.chenal_m === 0) chips.push('<span class="tag bad">Dans un chenal ou un port</span>');
       else if (p.chenal_m < 300) chips.push(`<span class="tag warn">Chenal à ${p.chenal_m} m</span>`);
@@ -1865,9 +1877,10 @@
     void rule;
   }
 
-  // ------------------------------------------------------------------ pêche à pied en famille (bouton du Conseil)
-  // Outil des parents : où aller, quel jour, quelles heures, puis une vibration quand il est temps de remonter. Calculs : Core.fam*, plages : data/famille.json.
-  const Fam = { data: null, n: 6, open: new Set(), osm: null, mini: null, rang: null };
+  // ------------------------------------------------------------------ pêche à pied (bouton du Conseil) : en famille, ou Saint-Jacques et huîtres entre adultes
+  // En famille : outil des parents. Où aller, quel jour, quelles heures, puis une vibration quand il est temps de remonter. Calculs : Core.fam*, plages : data/famille.json.
+  const Fam = { data: null, n: 6, open: new Set(), osm: null, mini: null, rang: null, tab: 'fam' };
+  const famJours = () => S.settings.famJours === 'semaine' ? Core.FAM.semaine : null;   // tous les jours, ou mercredis et week-ends
   const FAM_LIENS = {
     interdits: 'https://www.normandie.ars.sante.fr/les-interdictions-de-peche-pied',
     gisements: 'https://sigmas.social.gouv.fr/portal/apps/instant/basic/index.html?appid=b1fedf59d9d64db8b7f8a7702bdb7555',
@@ -1895,17 +1908,19 @@
       <b>${fmtTime(s.arr)} → ${fmtTime(s.ret)}</b><span class="grow">${esc(s.b.nom)}${s.small ? ' <span class="small muted">(peu de plage)</span>' : ''}</span><span class="small muted">${famKm(s.b)}</span></button>`;
   function famWxWait(t) { // pas de prévision pour cette date : jour où elle arrive
     const d = t - (Core.WX_LOAD - 1) * 24 * H;
-    return d > Date.now() ? `Pas encore de météo : elle arrive le ${fmtDay(d)}.` : 'Météo indisponible pour l\'instant.';
+    return d > Date.now() ? `Pas encore de météo : elle arrive ${ymd(d) === ymd(Date.now()) ? 'aujourd\'hui' : `le ${fmtDay(d)}`}.` : 'Météo indisponible pour l\'instant.';
   }
   function famDraw() {
     if (!Fam.data) return;
-    const D = Core.famDates(Fam.data.plages, Date.now(), Fam.n, homeKm), N = 3;
+    const D = Core.famDates(Fam.data.plages, Date.now(), Fam.n, homeKm, famJours()), N = 3, gm = new Map((Pied.data ? piedDays(20) : []).map(d => [d.day, d]));
+    $$('#fa-jours .chip').forEach(c => c.setAttribute('aria-pressed', String((c.dataset.jours === 'semaine') === !!famJours())));
     $('#fa-dates').innerHTML = D.map(d => {
       const s = d.items[0], all = Fam.open.has(d.day), rest = d.items.length - N;
       return `<div class="card fam-day"><div><b>${esc(famDayName(s.ret))}</b>${s.coef >= 95 ? ' <span class="tag warn">grande marée</span>' : ''}</div>
         ${s.v.lv != null ? `<div class="small"><b>${esc(cap(s.v.label))}</b> · ${esc(famWxText(s.wx))}</div>` : Wx.data ? `<div class="small muted">${famWxWait(s.ret)}</div>` : ''}
         ${(all ? d.items : d.items.slice(0, N)).map(famRow).join('')}
-        ${!all && rest > 0 ? `<button class="btn link small" type="button" data-open="${d.day}">${rest > 1 ? `Voir les ${rest} autres plages` : 'Voir l\'autre plage'}</button>` : ''}</div>`;
+        ${!all && rest > 0 ? `<button class="btn link small" type="button" data-open="${d.day}">${rest > 1 ? `Voir les ${rest} autres plages` : 'Voir l\'autre plage'}</button>` : ''}
+        ${gm.has(d.day) ? `<button class="pied-lien" type="button" data-jour="${d.day}">${esc(Core.piedTxt(gm.get(d.day)))} à pied ce jour-là, entre adultes ›</button>` : ''}</div>`;
     }).join('') || '<p>Aucune date trouvée.</p>';
     const bs = [...Fam.data.plages].sort((x, y) => (homeKm(x) ?? 0) - (homeKm(y) ?? 0));
     $('#fa-beaches').innerHTML = bs.map(b => `<button class="fam-row fam-b" type="button" data-fam="${esc(b.id)}"><span class="grow"><b>${esc(b.nom)}</b>${b.commune !== b.nom ? ` <span class="small muted">${esc(b.commune)}</span>` : ''}<br>
@@ -1914,17 +1929,19 @@
   }
   async function renderFamille() {
     const st = $('#fa-status');
+    famTabs(); await piedLoad().catch(() => { }); renderPied();
     try { await famLoad(); } catch { $('#fa-dates').innerHTML = '<p>Liste des plages indisponible : rouvrez l\'appli avec du réseau.</p>'; return; }
     renderFamAlert(); famDraw();
     st.textContent = 'Récupération de la météo…';
     let ok = true;
     try { await Wx.load(); } catch { ok = false; }
-    st.textContent = !ok ? 'Météo indisponible : dates calculées sur la marée seulement.' : Wx.stale ? `Météo hors ligne (données du ${fmtDT(Wx.at)}).` : `Météo mise à jour à ${fmtTime(Wx.at)}. Au-delà de 2 à 3 jours, elle peut encore changer.`;
-    famDraw();
+    st.textContent = $('#gm-status').textContent = !ok ? 'Météo indisponible : dates calculées sur la marée seulement.' : Wx.stale ? `Météo hors ligne (données du ${fmtDT(Wx.at)}).` : `Météo mise à jour à ${fmtTime(Wx.at)}. Au-delà de 2 à 3 jours, elle peut encore changer.`;
+    famDraw(); renderPied();
     famOsm().then(v => { if (v) famDraw(); }).catch(() => { });
   }
 
-  function famDist(b, [la, lo]) { // distance (m) d'un point au bord de la zone conseillée
+  function famDist(b, [la, lo]) { // distance (m) d'un point au bord de la zone conseillée (grande marée : à l'arrivée sur la plage)
+    if (b.especes) return haversine([b.lat, b.lon], [la, lo]);
     const kx = 111320 * Math.cos(la * Math.PI / 180), ky = 111200; let m = 1e9;
     for (const p of b.zone) for (let i = 1; i < p[0].length; i++) {
       const [x1, y1] = [(p[0][i - 1][0] - lo) * kx, (p[0][i - 1][1] - la) * ky], [x2, y2] = [(p[0][i][0] - lo) * kx, (p[0][i][1] - la) * ky];
@@ -1937,13 +1954,13 @@
   const famAmen = b => Fam.osm?.[b.id] || b.osm || {};
   async function famOsm() {
     if (Fam.osm) return Fam.osm;
-    const c = await kvGet('fam-osm', null);
-    if (c && Date.now() - c.at < 60 * 24 * H) return (Fam.osm = c.v);
-    const q = '[out:json][timeout:30];(' + Fam.data.plages.map(b => { const a = `(around:700,${b.lat},${b.lon})`; return `nwr["amenity"~"^(parking|toilets)$"]${a};nwr["leisure"="playground"]${a};`; }).join('') + ');out center tags;';
+    const c = await kvGet('fam-osm', null), lieux = [...Fam.data.plages, ...(Pied.data?.lieux || [])];
+    if (c && Date.now() - c.at < 60 * 24 * H && lieux.every(b => c.v[b.id])) return (Fam.osm = c.v);
+    const q = '[out:json][timeout:30];(' + lieux.map(b => { const a = `(around:700,${b.lat},${b.lon})`; return `nwr["amenity"~"^(parking|toilets)$"]${a};nwr["leisure"="playground"]${a};`; }).join('') + ');out center tags;';
     const js = await overpass(q);
     if (!js || js.remark || !(js.elements || []).length) return c ? (Fam.osm = c.v) : null;   // serveur muet ou réponse incomplète : relevé fourni
     const v = {};
-    for (const b of Fam.data.plages) {
+    for (const b of lieux) {
       const near = {};
       for (const e of js.elements || []) {
         const t = e.tags || {}, pos = e.center ? [e.center.lat, e.center.lon] : e.lat != null ? [e.lat, e.lon] : null;
@@ -2003,7 +2020,7 @@
   }
   function famDialog(id, t) {
     const b = famBeach(id); if (!b) return;
-    const now = Date.now(), next = Core.famNext(b, now, 5);
+    const now = Date.now(), next = Core.famNext(b, now, 5, undefined, famJours());
     const s = (t && (next.find(x => x.ret === t) || Core.famSlot(b, ymd(t), now))) || next[0] || null;
     const mo = +ymd(s ? s.ret : now).slice(5, 7), others = next.filter(x => !s || x.ret !== s.ret).slice(0, 4), o = famAmen(b);
     const dest = o.p ? [o.p.lat, o.p.lon] : [b.lat, b.lon];
@@ -2043,6 +2060,7 @@
     const poly = (c, st) => L.geoJSON({ type: 'Feature', properties: {}, geometry: { type: 'MultiPolygon', coordinates: c } }, { interactive: false, style: { weight: 2, ...st } }).addTo(m);
     const z = poly(b.zone, { color: '#fff', fillColor: '#40c057', fillOpacity: 0.38 }), bb = z.getBounds();
     if (grande && b.baszone) bb.extend(poly(b.baszone, { color: '#ffd43b', fillColor: '#ffd43b', fillOpacity: 0.4 }).getBounds());
+    if (Array.isArray(b.rochers) && b.rochers.length) bb.extend(poly(b.rochers, { color: '#f08c00', fillColor: '#f08c00', fillOpacity: 0.4 }).getBounds());
     if (b.pieges.length) { const r = poly(b.pieges, { color: '#e03131', weight: 2.5, fillColor: '#ff6b6b', fillOpacity: 0.55 }); bb.extend(r.getBounds()); }
     const o = famAmen(b);
     if (o.p) { L.marker([o.p.lat, o.p.lon], { interactive: false, icon: L.divIcon({ className: '', html: '<div class="acc-ico p">P</div>', iconSize: [26, 26] }) }).addTo(m); bb.extend([o.p.lat, o.p.lon]); }
@@ -2085,11 +2103,11 @@
   }
   const famTest = () => Native.retourTest().then(() => toast('Voilà le signal pour remonter'), e => toast('Vibration impossible : ' + (e?.message || e), 5000));
   function famNative(f) {
-    return Native.retourSet({ at: Math.round(f.ret), rappel: FAM_RAPPEL, titre: 'On remonte !', texte: `C'est la basse mer à ${f.nom} : la mer va revenir.`,
-      titreRappel: 'On remonte maintenant', texteRappel: `La mer remonte à ${f.nom} depuis la basse mer de ${fmtTime(f.ret)}.` });
+    return Native.retourSet({ at: Math.round(f.ret), rappel: FAM_RAPPEL, titre: 'On remonte !', texte: f.nuit ? `La nuit va tomber à ${f.nom}.` : `C'est la basse mer à ${f.nom} : la mer va revenir.`,
+      titreRappel: 'On remonte maintenant', texteRappel: f.nuit ? `Il fait bientôt nuit à ${f.nom}.` : `La mer remonte à ${f.nom} depuis la basse mer de ${fmtTime(f.ret)}.` });
   }
   async function famArm(b, s) {
-    const f = { id: b.id, nom: b.nom, arr: s.arr, ret: s.ret };
+    const f = { id: b.id, nom: b.nom, arr: s.arr, ret: s.ret, ...(s.nuit ? { nuit: true } : {}) };
     if (Native.isNative) {
       const notif = await Native.notifPermission().catch(() => false);
       try { await famNative(f); } catch (e) { toast('Alerte impossible : ' + (e?.message || e), 6000); return; }
@@ -2119,7 +2137,7 @@
     const late = now >= f.ret;
     el.classList.toggle('late', late);
     el.innerHTML = `<span>${late ? '<b>On remonte :</b> la mer revient' : `On remonte à <b>${fmtTime(f.ret)}</b>`} · ${esc(f.nom)}</span><button class="btn" id="db-fam" type="button">${late ? 'On est remontés' : 'Voir'}</button>`;
-    $('#db-fam').onclick = async () => { if (!late) { await famLoad().catch(() => { }); return famDialog(f.id, f.ret); } await famClear(); departBanner(); renderFamAlert(); };
+    $('#db-fam').onclick = async () => { if (!late) { await famLoad().catch(() => { }); await piedLoad().catch(() => { }); return lieuDialog(f.id, f.ret); } await famClear(); departBanner(); renderFamAlert(); };
     if (!Native.isNative && late && Fam.rang !== f.ret) { Fam.rang = f.ret; navigator.vibrate?.([900, 250, 900, 250, 900, 800, 900, 250, 900]); }
   }
   function initFamille() {
@@ -2131,15 +2149,195 @@
       const a = e.target.closest('[data-a]')?.dataset.a;
       if (a === 'test') return famTest();
       if (a === 'off') { await famClear(); renderFamAlert(); return departBanner(); }
-      const r = e.target.closest('[data-fam]'); if (r) famDialog(r.dataset.fam, +r.dataset.t || null);
+      const tab = e.target.closest('[data-tab]'); if (tab) { Fam.tab = tab.dataset.tab; return famTabs(); }
+      const js = e.target.closest('[data-jours]'); if (js) { S.settings.famJours = js.dataset.jours; kvSet('settings', S.settings); Fam.n = 6; return famDraw(); }
+      const j = e.target.closest('[data-jour]'); if (j) return piedOpenDay(j.dataset.jour);
+      if (a === 'pied-on' || a === 'pied-off') return piedToggle(a === 'pied-on');
+      const r = e.target.closest('[data-fam]'); if (r) lieuDialog(r.dataset.fam, +r.dataset.t || null);
     });
+    $('#gm-more').onclick = () => { Pied.n += 6; renderPied(); };
+    $('#c-pied').onclick = e => { const c = e.target.closest('[data-jour]'); if (c) openPied(); };
+  }
+
+  // ------------------------------------------------------------------ Saint-Jacques et huîtres à pied, aux grandes marées
+  // Calculs : Core.pied*, lieux et zones : data/apied.json, gisements ouverts ou fermés : data/gisements.json (version en ligne si elle est plus récente).
+  const Pied = { data: null, n: 6, memo: null, plan: [], ok: null };
+  const SITE = 'https://sephirock-dev.github.io/spots-chasse/';
+  const nb = s => String(s).replace(/« /g, '«\u00a0').replace(/ ([:;!?»])/g, '\u00a0$1').replace(/(\d) (m|cm|km|h|min|N)\b/g, '$1\u00a0$2');   // rien d'isolé en début de ligne
+  async function piedLoad() {
+    if (!Pied.data) {
+      const j = await fetch('data/apied.json').then(r => r.json());
+      for (const l of j.lieux) l.sector = sectorOf(l.lat, l.lon);
+      Pied.data = j;
+    }
+    return Pied.data;
+  }
+  const lieuDialog = (id, t) => String(id).startsWith('gm-') ? piedDialog(id, t) : famDialog(id, t);
+  const piedLieu = id => Pied.data?.lieux.find(l => l.id === id);
+  const piedWant = () => S.settings.pied?.type === 'sj' ? ['sj'] : null;
+  const piedOn = () => S.settings.pied?.on ?? true;
+  function piedDays(n) { // jours possibles, gardés une demi-heure (la météo est relue à chaque affichage)
+    const k = Math.floor(Date.now() / 18e5) + '/' + Wx.at + '/' + (S.settings.home?.lat || '') + '/' + (Core.Gis.d?.maj || '');
+    if (Pied.memo?.k !== k || (Pied.memo.d.length < n && !Pied.memo.fin)) { const m = Math.max(n, 20), d = Core.piedDays(Pied.data.lieux, Date.now(), m, null, homeKm); Pied.memo = { k, d, fin: d.length < m }; }
+    return Pied.memo.d.slice(0, n);
+  }
+  const dans = day => { const n = Math.round((midnight(day) - midnight(ymd(Date.now()))) / (24 * H)); return n <= 0 ? 'aujourd\'hui' : n === 1 ? 'demain' : `dans ${n} jours`; };
+  const piedEsp = s => cap(s.esp.map(e => Core.PIED_ESP[e]).join(' et '));
+  function renderPiedCard() { // en haut du Conseil : le prochain jour à Saint-Jacques, et celui des huîtres s'il vient plus tôt
+    const el = $('#c-pied'); if (!el || !Pied.data) return;
+    const D = piedDays(20), want = piedWant(), sj = D.find(d => d.sj), hu = want ? null : D.find(d => d.huitre), d = sj || hu;
+    if (!d) { el.innerHTML = ''; return; }
+    const it = d.items.filter(s => !sj || s.esp.includes('sj')), j = Math.round((midnight(d.day) - midnight(ymd(Date.now()))) / (24 * H));
+    const nj = x => +x.day.slice(8) === 1 ? '1er' : +x.day.slice(8), au = (Core.piedGroups(sj ? D.filter(x => x.sj) : D).find(q => q.includes(d)) || []).filter(x => x !== d).map(nj);
+    const aussi = au.length ? ` · aussi le${au.length > 1 ? 's' : ''} ${au.length > 1 ? `${au.slice(0, -1).join(', ')} et ${au[au.length - 1]}` : au[0]}` : '';
+    el.innerHTML = `<button class="pied-card${j <= 7 ? ' proche' : ''}" type="button" data-jour="${d.day}"><span class="grow"><b>${sj ? 'Saint-Jacques' : 'Huîtres'} à pied : ${esc(fmtDay(it[0].t))}</b><br>
+      <span class="small">${it.map(s => `${esc(s.l.nom)} ${fmtTime(s.arr)} → ${fmtTime(s.ret)}`).join('<br>')}</span><br><span class="small muted">${cap(dans(d.day))}${aussi}${sj && hu && hu.day < sj.day ? ` · huîtres seules : ${esc(fmtDay(hu.items[0].t))}` : ''}</span></span><span class="chev" aria-hidden="true">›</span></button>`;
+  }
+  function openPied() { Fam.tab = 'gm'; showView('v-famille'); }
+  function piedOpenDay(day) { // jour touché dans la liste « En famille » : onglet des grandes marées, et la fiche du premier lieu
+    const d = piedDays(40).find(x => x.day === day); Fam.tab = 'gm'; famTabs(); renderPied();
+    if (d) piedDialog(d.items[0].l.id, d.items[0].ret);
+  }
+  function famTabs() {
+    $$('#fa-tabs .chip').forEach(c => c.setAttribute('aria-pressed', String(c.dataset.tab === Fam.tab)));
+    $('#fa-fam').classList.toggle('hidden', Fam.tab !== 'fam'); $('#fa-gm').classList.toggle('hidden', Fam.tab !== 'gm');
+  }
+  const gisState = id => Core.Gis.state(id, Date.now());
+  function piedEtat() { // gisements de Saint-Jacques, zone par zone
+    const z = Object.keys(Core.Gis.z), G = Core.Gis.d;
+    if (!z.length) return '<p class="small">Liste des zones indisponible.</p>';
+    const li = z.map(k => { const g = gisState(k), txt = g.s === 'ouvert' ? 'ouvert' : g.s === 'ferme' ? 'fermé' : 'saison suivante pas encore publiée';
+      return `<li><i class="vdot" style="background:${g.s === 'ouvert' ? '#2b8a3e' : g.s === 'ferme' ? '#e03131' : '#adb5bd'}"></i><span><b>${esc(g.z.nom)}\u00a0: ${txt}</b><br><span class="small">${esc(nb(g.z.note))}</span></span></li>`; }).join('');
+    return `<ul class="gm-etat">${li}</ul><p class="small">Une zone fermée aux bateaux de pêche l'est aussi pour nous, à pied comme en apnée. <span class="muted">Vérifié le ${esc(fmtDate(midnight(G.verifie) + 12 * H))}.</span></p>
+      <p class="small">À revérifier la veille : <a href="${PIED_LIENS.comite}" target="_blank" rel="noopener">comité des pêches</a>, ou DDTM de la Manche au <a href="tel:+33250791500">02&nbsp;50&nbsp;79&nbsp;15&nbsp;00</a>.</p>`;
+  }
+  const PIED_LIENS = { comite: 'https://comite-peches-normandie.fr/crpmem-arborescence-79-coquilles-saint-jacques' };
+  function piedRegles(esp = ['sj', 'huitre']) {
+    const l = [];
+    for (const e of esp) {
+      const r = ruleOf(e); if (!r) continue;
+      l.push(`<li><b><a href="#" data-esp="${e}">${e === 'sj' ? 'Saint-Jacques' : 'Huîtres creuses'}</a></b> : ${fr1(r.taille_min_cm)} cm au moins, ${r.quota_jour} par personne et par jour. ${e === 'sj' ? 'À la main, au couteau, au croc ou à l\'épuisette : pas de drague ni de râteau.' : 'Au couteau, au croc ou au détroqueur. ' + esc(r.note || '')}</li>`);
+    }
+    return `<ul class="small">${l.join('')}<li>On rapporte les coquillages entiers : les décortiquer sur place est interdit.</li></ul>`;
+  }
+  const piedRow = s => `<button class="fam-row gm-row" type="button" data-fam="${esc(s.l.id)}" data-t="${s.ret}">${s.v.lv != null ? `<i class="vdot" style="background:${s.v.color}"></i>` : ''}
+      <span class="grow"><b>${fmtTime(s.arr)} → ${fmtTime(s.ret)}</b> · ${esc(s.l.nom)}<br><span class="small">${esc(piedEsp(s))} · coef. ${s.coef ?? '–'}${s.v.lv ? ` · ${esc(s.v.label)}` : ''}</span></span><span class="small muted">${famKm(s.l)}</span></button>`;
+  function renderPied() {
+    if (!Pied.data) { $('#gm-dates').innerHTML = '<p>Liste des lieux indisponible : rouvrez l\'appli avec du réseau.</p>'; return; }
+    const D = piedDays(Pied.n);
+    $('#gm-dates').innerHTML = D.map(d => `<div class="card fam-day"><div><b>${esc(famDayName(d.items[0].t))}</b> <span class="small muted">${dans(d.day)}</span>${d.items.some(s => s.belle) ? ' <span class="tag ok">belle marée</span>' : ''}${d.items.some(s => s.doute) ? ' <span class="tag warn">ouverture à confirmer</span>' : ''}</div>
+        ${d.items.map(piedRow).join('')}</div>`).join('') || '<p>Aucun jour possible dans les prochains mois.</p>';
+    $('#gm-more').classList.toggle('hidden', D.length < Pied.n);
+    $('#gm-etat').innerHTML = piedEtat(); $('#gm-regles').innerHTML = piedRegles();
+    piedAlertUi(); renderPiedCard();
+  }
+  function piedDialog(id, t) {
+    const l = piedLieu(id); if (!l) return;
+    const now = Date.now(), all = piedDays(40).reduce((a, d) => a.concat(d.items), []).filter(s => s.l.id === id);
+    const s = (t && (all.find(x => x.ret === t) || Core.piedSlots(l, ymd(t)).find(x => x.ret === t))) || all[0] || null, others = all.filter(x => !s || x.ret !== s.ret).slice(0, 5), o = famAmen(l), dest = o.p ? [o.p.lat, o.p.lon] : [l.lat, l.lon];
+    const esp = s ? s.esp : Object.keys(l.especes), hu = esp.includes('huitre'), g = gisState(l.gis);
+    openModal(`<div class="fam-fiche" data-id="${esc(l.id)}" data-t="${s ? s.ret : ''}"><h2>${esc(l.titre)}</h2><p class="small muted">${[esc(l.commune), famKm(l) ? `${famKm(l)} de chez vous` : ''].filter(Boolean).join(' · ')}</p>
+      ${s ? `<div class="card attime"><b>${esc(famDayName(s.t))}</b> ${s.esp.map(e => `<span class="tag ${e === 'sj' ? 'sj' : ''}">${cap(Core.PIED_ESP[e])}</span>`).join('')}
+        <div class="fam-h"><div><span>On arrive</span><b>${fmtTime(s.arr)}</b></div><div><span>On remonte</span><b>${fmtTime(s.ret)}</b></div></div>
+        <p class="small">Mer au plus bas vers ${fmtTime(s.t)} (${fr1(s.h)} m, coef. ${s.coef ?? '–'}). ${s.nuit ? 'La nuit tombe avant : on remonte plus tôt.' : 'Ensuite elle revient.'}${s.arr < now ? ` <b>Il reste ${fmtDur(s.ret - now)}.</b>` : ''}</p>
+        <p class="small">${s.v.lv != null ? `<i class="vdot" style="background:${s.v.color}"></i> <b>${esc(cap(s.v.label))}</b> · ${esc(famWxText(s.wx))}` : `<span class="muted">${famWxWait(s.ret)}</span>`}</p>
+        ${s.doute ? '<p class="small"><b>Ouverture à confirmer :</b> la pêche à la Saint-Jacques peut fermer avant cette date.</p>' : ''}
+        <div id="fam-arm"></div></div>` : '<p>Pas de jour possible dans les prochains mois.</p>'}
+      <div class="fam-map" aria-label="Carte : bas de plage en vert, rochers à huîtres en orange, bancs isolés par la mer en rouge"></div>
+      <p class="small fam-key"><i class="z"></i> bas de plage : Saint-Jacques${l.rochers.length ? '<br><i class="h"></i> rochers : huîtres' : ''}${l.pieges.length ? '<br><i class="p"></i> la mer passe derrière : n\'y allez pas' : ''}</p>
+      <h3>Où chercher</h3>
+      <ul class="small">${Object.keys(l.ou).map(e => `<li><b>${cap(Core.PIED_ESP[e])}</b> : ${esc(nb(l.ou[e]))}</li>`).join('')}<li>${esc(nb(l.resume))} Comptez ${l.dist[0]} à ${l.dist[1]}\u00a0m depuis le haut de la plage.</li></ul>
+      <div class="card warn-card"><b>Entre adultes, et jamais seul</b><ul><li>L'eau ne dépasse pas la taille. En waders, ceinture serrée ; en combinaison, on flotte.</li>${l.attention.map(x => `<li>${esc(nb(x))}</li>`).join('')}</ul></div>
+      <h3>À vérifier la veille</h3>
+      <ul class="small"><li>Saint-Jacques : ${g.s === 'ouvert' ? 'pêche ouverte' : g.s === 'ferme' ? '<b>pêche fermée</b>' : 'saison pas encore publiée'} au ${esc(fmtDate(midnight(Core.Gis.d?.verifie || ymd(now)) + 12 * H))}. À confirmer auprès du <a href="${PIED_LIENS.comite}" target="_blank" rel="noopener">comité des pêches</a> ou de la DDTM, <a href="tel:+33250791500">02&nbsp;50&nbsp;79&nbsp;15&nbsp;00</a>.</li>
+        <li>Santé : <a href="${FAM_LIENS.interdits}" target="_blank" rel="noopener">interdictions du moment</a> et <a href="${FAM_LIENS.atlas}" target="_blank" rel="noopener">atlas sanitaire</a> (A ou B : permis ; C : interdit).</li></ul>
+      <p class="small"><span id="fam-osm">${famOsmLong(l)}</span></p>
+      <div class="actions"><a class="btn primary" id="fam-itin" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${dest[0]},${dest[1]}">Itinéraire</a></div>
+      <h3>À emporter</h3><p>Combinaison ou waders, bâton pour sonder, épuisette ou croc, filet, réglette${hu ? ', gants épais et détroqueur pour les huîtres' : ''}, lampe frontale, téléphone chargé et protégé de l'eau.</p>
+      <h3>Ce qu'on peut garder</h3>${piedRegles(Object.keys(l.especes))}
+      ${others.length ? `<h3>Autres jours ici</h3>${others.map(x => `<button class="fam-row" type="button" data-fam="${esc(l.id)}" data-t="${x.ret}">${x.v.lv != null ? `<i class="vdot" style="background:${x.v.color}"></i>` : ''}<b>${esc(cap(Core.dayLabel(x.t)))} ${MOIS[+ymd(x.t).slice(5, 7) - 1]}</b><span class="grow">${fmtTime(x.arr)} → ${fmtTime(x.ret)}</span></button>`).join('')}` : ''}
+      <p class="small muted">Urgence en mer : 196 (gratuit).</p>
+      <div class="actions"><button class="btn" data-close type="button">Fermer</button></div></div>`, box => {
+      if (s) famArmUi($('#fam-arm', box), l, s);
+      famMini($('.fam-map', box), l, false);
+      box.addEventListener('click', e => { const r = e.target.closest('[data-fam]'); if (r) { e.preventDefault(); piedDialog(r.dataset.fam, +r.dataset.t); } });
+    }, () => { if (Fam.mini) { Fam.mini.remove(); Fam.mini = null; } });
+  }
+  // ---- alertes datées d'avance : reprogrammées à chaque ouverture, elles partent même sans réseau et appli fermée
+  async function piedSync(ask = false) {
+    if (!Pied.data) await piedLoad();
+    const on = piedOn();
+    Pied.plan = on ? Core.piedPlan(Pied.data.lieux, Date.now(), piedWant(), 10, homeKm) : [];
+    if (Native.isNative) {
+      Pied.ok = ask ? await Native.notifPermission().catch(() => false) : await Native.notifGranted();
+      if (Pied.ok || !on) await Native.notifPlan(Core.PIED.ids, Pied.plan.map(x => ({ ...x, extra: { kind: 'pied', at: x.at, day: x.day, jours: x.jours } }))).catch(e => { Pied.ok = false; console.warn('alertes de grande marée', e); });
+    }
+    piedAlertUi();
+  }
+  function piedAlertTxt() {
+    const p = Pied.plan[0];
+    if (!piedOn()) return 'Alerte désactivée.';
+    if (!Native.isNative) return 'Dans la version web, pas de notification : seule l\'appli Android peut vous prévenir.';
+    if (Pied.ok === false) return 'Notifications pas encore autorisées sur ce téléphone.';
+    return p ? `Alerte activée. La prochaine : ${fmtDay(p.at)} à ${fmtTime(p.at)}.` : 'Alerte activée. Aucune grande marée à annoncer pour l\'instant.';
+  }
+  function piedAlertUi() {
+    const el = $('#gm-alerte'), on = piedOn(), manque = Native.isNative && on && Pied.ok === false;
+    if (el) el.innerHTML = `<div class="card"><b>Me prévenir</b><br><span class="small">${esc(piedAlertTxt())}${on && Native.isNative && !manque ? ' Trois jours avant chaque grande marée, puis la veille du meilleur jour.' : ''}</span>
+      ${Native.isNative ? `<div class="actions"><button class="btn${on && !manque ? '' : ' primary'}" type="button" data-a="${on && !manque ? 'pied-off' : 'pied-on'}">${on && !manque ? 'Désactiver' : manque ? 'Autoriser les notifications' : 'Activer'}</button></div>` : ''}</div>`;
+    if ($('#s-pied')) { $('#s-pied').checked = on; $('#s-pied-type').value = S.settings.pied?.type || 'tout'; $('#s-pied-status').textContent = piedAlertTxt(); }
+  }
+  async function piedToggle(on, type = S.settings.pied?.type || 'tout') {
+    S.settings.pied = { on, type }; await kvSet('settings', S.settings);
+    await piedSync(on); renderPiedCard();
+    if (on && Native.isNative && !Pied.ok) toast('Notifications refusées : autorisez-les dans les réglages Android (Applications › Spots chasse › Notifications).', 7000);
+  }
+  // notification touchée : le ou les jours annoncés, recalculés avec la météo du moment
+  async function piedNotif(d) {
+    await piedLoad().catch(() => { });
+    const jours = d.extra?.jours || [], draw = () => { const D = Pied.data ? piedDays(40).filter(x => jours.includes(x.day)) : [];
+      return D.map(x => `<div class="card fam-day"><b>${esc(famDayName(x.items[0].t))}</b>${x.items.map(piedRow).join('')}</div>`).join('') || `<p class="notif-body">${esc(d.body || '')}</p><p class="small muted">Ces créneaux sont passés.</p>`; };
+    openModal(`<h2>${esc(d.title || 'Grande marée')}</h2>
+      <p class="small muted">Arrivée → heure où l'on remonte. Touchez une ligne pour la carte et les consignes.</p>
+      <div id="pied-notif">${draw()}</div>
+      <p class="small">À vérifier la veille : la météo, les <a href="${FAM_LIENS.interdits}" target="_blank" rel="noopener">interdictions sanitaires</a> et l'<a href="${PIED_LIENS.comite}" target="_blank" rel="noopener">ouverture de la pêche</a>.</p>
+      <div class="actions"><button class="btn" data-act="pied" type="button">Tous les jours possibles</button><button class="btn primary" data-close type="button">Fermer</button></div>`, box => {
+      box.addEventListener('click', e => {
+        const r = e.target.closest('[data-fam]'); if (r) return piedDialog(r.dataset.fam, +r.dataset.t);
+        if (e.target.closest('[data-act=pied]')) { closeModal(); openPied(); }
+      });
+      Wx.load().then(() => { const el = $('#pied-notif', box); if (el) el.innerHTML = draw(); }).catch(() => { });
+    });
+  }
+  // ouverture et fermeture des gisements : la version en ligne peut être plus récente que celle de l'appli
+  async function refreshGis() {
+    const r = await fetch(`${SITE}data/gisements.json?j=${ymd(Date.now())}`, { cache: 'no-cache' }); if (!r.ok) return;
+    const j = await r.json();
+    if (!j?.zones || (j.maj || '') <= (Core.Gis.d?.maj || '')) return;
+    Core.Gis.init(j); await kvSet('gis', j);
+    refreshSpots(); computeStrip(); renderLabels(); await piedSync(); if (Pied.data) renderPied();
   }
 
   // ------------------------------------------------------------------ réglages, sauvegarde
+  const APP = self.APP_VERSION || { n: 0, date: '' }, jourLong = d => { const [y, m, j] = d.split('-').map(Number); return `${j === 1 ? '1er' : j} ${MOIS[m - 1]} ${y}`; };
+  function renderVersion() { // numéro et date, puis comparaison avec la version publiée en ligne
+    const el = $('#s-version'); if (!el) return;
+    const base = `<b>Version ${APP.n}</b> du ${jourLong(APP.date)} · <a href="#" data-act="versions">ce qui a changé</a>`; el.innerHTML = base;
+    el.onclick = e => { if (e.target.closest('[data-act=versions]')) { e.preventDefault(); versionsDialog(); } };
+    fetch(`${SITE}version.js?j=${Date.now()}`, { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(t => {
+      const n = +(t.match(/APP_VERSION = \{ n: (\d+)/)?.[1] || 0); if (n) el.innerHTML = base + (n > APP.n ? `<br><b>La version ${n} est sortie.</b>` : ' · à jour');
+    }).catch(() => { });
+  }
+  function versionsDialog() {
+    openModal(`<h2>Ce qui a changé</h2><p class="small muted">Vous avez la version ${APP.n}, du ${jourLong(APP.date)}.</p>
+      <ul class="versions">${(self.APP_HISTORIQUE || []).map(([n, d, l]) => `<li><b>Version ${n}</b> <span class="small muted">${jourLong(d)}</span><ul class="small">${l.map(x => `<li>${esc(nb(x))}</li>`).join('')}</ul></li>`).join('')}</ul>
+      <div class="actions"><button class="btn primary" data-close type="button">Fermer</button></div>`);
+  }
   function renderSettings() {
+    renderVersion();
     $('#s-level').value = S.settings.level; renderHome();
     $('#s-alert').checked = !!S.settings.alert?.on; $('#s-alert-type').value = S.settings.alert?.type || 'fav';
-    $('#s-green').checked = !!S.settings.green?.on;
+    $('#s-green').checked = !!S.settings.green?.on; piedAlertUi();
     renderBackupStatus(); renderOfflineList(); renderReliability();
     $('#s-rules').value = JSON.stringify(S.rules, null, 1);
     $('#s-about').innerHTML = `
@@ -2148,6 +2346,7 @@
       <p><b>Météo</b> : modèles de Météo-France (AROME à 2 jours, puis ARPEGE jusqu'à 4 jours), complétés au-delà par le modèle européen ECMWF, et modèles de vagues, via Open-Meteo. Au-delà de 2 à 3 jours, la prévision devient nettement moins sûre.</p>
       <p><b>Courants</b> : atlas de courants de marée 2D du Shom (Manche, maille 2 km, pleine mer de Cherbourg ± 6 h, coefficients 45 et 95 interpolés), ramené sur chaque spot à la vitesse maximale Shom de l'endroit. Près de la côte, la renverse arrive souvent un peu plus tôt qu'au large.</p>
       <p><b>Profondeur au doigt</b> : relevé laser Litto3D (2016-2018) en priorité ; ailleurs, dans le Nord-Cotentin, sondes des levés bathymétriques du Shom (1900-2019), recalées sur Litto3D et indiquées comme moins précises. Sur la côte ouest au sud de Flamanville et sur la côte est au sud de Quinéville, seul le relevé laser est utilisé (pas de donnée là où le laser n'a pas porté, au large de Ravenoville par exemple). Aux îles Saint-Marcouf et à Saint-Germain-sur-Ay, le zéro des cartes est estimé d'après les ports voisins (±20 cm). Comparées aux levés récents du Shom, les profondeurs de l'app s'écartent typiquement de 20 à 40 cm (jusqu'à 0,7 m vers Barfleur).</p>
+      <p><b>Saint-Jacques et huîtres à pied</b> : un jour est proposé quand la mer descend à 90 cm ou moins au-dessus du zéro à Saint-Vaast, et à 1,30 m ou moins à Portbail (environ coef. 95), de jour, pendant au moins une demi-heure ; pour les huîtres de Saint-Vaast, 1,30 m suffit (environ coef. 80). Ces seuils sont une estimation, d'après le relief et les sorties racontées dans la presse locale : à corriger après vos propres sorties. Lieux cités par le CPIE du Cotentin. Zones ouvertes ou fermées : comité des pêches de Normandie (bulletin du 29 octobre 2026) et FNPSA. Une zone fermée aux professionnels l'est aussi à la pêche de loisir (code rural et de la pêche maritime, art. R. 921-84).</p>
       <p><b>Accès</b> : plages, cales, parkings, toilettes, douches et points d'eau d'OpenStreetMap (© contributeurs OpenStreetMap, ODbL).</p>
       <p><b>Visibilité estimée</b> : la base est la profondeur de Secchi mesurée par satellite (Copernicus Marine, couleur de l'eau, maille 1 km, sinon 4 km ; image de la veille, souvent masquée par les nuages), relevée pour chaque spot trois fois par jour par une tâche GitHub. Entre deux images, l'app la fait évoluer avec la houle des 72 h passées sur le spot (selon son exposition, sa profondeur et son fond), la pluie des 48 h, le coefficient et la saison du plancton. Un plongeur voit en général moins loin à l'horizontale que la profondeur de Secchi : l'app en compte ${fr1(Sat.k)} fois la valeur${Sat.kN ? `, d'après ${Sat.kN} de vos relevés` : ' par défaut, puis cale ce rapport sur vos relevés'}. Vos observations récentes (même spot ou spots voisins, sur 4 jours) corrigent ensuite l'estimation. Les mètres affichés restent une estimation. La couche « Transparence de l'eau (satellite) » montre l'image : jaune = eau claire, violet = eau trouble.</p>
       <p><b>Bande des 300 m</b> : la bande littorale se compte depuis le bord de l'eau ; les bateaux y sont limités à 5 nœuds. L'app calcule pour chaque spot la distance au bord de l'eau selon la hauteur de marée (trait de côte Shom et estran Litto3D) et la signale dans la fiche et le Conseil. Chenaux : balisage latéral et zones portuaires du Shom. Vérifiez les arrêtés du préfet maritime et les règlements de port.</p>
@@ -2158,7 +2357,7 @@
       <p class="muted">Ne pas utiliser pour la navigation. La réglementation (tailles, quotas, périodes, zones) évolue : vérifiez-la auprès de la DDTM de la Manche.</p>`;
   }
   async function exportAll() {
-    const out = { app: 'spots-chasse', version: 1, date: new Date().toISOString() };
+    const out = { app: 'spots-chasse', version: 1, appli: self.APP_VERSION?.n, date: new Date().toISOString() };
     for (const s of ['kv', 'catches', 'outings', 'edits', 'myspots']) out[s] = await DB.all(s);
     const photos = await DB.all('photos');
     out.photos = await Promise.all(photos.map(p => new Promise(res => { const r = new FileReader(); r.onload = () => res({ id: p.id, data: r.result }); r.readAsDataURL(p.blob); })));
@@ -2300,7 +2499,7 @@
 
   // ------------------------------------------------------------------ sauvegarde
   async function backupData() {
-    const out = { app: 'spots-chasse', version: 1, date: new Date().toISOString() };
+    const out = { app: 'spots-chasse', version: 1, appli: self.APP_VERSION?.n, date: new Date().toISOString() };
     for (const s of ['kv', 'catches', 'outings', 'edits', 'myspots']) out[s] = await DB.all(s);
     const photos = await DB.all('photos');
     out.photos = await Promise.all(photos.map(p => new Promise(res => { const r = new FileReader(); r.onload = () => res({ id: p.id, data: r.result }); r.readAsDataURL(p.blob); })));
@@ -2390,6 +2589,7 @@
   // fenêtre « notification » : contenu complet d'une alerte touchée (titre, texte, puis chaque créneau, cliquable)
   function showNotif(d) {
     if (!d || !(d.title || d.body)) return;
+    if (d.kind === 'pied') return piedNotif(d);
     const items = (d.items || []).filter(x => x && x.id && x.t);
     const li = items.map(x => {
       const past = x.t < Date.now() - H, name = S.byId.get(x.id)?.properties.name || x.name || x.id;
@@ -2862,6 +3062,9 @@
     $('#s-alert-test').onclick = () => testAlert('weekend');
     $('#s-green').onchange = e => greenToggle(e.target.checked);
     $('#s-green-test').onclick = () => testAlert('green');
+    $('#s-pied').onchange = e => piedToggle(e.target.checked);
+    $('#s-pied-type').onchange = e => piedToggle(piedOn(), e.target.value);
+    $('#s-pied-test').onclick = () => { const p = Core.piedPlan(Pied.data?.lieux || [], Date.now(), piedWant(), 10, homeKm)[0]; if (p) piedNotif({ ...p, extra: { jours: p.jours } }); else toast('Aucune grande marée à annoncer pour l\'instant.'); };
     $('#s-offline-clear').onclick = async () => { if (!confirm('Supprimer les zones téléchargées pour le hors ligne ?')) return; await caches.delete('offline-v1'); await kvSet('offline', []); renderOfflineList(); toast('Zones hors ligne supprimées'); };
     $('#rt-undo').onclick = () => Route.undo();
     $('#rt-close').onclick = () => Route.stop();
@@ -2924,7 +3127,7 @@
     if (id === 'v-especes') renderEspeces().catch(e => { $('#e-list').innerHTML = `<p class="muted">Fiches indisponibles : ${esc(e.message || e)}</p>`; });
     if (id === 'v-reglages') renderSettings();
     if (id === 'v-famille') renderFamille();
-    if (id === 'v-conseil' && !$('#c-results').children.length) runConseil();
+    if (id === 'v-conseil') { renderPiedCard(); if (!$('#c-results').children.length) runConseil(); }
   }
 
   // ------------------------------------------------------------------ démarrage
@@ -2951,11 +3154,15 @@
     applyLayers();
     const [spots, tides, zones, epaves, cables, currents] = await Promise.all(['data/spots.geojson', 'data/tides.json', 'data/zones.geojson', 'data/epaves.geojson', 'data/cables.geojson', 'data/currents.json'].map(u => fetch(u).then(r => r.json())));
     Tides.init(tides);
+    try {   // gisements de Saint-Jacques : la plus récente des deux versions, celle de l'appli ou la dernière reçue
+      const [g, k] = await Promise.all([fetch('data/gisements.json').then(r => r.json()), kvGet('gis', null)]);
+      Core.Gis.init(k && (k.maj || '') > (g.maj || '') ? k : g);
+    } catch (e) { console.warn('gisements', e); }
     try { Cur.init(currents); CurAnim.layer?.draw(); } catch (e) { console.warn('courants', e); }
     fetch('data/webcams.json').then(r => r.json()).then(j => { S.webcams = j.webcams || []; }).catch(() => { });
     Depth.init();
     S.spots = spots.features; S.retires = spots.meta?.retires || {};   // spots supprimés : leur nom reste lisible dans le carnet
-    for (const f of S.spots) { f.properties.sector = sectorOf(f.properties.lat, f.properties.lon); S.byId.set(f.properties.id, f); }
+    for (const f of S.spots) { f.properties.sector = sectorOf(f.properties.lat, f.properties.lon); Core.Gis.tag(f.properties); S.byId.set(f.properties.id, f); }
     zonesLayer.addData(zones); epavesLayer.addData(epaves); cablesLayer.addData(cables);
     buildFilters(); refreshSpots(); renderMySpots(); renderTracks(); fillDays(); renderCurrent();
     initTimeBar();
@@ -2969,6 +3176,8 @@
     $('#c-go').onclick = runConseil;
     $('#c-fam').onclick = () => showView('v-famille');
     initFamille();
+    piedLoad().then(() => { renderPiedCard(); return piedSync(); }).catch(e => console.warn('grandes marées', e))
+      .then(() => navigator.onLine && refreshGis()).catch(() => { });
     $('#c-dist').value = S.settings.maxDist || '';
     $('#c-dist').onchange = () => { S.settings.maxDist = $('#c-dist').value; kvSet('settings', S.settings); if (S.settings.maxDist && !S.settings.home) homeDialog(); };
     $('#c-home-note').onclick = e => { if (e.target.closest('[data-act=home]')) { e.preventDefault(); homeDialog(); } };
@@ -3016,7 +3225,7 @@
   else if ('serviceWorker' in navigator && (location.protocol === 'https:' || /^(localhost|127\.0\.0\.1)$/.test(location.hostname))) navigator.serviceWorker.register('sw.js').catch(() => { });
 
   // exposé pour les tests
-  window.__app = { S, Tides, Wx, Cur, Sat, Depth, Route, Access, scoreAt, visiAt, sectorOf, seasonState, catchWarnings, runConseil, openSpot, showView, depthPopup, conditionsAt, placeCatches, positionAt, quickCatch, backupNow, Fam, famDialog, famOsm, famSync, departBanner,
+  window.__app = { S, Tides, Wx, Cur, Sat, Depth, Route, Access, scoreAt, visiAt, sectorOf, seasonState, catchWarnings, runConseil, openSpot, showView, depthPopup, conditionsAt, placeCatches, positionAt, quickCatch, backupNow, Fam, famDialog, famOsm, famSync, departBanner, Pied, piedDialog, piedSync, piedNotif, showNotif, refreshGis, renderPied,
     get map() { return map; }, especeDialog, renderEspeces, Esp, loadRules, RULES_CHECKED, reliabilityIssues, resumeOuting, live, setMapTime, mapT, filtersDialog, renderLabels, TB, computeStrip, weekendNow: () => weekendCompute(), greenNow: () => greenCompute(), loadClarte, updateSatPairs, reportDialog, spotTimes, calendarDialog, seasonHtml, edgeAt, CurAnim, applyLayers };
   boot().catch(e => { console.error(e); toast('Erreur au démarrage : ' + e.message, 8000); });
 })();

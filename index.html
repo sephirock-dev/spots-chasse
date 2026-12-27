@@ -78,7 +78,8 @@
   <!-- CONSEIL -->
   <section id="v-conseil" class="view">
     <div class="pad">
-      <div class="row between c-head"><h2>Où aller ?</h2><button id="c-fam" class="btn fam-btn" type="button">En famille ›</button></div>
+      <div class="row between c-head"><h2>Où aller ?</h2><button id="c-fam" class="btn fam-btn" type="button">Pêche à pied ›</button></div>
+      <div id="c-pied"></div>
       <div class="row wrap">
         <label class="field">Jour
           <select id="c-day"></select>
@@ -129,15 +130,24 @@
     </div>
   </section>
 
-  <!-- EN FAMILLE : pêche à pied avec de jeunes enfants, ouvert depuis le Conseil -->
+  <!-- PÊCHE À PIED : avec de jeunes enfants, ou Saint-Jacques et huîtres entre adultes ; ouvert depuis le Conseil -->
   <section id="v-famille" class="view">
     <div class="pad">
       <button id="fa-back" class="btn link fa-back" type="button">‹ Conseil</button>
-      <h2>Pêche à pied en famille</h2>
-      <p class="small">Mercredis et week-ends, de jour. On arrive une heure avant la basse mer et on remonte à la basse mer, avant que la mer revienne.</p>
+      <h2>Pêche à pied</h2>
+      <div id="fa-tabs" class="seg3" role="group" aria-label="Avec qui, et quoi">
+        <button type="button" class="chip" data-tab="fam" aria-pressed="true">En famille</button>
+        <button type="button" class="chip" data-tab="gm" aria-pressed="false">Saint-Jacques, huîtres</button>
+      </div>
       <div id="fa-alert"></div>
+      <div id="fa-fam">
+      <p class="small">Tous les jours, de jour. On arrive une heure avant la basse mer et on remonte à la basse mer, avant que la mer revienne.</p>
       <p id="fa-home" class="small muted"></p>
       <h3>Prochaines dates</h3>
+      <div id="fa-jours" class="chipset" role="group" aria-label="Jours à afficher">
+        <button type="button" class="chip" data-jours="tous" aria-pressed="true">Tous les jours</button>
+        <button type="button" class="chip" data-jours="semaine" aria-pressed="false">Mercredi et week-end</button>
+      </div>
       <p class="small muted">Arrivée → heure où l'on remonte. Touchez une ligne pour voir la plage.</p>
       <div id="fa-dates"></div>
       <button id="fa-more" class="btn" type="button">Plus de dates</button>
@@ -145,6 +155,20 @@
       <h3>Les plages</h3>
       <div id="fa-beaches"></div>
       <p class="small"><b>À éviter avec des petits :</b> Barneville-plage, Portbail, Saint-Germain-sur-Ay, la pointe de Saire et le passage de Tatihou. La mer y entoure vite des bancs de sable et des rochers.</p>
+      </div>
+      <div id="fa-gm" class="hidden">
+        <p class="small"><b>Entre adultes</b>, aux grandes marées, de jour. On va loin, avec de l'eau jusqu'aux cuisses : ce n'est pas une sortie pour les petits.</p>
+        <div id="gm-alerte"></div>
+        <h3>Prochains jours</h3>
+        <p class="small muted">Arrivée → heure où l'on remonte. Touchez une ligne pour les détails.</p>
+        <div id="gm-dates"></div>
+        <button id="gm-more" class="btn" type="button">Plus de dates</button>
+        <p id="gm-status" class="small muted"></p>
+        <h3>Saint-Jacques : ouvert ou fermé</h3>
+        <div id="gm-etat"></div>
+        <h3>Ce qu'on peut garder</h3>
+        <div id="gm-regles"></div>
+      </div>
       <p class="small muted">Zones calculées sur le relief laser de 2016-2018 (Litto3D, Shom). Le sable bouge : regardez toujours sur place. Marées estimées, à vérifier avec l'annuaire du Shom.</p>
     </div>
   </section>
@@ -203,6 +227,7 @@
   <section id="v-reglages" class="view">
     <div class="pad">
       <h2>Réglages</h2>
+      <p id="s-version" class="small"></p>
       <label class="field">Mon niveau
         <select id="s-level">
           <option value="debutant">Débutant</option>
@@ -247,6 +272,17 @@
       <label class="check"><input type="checkbox" id="s-green"> Activer l'alerte</label>
       <p id="s-green-status" class="small"></p>
       <button id="s-green-test" class="btn" type="button">Tester maintenant</button>
+      <h3>Alerte «&nbsp;Saint-Jacques et huîtres à pied&nbsp;»</h3>
+      <p class="muted small">Trois jours avant chaque grande marée, puis la veille du meilleur jour, à 18h. Ces alertes sont calculées d'avance : elles partent même sans réseau, appli fermée.</p>
+      <label class="check"><input type="checkbox" id="s-pied"> Activer l'alerte</label>
+      <label class="field">Pour
+        <select id="s-pied-type">
+          <option value="tout">Saint-Jacques et huîtres</option>
+          <option value="sj">Saint-Jacques seulement</option>
+        </select>
+      </label>
+      <p id="s-pied-status" class="small"></p>
+      <button id="s-pied-test" class="btn" type="button">Voir la prochaine alerte</button>
       <h3>Hors ligne</h3>
       <p class="muted small">Les marées, courants, profondeurs et spots marchent sans réseau. Pour la photo aérienne, la météo et les accès, préparez la zone avant de partir (bouton dans la fiche d'un spot ou dans Sorties).</p>
       <p id="s-offline" class="small"></p>
@@ -285,6 +321,7 @@
 <div id="toast" class="toast hidden" role="status"></div>
 
 <script src="vendor/leaflet/leaflet.js"></script>
+<script src="version.js"></script>
 <script src="core.js"></script>
 <script src="native.js"></script>
 <script src="app.js"></script>

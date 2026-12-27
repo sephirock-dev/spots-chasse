@@ -11,6 +11,7 @@ on:
       - 'data/**'
       - 'index.html'
       - 'style.css'
+      - 'version.js'
       - 'core.js'
       - 'native.js'
       - 'app.js'

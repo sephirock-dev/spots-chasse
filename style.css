@@ -311,3 +311,27 @@ th.cal-sep { text-align: left; padding-top: 10px; color: var(--muted); }
 .fam-fiche .warn-card ul { margin: 6px 0 0; padding-left: 18px; }
 .fam-fiche ul.small { padding-left: 18px; margin: 6px 0; }
 .fam-fiche ul.small li { margin: 6px 0; }
+
+/* Saint-Jacques et huîtres à pied */
+#fa-tabs { margin: 10px 0 12px; }
+#fa-tabs .chip { flex: 1 1 auto; font-size: 15px; padding: 8px 10px; white-space: nowrap; }
+.versions { list-style: none; margin: 0; padding: 0; }
+.versions > li { padding: 10px 0; border-top: 1px solid var(--line); }
+.versions > li:first-child { border-top: 0; }
+.versions ul { margin: 4px 0 0; padding-left: 18px; }
+#fa-jours { margin: 6px 0 2px; }
+.pied-card { display: flex; align-items: center; gap: 10px; width: 100%; margin: 10px 0 4px; padding: 10px 14px; border: 1px solid var(--line); border-left: 6px solid #e0a100; border-radius: 14px; background: var(--card); color: var(--ink); text-align: left; cursor: pointer; }
+.pied-card.proche { background: #fff3cc; border-color: #f2d58a; border-left-color: #e0a100; }
+.pied-card .grow { flex: 1; }
+.pied-card .chev { font-size: 22px; color: var(--muted); }
+.pied-card:focus-visible { outline: 3px solid #74c0fc; outline-offset: 2px; }
+.gm-row { align-items: flex-start; padding: 9px 2px; }
+.gm-row .vdot { margin-top: 7px; }
+.pied-lien { display: block; width: 100%; margin-top: 8px; padding: 8px 10px; border: 0; border-radius: 10px; background: #fff3cc; color: #5c4200; font-size: 14px; font-weight: 700; text-align: left; cursor: pointer; }
+.gm-etat { list-style: none; margin: 6px 0; padding: 0; }
+.gm-etat li { display: flex; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); }
+.gm-etat li:first-child { border-top: 0; }
+.gm-etat .vdot { margin-top: 6px; }
+.fam-key .h { background: #f08c00; }
+.card.ferme-card { background: #ffe3e3; border-color: #ffc9c9; }
+
