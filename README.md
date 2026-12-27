@@ -59,11 +59,22 @@ Le même code (`index.html`, `core.js`, `native.js`, `app.js`, données) tourne 
 4. `npm run android` : prépare `www/`, synchronise le projet Android et ouvre Android Studio. Choisir le téléphone puis ▶ Run.
 5. Au premier lancement : autoriser la position (« Pendant l'utilisation de l'appli » suffit, le suivi écran éteint passe par la notification) et les notifications. Dans Paramètres → Applications → Spots chasse → Batterie : « Non restreinte », sinon certains téléphones arrêtent le suivi et la tâche de fond.
 
-Mise à jour : `git pull`, `npm ci`, `npm run android`, ▶ Run. Les données de l'app sont conservées : toutes les compilations de test portent la même signature (clé `android/app/debug.keystore`, mot de passe public « android » ; pour une diffusion sur le Play Store, créer une clé privée gardée hors du dépôt).
+Mise à jour depuis le PC : `git pull`, `npm ci`, `npm run android`, ▶ Run. Les données de l'app sont conservées : toutes les compilations de test portent la même signature (clé `android/app/debug.keystore`, mot de passe public « android » ; pour une diffusion sur le Play Store, créer une clé privée gardée hors du dépôt).
 
 ### APK compilé par GitHub
 
 À chaque modification, `.github/workflows/android.yml` compile l'APK de test et le publie sur la branche `apk` (`spots-chasse-debug.apk`, avec `STATUT.txt` et le journal `build-log.txt`). Lien direct : https://github.com/sephirock-dev/spots-chasse/raw/apk/spots-chasse-debug.apk — pour l'installer sans PC, autoriser le navigateur ou l'appli Fichiers à installer des applis inconnues.
+
+### Mise à jour par l'appli (à partir de la version 28)
+
+L'appli lit `maj.json` sur la branche `apk` à l'ouverture (au plus une fois par demi-heure) et compare le numéro publié au sien.
+
+- **Version légère**, le cas courant : seuls des fichiers du site embarqué changent. L'appli télécharge ces fichiers seulement (dossier `www-<n>/`), vérifie l'empreinte SHA-256 de chacun, puis s'ouvre sur cette version au lancement suivant, au retour après dix minutes d'absence, ou tout de suite avec « Utiliser ». Jamais pendant une sortie.
+- **Version complète** : la partie Android a changé (`android/`, `capacitor.config.json`, `package-lock.json` ou `runners/amorce.js` ; empreinte `natif` calculée par `scripts/build-www.mjs`). L'appli affiche « à installer » : le bouton télécharge l'APK et l'ouvre avec l'installateur d'Android, qui demande une fois l'autorisation d'installer.
+- **Version qui ne démarre pas** (pas de confirmation 25 s après l'ouverture, ou deux lancements de suite) : l'appli revient à la précédente et ne la reprend plus toute seule. Retour possible à la main : Réglages → « ce qui a changé » → « Revenir à la version … ».
+- La tâche de fond lit son script dans l'APK. `Maj.java` lui laisse le code des alertes de la version en service (`runners/alertes.js`), que `runners/amorce.js` préfère s'il est plus récent.
+
+Pour livrer : augmenter `n` dans `version.js` et ajouter une ligne à l'historique, puis pousser sur `main` ; sans nouveau numéro, l'appli ne voit rien. Code : `Maj.java`, `MajPlugin.java`, et `majCheck` dans `app.js`. Essai complet dans un Android simulé : `.github/workflows/essai-maj.yml` (résultat sur la branche `essais-maj`), aussi lancé en poussant sur une branche `essai-maj`.
 
 ### Passer du site à l'app
 
@@ -73,7 +84,7 @@ Le site et l'app ont chacun leur stockage. Sur le site : Réglages → Sauvegard
 
 - Racine : le site (GitHub Pages). `native.js` regroupe les appels aux modules Android ; `app.js` ne s'en sert que si `Native.isNative`.
 - `runners/weekend.js` : tâche de fond. Moteur QuickJS, sans DOM, Intl ni atob : `core.js` a des solutions de repli (heure d'été de Paris, décodage base64) testées dans QuickJS.
-- `scripts/build-www.mjs` copie le site dans `www/` et assemble `core.js` + la tâche de fond ; `npx cap sync android` copie `www/` dans le projet `android/`.
+- `scripts/build-www.mjs` copie le site dans `www/`, assemble `core.js` + la tâche de fond et écrit `maj.json` (empreintes) ; `npx cap sync android` copie `www/` dans le projet `android/`.
 - Modules : `@capacitor-community/background-geolocation`, `@capacitor/background-runner`, `@capacitor/local-notifications`, `@capacitor/filesystem`, `@capacitor/share`, `@capacitor/app`, `@capacitor/app-launcher` (Capacitor 9).
 
 ## Comment les spots sont calculés

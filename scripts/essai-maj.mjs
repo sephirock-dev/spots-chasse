@@ -32,10 +32,11 @@ mkdirSync(OUT, { recursive: true });
 let ko = 0, page, device;
 const log = (...a) => { const l = a.map(x => typeof x === 'string' ? x : JSON.stringify(x)).join(' '); console.log(l); appendFileSync(OUT + 'RESULTAT.txt', l + '\n'); };
 const ck = (n, ok, i = '') => { if (!ok) ko++; log(ok ? 'OK ' : 'ÉCHEC', n, i); return ok; };
-const adb = (...a) => { const r = spawnSync('adb', a, { encoding: 'utf8', timeout: 180000, maxBuffer: 5e7 }); return (r.stdout || '') + (r.stderr || ''); };
+const adb = (...a) => { const r = spawnSync('adb', a, { encoding: 'utf8', timeout: a[0] === 'install' ? 180000 : 25000, maxBuffer: 5e7 }); return (r.stdout || '') + (r.stderr || ''); };
 const sh = c => adb('shell', c), wait = ms => new Promise(r => setTimeout(r, ms));
-const etape = async (nom, fn) => { try { log('\n# ' + nom); await fn(); } catch (e) { ck(nom + ' : arrêt', false, String(e && e.stack || e).slice(0, 900)); await shot('arret'); } };
-const shot = async n => { try { writeFileSync(OUT + n + '.png', await device.screenshot()); } catch (e) { log('capture impossible', n, String(e).slice(0, 120)); } };
+const limite = (p, ms, quoi) => { let t; return Promise.race([p, new Promise((_, ko) => { t = setTimeout(() => ko(new Error(`trop long : ${quoi}`)), ms); })]).finally(() => clearTimeout(t)); };
+const etape = async (nom, fn) => { try { log('\n# ' + nom, `(${new Date().toISOString().slice(11, 19)})`); await limite(fn(), 240000, nom); } catch (e) { ck(nom + ' : arrêt', false, String(e && e.stack || e).slice(0, 900)); await shot('arret'); } };
+const shot = async n => { try { writeFileSync(OUT + n + '.png', await limite(device.screenshot(), 20000, 'capture')); } catch (e) { log('capture impossible', n, String(e).slice(0, 120)); } };
 
 // serveur de ce poste : la version « en ligne » est le dossier choisi
 const N = numero(); let enLigne = null, demandes = [];
@@ -46,8 +47,8 @@ createServer((q, r) => {
 }).listen(PORT, '0.0.0.0');
 
 const pret = n => `self.APP_VERSION && self.APP_VERSION.n === ${n} && window.__app && window.__app.S.shown && window.__app.S.shown.length > 0`;
-const js = (e, a) => page.evaluate(e, a), etat = () => js('Native.majState()');
-async function brancher() { page = await (await device.webView({ pkg: PKG }, { timeout: 90000 })).page(); }
+const js = (e, a) => limite(page.evaluate(e, a), 60000, String(e).slice(0, 60)), etat = () => js('Native.majState()');
+async function brancher() { page = await limite(device.webView({ pkg: PKG }, { timeout: 60000 }).then(v => v.page()), 90000, 'accès à la page'); }
 async function ouvrir(n) { const t = Date.now(); sh(`am start -n ${PKG}/.MainActivity`); await brancher(); if (n) await page.waitForFunction(pret(n), null, { timeout: 90000 }); return Date.now() - t; }
 const fermer = async () => { sh(`am force-stop ${PKG}`); await wait(1500); };
 const chercher = async () => { await js('window.__app.majCheck(true)'); await wait(300); return etat(); };
