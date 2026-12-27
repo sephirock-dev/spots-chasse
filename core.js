@@ -456,7 +456,7 @@
     init(j) {
       if (!j || !j.zones) return false;
       this.d = j; this.z = {};
-      for (const k of Object.keys(j.zones)) { const v = j.zones[k]; this.z[k] = { ...v, id: k, t0: midnight(v.du), t1: midnight(v.au) + 24 * H, tx: v.doute ? midnight(v.doute) : Infinity }; }
+      for (const k of Object.keys(j.zones)) { const v = j.zones[k]; this.z[k] = { ...v, id: k, t0: midnight(v.du), t1: midnight(v.au) + 24 * H, tx: v.doute ? midnight(v.doute) : Infinity, tf: v.fin ? midnight(v.fin) + 24 * H : Infinity }; }   // fin : dernier jour ouvert, quand la fermeture est annoncée
       return true;
     },
     of(lat, lon) { // baie de Seine au sud puis au nord du parallèle 49°32' N, côte ouest, côte nord
@@ -468,8 +468,8 @@
     state(id, ms) { // s : 'ouvert', 'ferme' ou 'inconnu' (saison pas encore publiée) ; avant : ouverture à venir ; doute : fermeture anticipée possible
       const z = this.z[id];
       if (!z || ms >= z.t1) return { s: 'inconnu', z };
-      if (z.ferme || ms < z.t0) return { s: 'ferme', z, avant: !z.ferme };
-      return { s: 'ouvert', z, doute: ms >= z.tx };
+      if (z.ferme || ms < z.t0 || ms >= z.tf) return { s: 'ferme', z, avant: !z.ferme && ms < z.t0 };
+      return { s: 'ouvert', z, doute: ms >= z.tx && z.tf === Infinity };
     },
   };
 
@@ -782,7 +782,7 @@
     piedGroups(piedDays(ls, now, 60, want, km)).slice(0, max).forEach(g => {
       const sj = g.filter(d => d.sj), best = (sj.length ? sj : g).slice().sort((x, y) => piedNote(y) - piedNote(x))[0], b = best.items[0], quoi = sj.length ? 'Saint-Jacques' : 'Huîtres';
       out.push({ id: num(g[0].day, 0), at: at(g[0].day, PIED.avant), day: g[0].day, jours: g.map(d => d.day), title: `${quoi} à pied dès ${dayLabel(noon(g[0].day))}`,
-        body: g.slice(0, 6).map(d => `${weekday(noon(d.day)).slice(0, 3)}. ${+d.day.slice(8)} : ${d.items.map(s => piedHrs(s) + (sj.length && !s.esp.includes('sj') ? ' (huîtres)' : '')).join(', ')}`).join('\n') });
+        body: g.slice(0, 6).map(d => `${weekday(noon(d.day)).slice(0, 3)}. ${+d.day.slice(8)} : ${d.items.map(s => piedHrs(s) + (sj.length && !s.esp.includes('sj') ? ' (huîtres)' : '')).join(', ')}`).join('\n') + (g.some(d => d.items.some(s => s.doute)) ? '\nSaint-Jacques : ouverture à confirmer avant d\'y aller.' : '') });
       out.push({ id: num(best.day, 1), at: at(best.day, 1), day: best.day, jours: [best.day], title: `Demain : ${best.sj ? 'Saint-Jacques' : 'huîtres'} à pied à ${b.l.nom}`,
         body: `On arrive à ${fmtTime(b.arr)}, on remonte à ${fmtTime(b.ret)} (coef. ${b.coef}).${best.items.length > 1 ? ` Aussi : ${best.items.slice(1).map(piedHrs).join(', ')}.` : ''} Vérifiez la météo, et que la pêche est ouverte.` });
     });

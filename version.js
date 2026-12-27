@@ -1,7 +1,8 @@
 /* Numéro de version de l'appli : affiché dans les Réglages (avec ce qui a changé), repris dans les infos Android (android/app/build.gradle)
  * et dans le cache du site (sw.js). À chaque livraison : augmenter n, mettre la date, ajouter une ligne en tête de l'historique. */
-self.APP_VERSION = { n: 25, date: '2026-12-27' };
+self.APP_VERSION = { n: 26, date: '2026-12-27' };
 self.APP_HISTORIQUE = [
+  [26, '2026-12-27', ['Saint-Jacques : ouverture de la pêche vérifiée chaque 1er et 15 du mois, de janvier à avril. L\'appli reçoit le résultat en ligne.', 'Alerte touchée : un message le dit si la pêche a fermé entre-temps.']],
   [25, '2026-12-27', ['Pêche à pied : tous les jours de la semaine, ou seulement mercredi et week-end.', 'Saint-Jacques et huîtres à pied : jours possibles à Saint-Vaast et Portbail, avec une alerte trois jours avant et la veille.', 'Saint-Jacques : zones ouvertes ou fermées cette saison. Au sud de Quinéville, la pêche est fermée.', 'Numéro de version et historique dans les Réglages.']],
   [24, '2026-12-27', ['Carte : choisir un jour affiche l\'heure de son meilleur créneau.', 'Notes calculées neuf fois plus vite.']],
   [23, '2026-12-27', ['Pêche à pied : vraie météo sur 7 jours.', '50 m interdits autour des digues et des forts de Cherbourg.']],

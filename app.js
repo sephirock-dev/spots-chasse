@@ -2206,7 +2206,7 @@
   function piedEtat() { // gisements de Saint-Jacques, zone par zone
     const z = Object.keys(Core.Gis.z), G = Core.Gis.d;
     if (!z.length) return '<p class="small">Liste des zones indisponible.</p>';
-    const li = z.map(k => { const g = gisState(k), txt = g.s === 'ouvert' ? 'ouvert' : g.s === 'ferme' ? 'fermé' : 'saison suivante pas encore publiée';
+    const li = z.map(k => { const g = gisState(k), txt = g.s === 'ouvert' ? g.z.fin ? `ouvert jusqu'au ${jourLong(g.z.fin).replace(/ \d+$/, '')}` : 'ouvert' : g.s === 'ferme' ? 'fermé' : 'saison suivante pas encore publiée';
       return `<li><i class="vdot" style="background:${g.s === 'ouvert' ? '#2b8a3e' : g.s === 'ferme' ? '#e03131' : '#adb5bd'}"></i><span><b>${esc(g.z.nom)}\u00a0: ${txt}</b><br><span class="small">${esc(nb(g.z.note))}</span></span></li>`; }).join('');
     return `<ul class="gm-etat">${li}</ul><p class="small">Une zone fermée aux bateaux de pêche l'est aussi pour nous, à pied comme en apnée. <span class="muted">Vérifié le ${esc(fmtDate(midnight(G.verifie) + 12 * H))}.</span></p>
       <p class="small">À revérifier la veille : <a href="${PIED_LIENS.comite}" target="_blank" rel="noopener">comité des pêches</a>, ou DDTM de la Manche au <a href="tel:+33250791500">02&nbsp;50&nbsp;79&nbsp;15&nbsp;00</a>.</p>`;
@@ -2295,8 +2295,11 @@
   // notification touchée : le ou les jours annoncés, recalculés avec la météo du moment
   async function piedNotif(d) {
     await piedLoad().catch(() => { });
-    const jours = d.extra?.jours || [], draw = () => { const D = Pied.data ? piedDays(40).filter(x => jours.includes(x.day)) : [];
-      return D.map(x => `<div class="card fam-day"><b>${esc(famDayName(x.items[0].t))}</b>${x.items.map(piedRow).join('')}</div>`).join('') || `<p class="notif-body">${esc(d.body || '')}</p><p class="small muted">Ces créneaux sont passés.</p>`; };
+    const jours = d.extra?.jours || [], draw = () => {
+      const D = Pied.data ? piedDays(40).filter(x => jours.includes(x.day)) : [], av = jours.filter(j => midnight(j) + 24 * H > Date.now()), t = av.length ? midnight(av[0]) + 12 * H : null;
+      const non = t && Pied.data ? Pied.data.lieux.reduce((a, l) => a.concat(Object.keys(l.especes).map(e => ({ l, e, o: Core.piedOpen(l, e, t) })).filter(x => !x.o.ok)), []) : [];   // fermé depuis l'envoi de l'alerte
+      return (non.length ? `<div class="card ferme-card" id="pied-ferme"><b>Attention, c'est fermé</b>${non.map(x => `<br>${cap(Core.PIED_ESP[x.e])} à ${esc(x.l.nom)} : ${esc(nb(x.o.why || 'pêche fermée.'))}`).join('')}</div>` : '')
+        + (D.map(x => `<div class="card fam-day"><b>${esc(famDayName(x.items[0].t))}</b>${x.items.map(piedRow).join('')}</div>`).join('') || (non.length ? '' : `<p class="notif-body">${esc(d.body || '')}</p><p class="small muted">Ces créneaux sont passés.</p>`)); };
     openModal(`<h2>${esc(d.title || 'Grande marée')}</h2>
       <p class="small muted">Arrivée → heure où l'on remonte. Touchez une ligne pour la carte et les consignes.</p>
       <div id="pied-notif">${draw()}</div>
@@ -2306,7 +2309,8 @@
         const r = e.target.closest('[data-fam]'); if (r) return piedDialog(r.dataset.fam, +r.dataset.t);
         if (e.target.closest('[data-act=pied]')) { closeModal(); openPied(); }
       });
-      Wx.load().then(() => { const el = $('#pied-notif', box); if (el) el.innerHTML = draw(); }).catch(() => { });
+      const redraw = () => { const el = $('#pied-notif', box); if (el) el.innerHTML = draw(); };
+      refreshGis().then(redraw).catch(() => { }); Wx.load().then(redraw).catch(() => { });   // l'alerte a été écrite d'avance : ouverture et météo du moment
     });
   }
   // ouverture et fermeture des gisements : la version en ligne peut être plus récente que celle de l'appli

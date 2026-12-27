@@ -9,6 +9,7 @@ on:
       - 'runners/**'
       - 'scripts/**'
       - 'data/**'
+      - '!data/gisements.json'   # état des zones : lu en ligne par l'appli, pas besoin d'un nouvel APK
       - 'index.html'
       - 'style.css'
       - 'version.js'
