@@ -102,6 +102,20 @@
     retourTest() { return call('Retour', 'essayer'); },
     retourState() { return withTimeout(call('Retour', 'etat'), 5000, 'délai dépassé').catch(() => null); },   // { at, fini, exacte, vibreur }, ou null sans le module
 
+    // ---------------------------------------------------------------- mise à jour de l'appli (module local Maj)
+    // état : { apk, actif, avant, pret, refus, cause }, ou null sans le module ; en ligne : { n, date, legere, octets, nouveautes }
+    majState() { return withTimeout(call('Maj', 'etat'), 5000, 'délai dépassé').catch(() => null); },
+    majOnline() { return withTimeout(call('Maj', 'verifier'), 40000, 'pas de réponse'); },
+    majGet() { return call('Maj', 'preparer'); },                              // version légère : fichiers téléchargés et vérifiés
+    majUse() { return call('Maj', 'appliquer'); },                             // l'interface se recharge avec cette version
+    majOk() { return call('Maj', 'confirmer').catch(() => { }); },             // cette version a démarré
+    majBack() { return call('Maj', 'revenir'); },
+    majHold(on) { return call('Maj', 'sortie', { en: !!on }).catch(() => { }); },   // sortie en cours : pas de changement de version
+    async majInstall(onProg) {   // version complète : autorisation, téléchargement, puis installateur d'Android
+      const M = P('Maj'), l = await M.addListener('progres', onProg);
+      try { return await M.installer(); } finally { l?.remove?.(); }
+    },
+
     // ---------------------------------------------------------------- fichiers (dossier Documents/SpotsChasse du téléphone)
     async saveFile(name, text) {
       const FS = P('Filesystem');
@@ -134,7 +148,8 @@
       SB.setStyle({ style: 'LIGHT', bar: 'NavigationBar' }).catch(() => { });
     },
 
-    // ---------------------------------------------------------------- bouton retour d'Android
+    // ---------------------------------------------------------------- appli quittée ou reprise, bouton retour d'Android
+    onActive(fn) { P('App').addListener('appStateChange', s => fn(!!s.isActive)); },
     onBack(fn) { P('App').addListener('backButton', fn); },
     minimize() { const A = P('App'); return A.minimizeApp ? A.minimizeApp() : A.exitApp(); },
   };

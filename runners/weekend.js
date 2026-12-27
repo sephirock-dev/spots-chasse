@@ -1,6 +1,6 @@
 /* Tâche de fond de l'app Android (Capacitor Background Runner) : alerte du week-end et alerte « ça passe au vert ».
  * Moteur QuickJS hors de l'affichage de l'app : pas de DOM, pas d'IndexedDB, pas d'Intl.
- * scripts/build-www.mjs place ce fichier après core.js dans www/runners/weekend.js.
+ * scripts/build-www.mjs place ce fichier après core.js dans www/runners/ (voir runners/amorce.js).
  * L'app envoie ses réglages par l'événement « config » (niveau, cible, favoris, visibilités récentes). */
 const SITE = 'https://sephirock-dev.github.io/spots-chasse/';   // données publiques des spots, marées et courants
 const CLARTE = 'https://raw.githubusercontent.com/sephirock-dev/spots-chasse/clarte/clarte.json';   // clarté satellite par spot
@@ -76,6 +76,7 @@ addEventListener('weekend', (resolve) => {
 });
 // boutons de test des réglages
 addEventListener('test', (resolve, reject, args) => {
+  if (args && args.what === 'version') return resolve({ body: String(VERSION_ALERTES) });
   const what = args && args.what === 'green' ? green : weekend;
   what(true).then(body => resolve({ body })).catch(e => reject({ name: 'Erreur', message: String(e && e.message || e) }));
 });

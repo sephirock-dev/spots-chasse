@@ -141,6 +141,8 @@ canvas.tide { width: 100%; height: 150px; display: block; }
 body.has-banner main { top: calc(var(--top) + 48px + env(safe-area-inset-top, 0px)); }
 .banner.late { background: #ffe3e3; border-color: #ffa8a8; }
 .banner .btn { min-height: 36px; padding: 4px 12px; }
+.banner .b-act { display: flex; align-items: center; gap: 2px; flex: none; }
+#s-version .btn { margin: 8px 0 4px; }
 .routep { position: absolute; left: 0; right: 0; bottom: 0; z-index: 1050; background: #fff; border-radius: 16px 16px 0 0; box-shadow: 0 -4px 18px rgba(0,0,0,.18); padding: 10px 14px 12px; }
 .routep select { font-size: 14px; padding: 4px 6px; max-width: 60%; }
 .route-open .fabs, .route-open .count { display: none; }

@@ -1,5 +1,5 @@
 # Compile l'APK de test de l'app Android à chaque modification et le publie sur la branche « apk »
-# (fichier spots-chasse-debug.apk, avec le journal de compilation build-log.txt).
+# (fichier spots-chasse-debug.apk, avec le journal de compilation build-log.txt), d'où l'appli se met à jour.
 name: App Android
 on:
   push:
@@ -19,6 +19,7 @@ on:
       - 'package.json'
       - 'package-lock.json'
       - 'capacitor.config.json'
+      - '!scripts/essai-*.mjs'           # essais dans le simulateur : ne changent pas l'appli
       - '.github/workflows/android.yml'
   workflow_dispatch:
 permissions:
@@ -55,7 +56,7 @@ jobs:
         run: |
           mkdir out
           if [ -f android/app/build/outputs/apk/debug/app-debug.apk ]; then
-            cp android/app/build/outputs/apk/debug/app-debug.apk out/spots-chasse-debug.apk
+            node scripts/publier-maj.mjs android/app/build/outputs/apk/debug/app-debug.apk out   # APK, maj.json et www-<n>/ : lus par l'appli pour se mettre à jour
             echo "réussi" > out/STATUT.txt
           else
             echo "échec" > out/STATUT.txt

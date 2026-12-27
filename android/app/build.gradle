@@ -9,15 +9,22 @@ def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
 
 // numéro de version de l'appli : version.js, à la racine du dépôt
 def appVersion = (file('../../version.js').text =~ /APP_VERSION = \{ n: (\d+)/)[0][1].toInteger()
+// adresse des mises à jour (branche « apk ») ; une autre peut être donnée pour les essais : -PmajBase=http://10.0.2.2:8099/
+def majBase = project.findProperty('majBase') ?: 'https://raw.githubusercontent.com/sephirock-dev/spots-chasse/apk/'
 
 android {
     namespace = "io.github.sephirockdev.spotschasse"
     compileSdk = rootProject.ext.compileSdkVersion
+    buildFeatures {
+        buildConfig = true
+    }
     defaultConfig {
         applicationId "io.github.sephirockdev.spotschasse"
         minSdkVersion rootProject.ext.minSdkVersion
         versionCode appVersion
         versionName "${appVersion}"
+        buildConfigField "String", "MAJ_BASE", "\"${majBase}\""
+        manifestPlaceholders = [httpClair: majBase.startsWith('http:') ? 'true' : 'false']   // jamais de http sans chiffrement hors essais
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
