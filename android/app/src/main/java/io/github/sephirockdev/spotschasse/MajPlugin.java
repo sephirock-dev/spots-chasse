@@ -166,10 +166,10 @@ public class MajPlugin extends Plugin {
         principal.post(this::servir);
     }
 
-    /** Sortie en cours : pas de changement de version si l'appli redémarre. */
+    /** Sortie en cours : pas de changement de version si l'appli redémarre. Écrit tout de suite, au cas où Android la fermerait. */
     @PluginMethod
     public void sortie(PluginCall call) {
-        Maj.prefs(getContext()).edit().putBoolean("sortie", Boolean.TRUE.equals(call.getBoolean("en", false))).apply();
+        Maj.prefs(getContext()).edit().putBoolean("sortie", Boolean.TRUE.equals(call.getBoolean("en", false))).commit();
         call.resolve();
     }
 

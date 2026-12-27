@@ -29,6 +29,7 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+          cache: gradle   # évite de retélécharger les bibliothèques à chaque fois (le serveur finit par refuser)
       - run: npm ci
       - run: npm run build && npx cap sync android
       - name: Compiler l'APK de test
