@@ -1588,6 +1588,7 @@
     }
     S.lastFix = null;
     S.current = { id: uid('sortie'), start: Date.now(), end: null, track: [], source: 'gps', note: '' };
+    if (Native.isNative) Native.majHold(true);
     await DB.put('outings', S.current);
     await beginTrack();
   }
@@ -1595,6 +1596,7 @@
   async function resumeOuting(o) {   // l'appli a été fermée pendant la sortie (par Android, ou balayée) : la trace reprend
     if (S.current) return;
     S.current = o; S.lastFix = o.track[o.track.length - 1] || null;
+    if (Native.isNative) Native.majHold(true);
     const last = o.track.length ? o.track[o.track.length - 1][2] : o.start;
     if (o.track.length) liveTrack = L.polyline(o.track.map(p => [p[0], p[1]]), { color: '#e8590c', weight: 4 }).addTo(map);
     await beginTrack(Math.max(0, Date.now() - last));
@@ -1630,6 +1632,7 @@
     const o = S.current; o.end = Date.now(); o.dist = trackDistance(o.track); o.spots = visitedSpots(o.track);
     await DB.put('outings', o);
     S.outings = S.outings.filter(x => x.id !== o.id).concat(o);
+    if (Native.isNative) Native.majHold(false);
     S.current = null; if (liveTrack) { map.removeLayer(liveTrack); liveTrack = null; }
     S.focusOuting = o.id;
     await placeCatches(o); renderCatches();
@@ -2142,10 +2145,11 @@
       <div class="actions"><button class="btn" type="button" data-fam="${esc(f.id)}" data-t="${f.ret}">Voir</button>${Native.isNative ? '<button class="btn" type="button" data-a="test">Essayer la vibration</button>' : ''}<button class="btn" type="button" data-a="off">Annuler</button></div></div>` : '';
   }
   function famBanner(el) { // bandeau du jour : de 2 h avant l'arrivée jusqu'à la réponse « On est remontés »
-    const f = S.fam, now = Date.now(), show = !!f && now > f.arr - 2 * H && now < f.ret + 90 * 60000, was = !el.classList.contains('hidden');
+    const f = S.fam, now = Date.now(), fam = !!f && now > f.arr - 2 * H && now < f.ret + 90 * 60000, avis = fam ? null : majAvis(), show = fam || !!avis, was = !el.classList.contains('hidden');
     el.classList.toggle('hidden', !show); document.body.classList.toggle('has-banner', show);
     if (was !== show) setTimeout(() => map?.invalidateSize(), 50);
     if (!show) return;
+    if (avis) return majBanner(el, avis);
     const late = now >= f.ret;
     el.classList.toggle('late', late);
     el.innerHTML = `<span>${late ? '<b>On remonte :</b> la mer revient' : `On remonte à <b>${fmtTime(f.ret)}</b>`} · ${esc(f.nom)}</span><button class="btn" id="db-fam" type="button">${late ? 'On est remontés' : 'Voir'}</button>`;
@@ -2336,10 +2340,11 @@
 
   // ------------------------------------------------------------------ réglages, sauvegarde
   const APP = self.APP_VERSION || { n: 0, date: '' }, jourLong = d => { const [y, m, j] = d.split('-').map(Number); return `${j === 1 ? '1er' : j} ${MOIS[m - 1]} ${y}`; };
-  function renderVersion() { // numéro et date, puis comparaison avec la version publiée en ligne
+  function renderVersion() { // numéro et date, puis où en est la mise à jour
     const el = $('#s-version'); if (!el) return;
     const base = `<b>Version ${APP.n}</b> du ${jourLong(APP.date)} · <a href="#" data-act="versions">ce qui a changé</a>`; el.innerHTML = base;
-    el.onclick = e => { if (e.target.closest('[data-act=versions]')) { e.preventDefault(); versionsDialog(); } };
+    el.onclick = e => { const a = e.target.closest('[data-act]'); if (a) { e.preventDefault(); ({ versions: versionsDialog, use: majUse, install: majDialog, again: majAgain })[a.dataset.act](); } };
+    if (Native.isNative) { majLigne(); if (Date.now() - Maj.at > 60000) majCheck(true); return; }
     fetch(`${SITE}version.js?j=${Date.now()}`, { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(t => {
       const n = +(t.match(/APP_VERSION = \{ n: (\d+)/)?.[1] || 0); if (n) el.innerHTML = base + (n > APP.n ? `<br><b>La version ${n} est sortie.</b>` : ' · à jour');
     }).catch(() => { });
@@ -2347,7 +2352,101 @@
   function versionsDialog() {
     openModal(`<h2>Ce qui a changé</h2><p class="small muted">Vous avez la version ${APP.n}, du ${jourLong(APP.date)}.</p>
       <ul class="versions">${(self.APP_HISTORIQUE || []).map(([n, d, l]) => `<li><b>Version ${n}</b> <span class="small muted">${jourLong(d)}</span><ul class="small">${l.map(x => `<li>${esc(nb(x))}</li>`).join('')}</ul></li>`).join('')}</ul>
-      <div class="actions"><button class="btn primary" data-close type="button">Fermer</button></div>`);
+      ${Maj.e?.actif ? `<p class="small">Un souci avec la version ${APP.n} ? <a href="#" id="maj-back">Revenir à la version ${Maj.e.avant}</a></p>` : ''}
+      <div class="actions"><button class="btn primary" data-close type="button">Fermer</button></div>`, box => {
+      const a = $('#maj-back', box); if (a) a.onclick = e => { e.preventDefault(); if (majLibre(true)) Native.majBack().catch(x => toast('Retour impossible : ' + (x?.message || x), 5000)); };
+    });
+  }
+
+  // ------------------------------------------------------------------ mise à jour de l'appli (Android ; sur le site, le navigateur s'en charge)
+  // Version légère, le cas courant : ses fichiers arrivent dès l'ouverture, puis servent au lancement suivant, au retour après dix minutes
+  // d'absence, ou tout de suite si on le demande. Version qui change la partie Android : un bouton télécharge l'APK, puis Android demande confirmation.
+  const Maj = { e: null, d: null, at: 0, run: null, err: false, hide: 0, neuf: false, quit: 0 };
+  function majCheck(force) { // cherche une nouvelle version, au plus une fois par demi-heure, et télécharge si elle est légère
+    if (Maj.run || !Native.isNative || (!force && Date.now() - Maj.at < H / 2)) return Maj.run || Promise.resolve();
+    Maj.run = (async () => {
+      Maj.e = await Native.majState(); if (!Maj.e) return;
+      try {
+        const d = Maj.d = await Native.majOnline(); Maj.at = Date.now(); Maj.err = false;
+        if (d.legere && d.n > APP.n && d.n !== Maj.e.pret && d.n !== Maj.e.refus) { majRender(); await Native.majGet(); Maj.e = await Native.majState(); }
+      } catch (e) { Maj.err = true; console.warn('mise à jour', e); }
+    })().finally(() => { Maj.run = null; majRender(); });
+    majLigne();
+    return Maj.run;
+  }
+  function majRender() { majLigne(); departBanner(); }
+  function majLigne() { // suite de la ligne « Version » des réglages
+    const el = $('#s-version'); if (!el || !Native.isNative) return;
+    const { e, d } = Maj, n = d?.n || 0, btn = (act, t) => `<br><button class="btn" type="button" data-act="${act}">${t}</button>`;
+    let t = '';
+    if (e?.pret > APP.n) t = `<br><b>La version ${e.pret} est prête.</b> Elle servira au prochain lancement.${btn('use', 'Utiliser maintenant')}`;
+    else if (n > APP.n && n === e?.refus) t = `<br>${e.cause === 'demarrage' ? `La version ${n} n'a pas démarré sur ce téléphone : l'appli est revenue à la version ${APP.n}.` : `Vous êtes revenu de la version ${n} à la version ${APP.n}.`}${btn('again', `Reprendre la version ${n}`)}`;
+    else if (n > APP.n && !d.legere) t = `<br><b>La version ${n} est sortie.</b> Elle change la partie Android : il faut l'installer.${btn('install', 'Installer')}`;
+    else if (Maj.run) t = n > APP.n ? ` · téléchargement de la version ${n}…` : ' · recherche de nouveautés…';
+    else if (Maj.err) t = ' · recherche impossible pour le moment';
+    else if (n) t = ' · à jour';
+    let s = $('.maj', el); if (!s) { s = document.createElement('span'); s.className = 'maj'; el.append(s); }
+    s.innerHTML = t + '<br><span class="muted">L\'appli se met à jour toute seule quand vous l\'ouvrez avec du réseau.</span>';
+  }
+  function majLibre(dire) { // rien en cours que le changement de version couperait
+    if (S.current) { if (dire) toast('Terminez d\'abord la sortie en cours.', 4000); return false; }
+    return dire || ($('#modal').classList.contains('hidden') && !Route.active);
+  }
+  async function majUse() {
+    if (!majLibre(true)) return;
+    try { await Native.majUse(); } catch (e) { toast('Mise à jour impossible : ' + (e?.message || e), 5000); }
+  }
+  async function majAgain() { // version écartée : reprise seulement si on le demande
+    if (!majLibre(true)) return;
+    toast('Téléchargement…', 30000);
+    try { await Native.majGet(); toast('Version prête'); await majUse(); } catch (e) { toast('Téléchargement impossible : ' + (e?.message || e), 5000); }
+  }
+  function majAvis() { // bandeau : version installée depuis la dernière fois, prête, ou à installer
+    if (!Native.isNative || S.current) return null;
+    const { e, d } = Maj;
+    if (e?.pret > APP.n && Maj.hide < e.pret) return { n: e.pret, txt: `Version <b>${e.pret}</b> prête`, btn: 'Utiliser', act: majUse };
+    if (d?.n > APP.n && !d.legere && Maj.hide < d.n) return { n: d.n, txt: `Version <b>${d.n}</b> à installer`, btn: 'Voir', act: majDialog };
+    if (Maj.neuf) return { n: 0, txt: `Version <b>${APP.n}</b> installée`, btn: 'Nouveautés', act: () => { Maj.neuf = false; departBanner(); versionsDialog(); } };
+    return null;
+  }
+  function majBanner(el, a) {
+    el.classList.remove('late');
+    el.innerHTML = `<span>${a.txt}</span><span class="b-act"><button class="btn" id="db-maj" type="button">${a.btn}</button><button class="btn link" id="db-x" type="button" aria-label="Fermer">✕</button></span>`;
+    $('#db-maj').onclick = a.act;
+    $('#db-x').onclick = () => { if (a.n) { Maj.hide = a.n; kvSet('majHide', a.n); } else Maj.neuf = false; departBanner(); };
+  }
+  const mo = o => `${Math.max(1, Math.round(o / 1e6))} Mo`;
+  function majDialog() { // version qui change la partie Android
+    const d = Maj.d; if (!d || d.legere) return;
+    const news = (d.nouveautes || []).filter(x => x[0] > APP.n).flatMap(x => x[2]);
+    openModal(`<h2>Installer la version ${d.n}</h2>
+      ${news.length ? `<ul class="small">${news.map(x => `<li>${esc(nb(x))}</li>`).join('')}</ul>` : ''}
+      <p>Cette version change la partie Android : il faut l'installer. Vos données restent en place.</p>
+      <p class="small muted">Téléchargement : ${mo(d.octets)}. La première fois, Android ouvre ses réglages : activez « Autoriser cette source », puis revenez ici.</p>
+      <div id="maj-prog" class="hidden"><div class="progress"><span></span></div><p class="small"></p></div>
+      <div class="actions"><button class="btn primary" id="maj-go" type="button">Télécharger et installer</button><button class="btn" data-close type="button">Plus tard</button></div>`, box => {
+      const go = $('#maj-go', box), pr = $('#maj-prog', box);
+      go.onclick = async () => {
+        if (!majLibre(true)) return;
+        go.disabled = true;
+        try {
+          await Native.majInstall(p => { pr.classList.remove('hidden'); $('.progress span', pr).style.width = `${Math.round(100 * p.fait / (p.total || d.octets))}%`; $('p', pr).textContent = `${mo(p.fait)} sur ${mo(p.total || d.octets)}`; });
+          pr.classList.remove('hidden'); $('p', pr).textContent = 'Android vous demande maintenant de confirmer la mise à jour.';
+        } catch (e) { toast(e?.code === 'AUTORISATION' ? 'Sans cette autorisation, l\'appli ne peut pas s\'installer elle-même.' : 'Mise à jour impossible : ' + (e?.message || e), 6000); }
+        go.disabled = false;
+      };
+    });
+  }
+  async function majStart() { // l'appli a démarré : la version en service est gardée, puis on cherche la suivante
+    await Native.majOk(); Native.majHold(!!S.current);
+    const vu = await kvGet('version', 0), hide = await kvGet('majHide', 0);
+    Maj.neuf = vu > 0 && vu < APP.n; Maj.hide = hide; if (vu !== APP.n) kvSet('version', APP.n);
+    Native.onActive(on => {
+      if (!on) { Maj.quit = Date.now(); return; }
+      if (Maj.e?.pret > APP.n && Date.now() - Maj.quit > 6e5 && majLibre()) majUse(); else majCheck();
+    });
+    if (Maj.neuf) departBanner();
+    setTimeout(() => majCheck(), 2500);   // la carte d'abord
   }
   function renderSettings() {
     renderVersion();
@@ -3227,6 +3326,7 @@
     };
     document.addEventListener('visibilitychange', async () => { if (!Native.isNative && document.visibilityState === 'visible' && S.current && !S.wakeLock) { try { S.wakeLock = await navigator.wakeLock?.request('screen'); } catch { } } });
     setInterval(() => { if (S.current) renderCurrent(); }, 30000);
+    if (Native.isNative) majStart().catch(e => console.warn('mise à jour', e));
     // retour depuis les réglages d'Android : l'état de la trace écran éteint est relu
     document.addEventListener('visibilitychange', () => { if (Native.isNative && document.visibilityState === 'visible' && $('#v-reglages').classList.contains('active')) renderReliability(); });
   }
@@ -3241,7 +3341,7 @@
   else if ('serviceWorker' in navigator && (location.protocol === 'https:' || /^(localhost|127\.0\.0\.1)$/.test(location.hostname))) navigator.serviceWorker.register('sw.js').catch(() => { });
 
   // exposé pour les tests
-  window.__app = { S, Tides, Wx, Cur, Sat, Depth, Route, Access, scoreAt, visiAt, sectorOf, seasonState, catchWarnings, runConseil, openSpot, showView, depthPopup, conditionsAt, placeCatches, positionAt, quickCatch, backupNow, Fam, famDialog, famOsm, famSync, departBanner, Pied, piedDialog, piedSync, piedNotif, showNotif, refreshGis, renderPied,
+  window.__app = { S, Tides, Wx, Cur, Sat, Depth, Route, Access, scoreAt, visiAt, sectorOf, seasonState, catchWarnings, runConseil, openSpot, showView, depthPopup, conditionsAt, placeCatches, positionAt, quickCatch, backupNow, Fam, famDialog, famOsm, famSync, departBanner, Pied, piedDialog, piedSync, piedNotif, showNotif, refreshGis, renderPied, Maj, majCheck, majUse, majDialog,
     get map() { return map; }, especeDialog, renderEspeces, Esp, loadRules, RULES_CHECKED, reliabilityIssues, resumeOuting, live, setMapTime, mapT, filtersDialog, renderLabels, TB, computeStrip, weekendNow: () => weekendCompute(), greenNow: () => greenCompute(), loadClarte, updateSatPairs, reportDialog, spotTimes, calendarDialog, seasonHtml, edgeAt, CurAnim, applyLayers };
   boot().catch(e => { console.error(e); toast('Erreur au démarrage : ' + e.message, 8000); });
 })();

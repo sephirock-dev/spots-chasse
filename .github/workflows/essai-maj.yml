@@ -1,0 +1,75 @@
+# Essaie la mise à jour de l'appli dans un téléphone Android simulé : version légère, version qui ne démarre pas, retour en arrière, nouvel APK.
+# Résultat (RESULTAT.txt, captures) publié sur la branche « essais-maj ».
+name: Essai de mise à jour
+on:
+  push:
+    branches: [main, essai-maj]
+    paths:
+      - 'android/app/src/main/java/**/Maj*.java'
+      - 'android/app/src/main/java/**/MainActivity.java'
+      - 'scripts/essai-maj.mjs'
+      - 'scripts/build-www.mjs'
+      - 'scripts/publier-maj.mjs'
+      - 'runners/amorce.js'
+      - '.github/workflows/essai-maj.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: essai-maj
+  cancel-in-progress: true
+jobs:
+  essai:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+      - name: Fabriquer les versions d'essai
+        run: chmod +x android/gradlew && node scripts/essai-maj.mjs preparer
+      - run: npm i --no-save playwright-core
+      - name: Accélération matérielle du simulateur
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Essai
+        id: essai
+        continue-on-error: true
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: node scripts/essai-maj.mjs
+      - name: Publier sur la branche essais-maj
+        if: always()
+        run: |
+          mkdir -p essais-maj
+          [ -f essais-maj/RESULTAT.txt ] || echo "essai non lancé" > essais-maj/RESULTAT.txt
+          echo "$GITHUB_SHA" > essais-maj/COMMIT.txt
+          pip install --quiet pillow || true
+          python3 - <<'PY' || true
+          import glob, os
+          from PIL import Image
+          for f in glob.glob('essais-maj/*.png'):
+              im = Image.open(f).convert('RGB'); im.thumbnail((720, 1600)); im.save(f[:-4] + '.jpg', quality=80); os.remove(f)
+          PY
+          cd essais-maj
+          git init -q -b essais-maj
+          git add -A
+          git -c user.name="github-actions" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qm "Essai de mise à jour ${GITHUB_SHA::7}"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" essais-maj
+      - if: steps.essai.outcome != 'success'
+        run: exit 1
