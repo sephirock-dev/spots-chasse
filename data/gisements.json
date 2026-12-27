@@ -1,15 +1,35 @@
 {
  "v": 1,
- "maj": "2026-12-27T12:00",
+ "maj": "2026-12-27T12:36",
  "verifie": "2026-12-27",
  "saison": "2026-2027",
  "zones": {
-  "b1n": { "nom": "Saint-Vaast, Réville, Barfleur", "du": "2026-11-02", "au": "2027-05-14", "doute": "2027-02-15",
-   "note": "Ouvert depuis le 2 novembre 2026. La baie de Seine peut fermer bien avant le 14 mai : l'an dernier, c'était le 19 mars." },
-  "b1s": { "nom": "Quinéville, Utah Beach, îles Saint-Marcouf", "ferme": true, "du": "2026-10-01", "au": "2027-05-14",
-   "note": "Fermé toute la saison 2026-2027 : cette partie de la baie de Seine, au sud du parallèle 49°32′ N (Quinéville), est laissée au repos." },
-  "nord": { "nom": "Nord Cotentin", "du": "2026-10-01", "au": "2027-05-14", "note": "Ouvert du 1er octobre 2026 au 14 mai 2027, sauf fermeture anticipée." },
-  "ouest": { "nom": "Côte ouest", "du": "2026-10-01", "au": "2027-05-14", "note": "Ouvert du 1er octobre 2026 au 14 mai 2027, sauf fermeture anticipée." }
+  "b1n": {
+   "nom": "Saint-Vaast, Réville, Barfleur",
+   "du": "2026-11-02",
+   "au": "2027-05-14",
+   "doute": "2027-02-15",
+   "note": "Ouvert depuis le 2 novembre 2026. La baie de Seine peut fermer bien avant le 14 mai : l'an dernier, c'était le 19 mars."
+  },
+  "b1s": {
+   "nom": "Quinéville, Utah Beach, îles Saint-Marcouf",
+   "ferme": true,
+   "du": "2026-10-01",
+   "au": "2027-05-14",
+   "note": "Fermé toute la saison 2026-2027 : cette partie de la baie de Seine, au sud du parallèle 49°32′ N (Quinéville), est laissée au repos."
+  },
+  "nord": {
+   "nom": "Nord Cotentin",
+   "du": "2026-10-01",
+   "au": "2027-05-14",
+   "note": "Ouvert du 1er octobre 2026 au 14 mai 2027, sauf fermeture anticipée."
+  },
+  "ouest": {
+   "nom": "Côte ouest",
+   "du": "2026-10-01",
+   "au": "2027-05-14",
+   "note": "Ouvert du 1er octobre 2026 au 14 mai 2027, sauf fermeture anticipée."
+  }
  },
  "alertes": [],
  "sources": {
