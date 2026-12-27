@@ -35,7 +35,6 @@ jobs:
       - run: npm ci
       - name: Fabriquer les versions d'essai
         run: chmod +x android/gradlew && node scripts/essai-maj.mjs preparer
-      - run: npm i --no-save playwright-core
       - name: Accélération matérielle du simulateur
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules

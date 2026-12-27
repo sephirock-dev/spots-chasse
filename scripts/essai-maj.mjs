@@ -27,16 +27,15 @@ if (process.argv[2] === 'preparer') {
   process.exit(0);
 }
 
-const { _android } = await import('playwright-core');
 mkdirSync(OUT, { recursive: true });
-let ko = 0, page, device;
+let ko = 0, cible = null;
 const log = (...a) => { const l = a.map(x => typeof x === 'string' ? x : JSON.stringify(x)).join(' '); console.log(l); appendFileSync(OUT + 'RESULTAT.txt', l + '\n'); };
 const ck = (n, ok, i = '') => { if (!ok) ko++; log(ok ? 'OK ' : 'ÉCHEC', n, i); return ok; };
 const adb = (...a) => { const r = spawnSync('adb', a, { encoding: 'utf8', timeout: a[0] === 'install' ? 180000 : 25000, maxBuffer: 5e7 }); return (r.stdout || '') + (r.stderr || ''); };
 const sh = c => adb('shell', c), wait = ms => new Promise(r => setTimeout(r, ms));
 const limite = (p, ms, quoi) => { let t; return Promise.race([p, new Promise((_, ko) => { t = setTimeout(() => ko(new Error(`trop long : ${quoi}`)), ms); })]).finally(() => clearTimeout(t)); };
 const etape = async (nom, fn) => { try { log('\n# ' + nom, `(${new Date().toISOString().slice(11, 19)})`); await limite(fn(), 240000, nom); } catch (e) { ck(nom + ' : arrêt', false, String(e && e.stack || e).slice(0, 900)); await shot('arret'); } };
-const shot = async n => { try { writeFileSync(OUT + n + '.png', await limite(device.screenshot(), 20000, 'capture')); } catch (e) { log('capture impossible', n, String(e).slice(0, 120)); } };
+const shot = async n => { const r = spawnSync('adb', ['exec-out', 'screencap', '-p'], { timeout: 25000, maxBuffer: 5e7 }); if (r.stdout?.length > 1000) writeFileSync(OUT + n + '.png', r.stdout); else log('capture impossible', n); };
 
 // serveur de ce poste : la version « en ligne » est le dossier choisi
 const N = numero(); let enLigne = null, demandes = [];
@@ -47,16 +46,34 @@ createServer((q, r) => {
 }).listen(PORT, '0.0.0.0');
 
 const pret = n => `self.APP_VERSION && self.APP_VERSION.n === ${n} && window.__app && window.__app.S.shown && window.__app.S.shown.length > 0`;
-const js = (e, a) => limite(page.evaluate(e, a), 60000, String(e).slice(0, 60)), etat = () => js('Native.majState()');
-async function brancher() { // page du processus actuel : après une fermeture, l'outil peut encore proposer l'ancienne
-  for (let k = 0; k < 90; k++) {
-    const pid = +sh(`pidof ${PKG}`).trim(), v = pid && device.webViews().find(x => x.pkg() === PKG && x.pid() === pid);
-    if (v) { page = await limite(v.page(), 30000, 'accès à la page'); return; }
-    await wait(1000);
+// pilotage de l'interface par le protocole de Chrome, une connexion par question : rien ne reste accroché à une page rechargée ou fermée
+async function brancher() {
+  for (let k = 0; k < 120; k++) {
+    const pid = sh(`pidof ${PKG}`).trim();
+    if (pid) {
+      adb('forward', 'tcp:9333', `localabstract:webview_devtools_remote_${pid}`);
+      try {
+        const l = await (await fetch('http://127.0.0.1:9333/json', { signal: AbortSignal.timeout(4000) })).json(), p = l.find(x => x.type === 'page' && x.url.startsWith('https://localhost'));
+        if (p) { cible = p.webSocketDebuggerUrl; return; }
+      } catch { }
+    }
+    await wait(700);
   }
-  throw new Error('page introuvable');
+  throw new Error('interface introuvable');
 }
-async function ouvrir(n) { const t = Date.now(); sh(`am start -n ${PKG}/.MainActivity`); await brancher(); if (n) await page.waitForFunction(pret(n), null, { timeout: 90000 }); return Date.now() - t; }
+const js = (expression, ms = 60000) => limite(new Promise((oui, non) => {
+  const w = new WebSocket(cible); let fini = false;
+  w.onopen = () => w.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression, awaitPromise: true, returnByValue: true } }));
+  w.onmessage = m => { const r = JSON.parse(m.data); if (r.id !== 1) return; fini = true; w.close(); const x = r.result?.exceptionDetails; if (r.error || x) non(new Error(r.error?.message || x.exception?.description || x.text)); else oui(r.result.result.value); };
+  w.onerror = () => non(new Error('connexion refusée')); w.onclose = () => { if (!fini) non(new Error('page fermée')); };
+}), ms, expression.slice(0, 70));
+async function attendre(expr, ms = 60000) { // les erreurs passagères (page en cours de rechargement) sont ignorées
+  const t = Date.now(); let e = null;
+  while (Date.now() - t < ms) { try { if (await js(expr, 8000)) return; e = null; } catch (x) { e = x; if (/refusée|fermée/.test(x.message)) await brancher().catch(() => { }); } await wait(400); }
+  throw new Error(`pas obtenu en ${Math.round(ms / 1000)} s : ${expr.slice(0, 90)} ${e ? '· ' + e.message : ''}`);
+}
+const etat = () => js('Native.majState()');
+async function ouvrir(n) { const t = Date.now(); sh(`am start -n ${PKG}/.MainActivity`); await brancher(); if (n) await attendre(pret(n), 90000); return Date.now() - t; }
 const fermer = async () => { sh(`am force-stop ${PKG}`); await wait(1500); };
 const chercher = async () => { await js('window.__app.majCheck(true)'); await wait(300); return etat(); };
 const code = () => +/versionCode=(\d+)/.exec(sh(`dumpsys package ${PKG}`))?.[1];
@@ -79,12 +96,11 @@ async function toucher(re, nom, tours = 14) { // texte à l'écran, dans une fen
 
 log('Android', sh('getprop ro.build.version.release').trim(), 'API', sh('getprop ro.build.version.sdk').trim(), '· version de départ', N);
 log(adb('install', '-r', '-g', `${TMP}base.apk`).trim());
-[device] = await _android.devices();
 
 await etape(`Départ : version ${N}, celle de l'APK`, async () => {
   const t = await ouvrir(N); await wait(3500); log('ouverture :', t, 'ms'); await shot('01_depart');
   const e = await etat(); ck('fichiers de l\'APK', e && e.apk === N && e.actif === 0 && e.pret === 0, e);
-  ck('rien en ligne : pas de message', (await bandeau()) === '' && await js('window.__app.Maj.err') === true);
+  await attendre('window.__app.Maj.err === true', 20000); ck('rien en ligne : pas de message', (await bandeau()) === '');
   await js("(async () => { const r = indexedDB.open('spots-chasse', 1); await new Promise(o => r.onsuccess = o); const t = r.result.transaction('catches', 'readwrite'); t.objectStore('catches').put({ id: 'essai', t: Date.now(), species: 'bar', n: 1, note: 'à garder' }); await new Promise(o => t.oncomplete = o); localStorage.setItem('essai', '1'); })()");
   await alertes(N, 'au départ');
 });
@@ -94,7 +110,7 @@ await etape(`Version ${N + 1}, légère`, async () => {
   ck('téléchargée et prête', e.pret === N + 1 && e.actif === 0, e); log(`${demandes.length} demandes en ${d} ms :`, demandes);
   ck('seulement les fichiers changés', demandes.length > 1 && demandes.length <= 6 && demandes.every(u => /maj\.json|version\.js|runners\//.test(u)));
   ck('bandeau', /^Version \d+ prête Utiliser/.test(await bandeau()), await bandeau()); await shot('02_prete');
-  await js("document.querySelector('#db-maj').click()"); await page.waitForFunction(pret(N + 1), null, { timeout: 60000 }); await wait(3500);
+  await js("document.querySelector('#db-maj').click()"); await attendre(pret(N + 1), 60000); await wait(3500);
   const f = await etat(); ck('en service, confirmée', f.actif === N + 1 && f.pret === 0 && f.avant === N && f.refus === 0, f); ck('l\'APK n\'a pas bougé', code() === N, code());
   ck('nouveautés annoncées', (await bandeau()).startsWith(`Version ${N + 1} installée`), await bandeau()); await shot('03_installee');
   await donnees('après la mise à jour légère'); await alertes(N + 1, 'après la mise à jour légère'); log('dossiers :', dossiers());
@@ -106,23 +122,23 @@ await etape('Fermeture et réouverture', async () => {
 });
 
 await etape('Retour à la version précédente, puis reprise', async () => {
-  await js('Native.majBack()'); await page.waitForFunction(pret(N), null, { timeout: 60000 }); await wait(4000);
+  await js('Native.majBack()'); await attendre(pret(N), 60000); await wait(4000);
   let e = await etat(); ck(`version ${N}, sans reprise automatique`, e.actif === 0 && e.refus === N + 1 && e.pret === 0 && e.cause === 'choix', e); await alertes(N, 'après le retour');
   await js("document.querySelector('#btn-settings').click()"); await wait(2500); await shot('05_revenu'); await js("document.querySelector('#s-version [data-act=again]').click()");
-  await page.waitForFunction(pret(N + 1), null, { timeout: 60000 }); await wait(3000); e = await etat(); ck('reprise à la demande', e.actif === N + 1 && e.refus === 0, e); await donnees('après le retour et la reprise');
+  await attendre(pret(N + 1), 60000); await wait(3000); e = await etat(); ck('reprise à la demande', e.actif === N + 1 && e.refus === 0, e); await donnees('après le retour et la reprise');
 });
 
 await etape(`Version ${N + 2}, qui ne démarre pas : appli ouverte`, async () => {
   enLigne = N + 2; const e = await chercher(); ck('prête', e.pret === N + 2, e);
-  const t = Date.now(); await js('window.__app.majUse()').catch(() => { }); await page.waitForFunction(`self.APP_VERSION && self.APP_VERSION.n === ${N + 2}`, null, { timeout: 30000 }); await wait(1500); await shot('06_cassee');
-  await page.waitForFunction(pret(N + 1), null, { timeout: 60000 }); log('retour après', Math.round((Date.now() - t) / 1000), 's'); await wait(4500);
+  const t = Date.now(); await js('window.__app.majUse()').catch(() => { }); await attendre(`self.APP_VERSION && self.APP_VERSION.n === ${N + 2}`, 30000); await wait(1500); await shot('06_cassee');
+  await attendre(pret(N + 1), 60000); log('retour après', Math.round((Date.now() - t) / 1000), 's'); await wait(4500);
   const f = await etat(); ck(`revenue seule à la version ${N + 1}`, f.actif === N + 1 && f.refus === N + 2 && f.cause === 'demarrage', f); ck('pas retéléchargée', f.pret === 0 && (await chercher()).pret === 0);
   await js("document.querySelector('#btn-settings').click()"); await wait(2500); await shot('07_ecartee'); await donnees('après la version cassée'); await alertes(N + 1, 'après la version cassée');
 });
 
 await etape(`Version ${N + 2} : appli fermée aussitôt, deux fois`, async () => {
   await js('Native.majGet()'); ck('de nouveau prête', (await etat()).pret === N + 2);
-  for (let k = 1; k <= 2; k++) { await fermer(); await ouvrir(); await page.waitForFunction(`self.APP_VERSION && self.APP_VERSION.n === ${N + 2}`, null, { timeout: 30000 }); log('lancement', k, ': version', N + 2, 'sans démarrage'); }
+  for (let k = 1; k <= 2; k++) { await fermer(); await ouvrir(); await attendre(`self.APP_VERSION && self.APP_VERSION.n === ${N + 2}`, 30000); log('lancement', k, ': version', N + 2, 'sans démarrage'); }
   await fermer(); await ouvrir(N + 1); await wait(3000); const e = await etat(); ck(`troisième lancement : version ${N + 1}`, e.actif === N + 1 && e.refus === N + 2, e);
 });
 
@@ -133,7 +149,7 @@ await etape(`Version ${N + 3}, légère, après une version cassée ; sortie en 
 });
 
 await etape('Sans réseau', async () => {
-  sh('svc wifi disable'); sh('svc data disable'); await wait(3000); await fermer(); await ouvrir(N + 3); await wait(6000); ck('démarre, sans message', (await bandeau()) === '' && await js('window.__app.Maj.err') === true); await shot('08_sans_reseau');
+  sh('svc wifi disable'); sh('svc data disable'); await wait(3000); await fermer(); await ouvrir(N + 3); await attendre('window.__app.Maj.err === true', 30000); ck('démarre, sans message', (await bandeau()) === ''); await shot('08_sans_reseau');
   sh('svc wifi enable'); sh('svc data enable'); await wait(8000);
 });
 
@@ -145,7 +161,7 @@ await etape(`Version ${N + 4}, complète : autorisation, téléchargement, insta
   const u = await toucher(/^(update|install|mettre à jour|installer)$/i, '12_confirmer', 30); ck('Android demande confirmation', !!u, u);
   for (let k = 0; k < 40 && code() !== N + 4; k++) await wait(1500);
   ck('APK installé', code() === N + 4, code()); await wait(2000); const o = await toucher(/^(open|ouvrir)$/i, '13_installe', 6); log('bouton d\'ouverture :', o || 'absent'); if (!o) sh(`am start -n ${PKG}/.MainActivity`);
-  await wait(3000); await brancher(); await page.waitForFunction(pret(N + 4), null, { timeout: 90000 }); await wait(3500);
+  await wait(3000); await brancher(); await attendre(pret(N + 4), 90000); await wait(3500);
   const f = await etat(); ck('fichiers du nouvel APK', f.apk === N + 4 && f.actif === 0 && f.pret === 0, f); log('dossiers :', dossiers() || '(aucun)'); await shot('14_nouvel_apk'); await donnees('après le nouvel APK'); await alertes(N + 4, 'après le nouvel APK');
 });
 
