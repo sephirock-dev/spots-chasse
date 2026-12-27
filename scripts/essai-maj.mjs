@@ -48,7 +48,14 @@ createServer((q, r) => {
 
 const pret = n => `self.APP_VERSION && self.APP_VERSION.n === ${n} && window.__app && window.__app.S.shown && window.__app.S.shown.length > 0`;
 const js = (e, a) => limite(page.evaluate(e, a), 60000, String(e).slice(0, 60)), etat = () => js('Native.majState()');
-async function brancher() { page = await limite(device.webView({ pkg: PKG }, { timeout: 60000 }).then(v => v.page()), 90000, 'accès à la page'); }
+async function brancher() { // page du processus actuel : après une fermeture, l'outil peut encore proposer l'ancienne
+  for (let k = 0; k < 90; k++) {
+    const pid = +sh(`pidof ${PKG}`).trim(), v = pid && device.webViews().find(x => x.pkg() === PKG && x.pid() === pid);
+    if (v) { page = await limite(v.page(), 30000, 'accès à la page'); return; }
+    await wait(1000);
+  }
+  throw new Error('page introuvable');
+}
 async function ouvrir(n) { const t = Date.now(); sh(`am start -n ${PKG}/.MainActivity`); await brancher(); if (n) await page.waitForFunction(pret(n), null, { timeout: 90000 }); return Date.now() - t; }
 const fermer = async () => { sh(`am force-stop ${PKG}`); await wait(1500); };
 const chercher = async () => { await js('window.__app.majCheck(true)'); await wait(300); return etat(); };
