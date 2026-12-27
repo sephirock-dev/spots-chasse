@@ -1,0 +1,71 @@
+Android 16 API 36
+Performing Streamed Install
+Success
+
+# Appli
+OK  module Retour présent 
+OK  alarme exacte autorisée, vibreur présent {"at":0,"fini":0,"exacte":true,"vibreur":true}
+
+# En famille, données en ligne
+OK  météo reçue, avec le code de temps (orage) {"statut":"Météo mise à jour à 22h01. Au-delà de 2 à 3 jours, elle peut encore changer.","n":360,"vent":360,"temps":360,"temp":360}
+dates : ["Lundi 28 décembre demain | Possible, mais du vent, des vagues · ressenti 12 °C · vent 35 km/h NO · sec · vagues ≈ 0,9 m | 15h40 → 16h40 | Sciotot | 20 km | 15h40 → 16h40 | Le Rozel | 22 km | 15h40 → 16h40 | La Potinière | 30 km","Mardi 29 décembre | Possible, mais du vent, des vagues · ressenti 12 °C · vent 36 km/h OSO · sec · vagues ≈ 0,8 m | 15h45 → 16h45 | La Potinière | 30 km","Vendredi 1er janvier | À reporter : froid vif · ressenti 1 °C · vent 21 km/h OSO (abrité) · un peu de pluie | 09h50 → 10h50 | Plage de la Hougue | 28 km | 09h35 → 10h35 | La Sambière | 28 km | 09h35 → 10h35 | Plage du Vicq | 19 km","Samedi 2 janvier | Possible, mais froid · ressenti 3 °C · vent 21 km/h NO (abrité) · sec | 11h00 → 12h00 | Plage de la Hougue | 28 km | 10h45 → 11h45 | La Sambière | 28 km | 09h50 → 10h50 | Querqueville | 6 km | Voir les 6 autres plages","Dimanche 3 janvier | Possible, mais froid · ressenti 2 °C · vent 17 km/h NNO (abrité) · sec | 09h35 → 10h35 | Sciotot | 20 km | 09h35 → 10h35 | Le Rozel | 22 km | 12h15 → 13h15 | Plage de la Hougue | 28 km | Voir les 9 autres plages","Lundi 4 janvier | Possible, mais froid · ressenti 2 °C · vent 21 km/h SSO · sec | 13h20 → 14h20 | Plage de la Hougue | 28 km | 13h00 → 14h00 | La Sambière | 28 km | 12h05 → 13h05 | Querqueville | 6 km | Voir les 9 autres plages","Vendredi 22 janvier dans 26 jours |          |       15h10 → 16h40 · Saint-VaastSaint-Jacques et huîtres · coef. 9427 km","Samedi 23 janvier dans 27 jours belle marée |          |       15h45 → 17h25 · Saint-VaastSaint-Jacques et huîtres · coef. 10227 km |       13h45 → 15h00 · PortbailSaint-Jacques · coef. 10334 km","Dimanche 24 janvier dans 28 jours belle marée |          |       14h25 → 15h50 · PortbailSaint-Jacques · coef. 10834 km |       16h25 → 17h30 · Saint-VaastSaint-Jacques et huîtres · coef. 10327 km","Lundi 25 janvier dans 29 jours belle marée |          |       15h10 → 16h30 · PortbailSaint-Jacques · coef. 10734 km","Mardi 26 janvier dans 30 jours |          |       16h15 → 17h05 · PortbailSaint-Jacques · coef. 9934 km","Dimanche 7 février dans 42 jours |          |       16h25 → 17h25 · Saint-VaastHuîtres · coef. 7927 km"]
+OK  parkings affichés pour les 12 plages 12
+   OpenStreetMap en ligne : réponse reçue
+   querqueville {"wc":{"d":0,"lat":49.669834,"lon":-1.6998559,"name":"","fee":"no"},"jeux":{"d":30,"lat":49.6696123,"lon":-1.7002412,"name":"","fee":""},"p":{"d":50,"lat":49.6693083,"lon":-1.6965237,"name":"","fee":""}}
+   urville {"wc":{"d":10,"lat":49.6774023,"lon":-1.7291913,"name":"","fee":""},"p":{"d":20,"lat":49.6773075,"lon":-1.7361709,"name":"","fee":""}}
+   collignon {"wc":{"d":10,"lat":49.6566776,"lon":-1.5677953,"name":"","fee":""},"p":{"d":30,"lat":49.6565311,"lon":-1.5680288,"name":"","fee":""},"jeux":{"d":70,"lat":49.6559347,"lon":-1.5665989,"name":"","fee":""}}
+   bretteville {"wc":{"d":20,"lat":49.6576112,"lon":-1.5199407,"name":"","fee":""},"p":{"d":30,"lat":49.6573937,"lon":-1.5198312,"name":"","fee":""},"jeux":{"d":120,"lat":49.6559078,"lon":-1.5205523,"name":"","fee":""}}
+   brick {"p":{"d":30,"lat":49.6681416,"lon":-1.4869774,"name":"","fee":"no"}}
+   mondree {"p":{"d":40,"lat":49.6908259,"lon":-1.4550778,"name":"","fee":""}}
+   vicq {"p":{"d":30,"lat":49.7023806,"lon":-1.4052362,"name":"","fee":"no"}}
+   sambiere {"wc":{"d":220,"lat":49.6700539,"lon":-1.2586402,"name":"","fee":"no"},"p":{"d":20,"lat":49.666536,"lon":-1.2568449,"name":"Aire Commandant Noël","fee":""}}
+   hougue {"p":{"d":80,"lat":49.577431,"lon":-1.273228,"name":"","fee":""},"wc":{"d":40,"lat":49.5775485,"lon":-1.2724777,"name":"","fee":""},"jeux":{"d":10,"lat":49.5770117,"lon":-1.2724996,"name":"","fee":""}}
+   sciotot {"p":{"d":20,"lat":49.5086133,"lon":-1.8504689,"name":"","fee":"no"},"jeux":{"d":30,"lat":49.5057605,"lon":-1.8485359,"name":"","fee":""},"wc":{"d":50,"lat":49.5085681,"lon":-1.8498968,"name":"","fee":"no"}}
+   rozel {"p":{"d":180,"lat":49.4818075,"lon":-1.8425142,"name":"","fee":"no"}}
+   potiniere {"wc":{"d":30,"lat":49.3720155,"lon":-1.793441,"name":"","fee":"no"},"p":{"d":30,"lat":49.3717942,"lon":-1.7930879,"name":"","fee":"no"}}
+   gm-hougue {"p":{"d":110,"lat":49.577431,"lon":-1.273228,"name":"","fee":""},"wc":{"d":60,"lat":49.5775485,"lon":-1.2724777,"name":"","fee":""},"jeux":{"d":100,"lat":49.5770117,"lon":-1.2724996,"name":"","fee":""}}
+   gm-portbail {"p":{"d":270,"lat":49.327618,"lon":-1.7219394,"name":"","fee":"no"},"jeux":{"d":320,"lat":49.3278657,"lon":-1.7213866,"name":"","fee":""}}
+   plage OpenStreetMap la plus proche de querqueville : {"kind":"plage","name":"Plage de Querqueville","pos":[49.6699182,-1.6961593],"d":17}
+   plage OpenStreetMap la plus proche de urville : {"kind":"plage","name":"","pos":[49.6776591,-1.731398],"d":29}
+   plage OpenStreetMap la plus proche de collignon : {"kind":"plage","name":"","pos":[49.6565861,-1.5659164],"d":30}
+   plage OpenStreetMap la plus proche de bretteville : {"kind":"plage","name":"Plage de Bretteville","pos":[49.6566052,-1.5221274],"d":14}
+   plage OpenStreetMap la plus proche de brick : {"kind":"plage","name":"","pos":[49.668498,-1.4872738],"d":12}
+   plage OpenStreetMap la plus proche de mondree : {"kind":"plage","name":"","pos":[49.6919759,-1.4525013],"d":31}
+   plage OpenStreetMap la plus proche de vicq : {"kind":"plage","name":"","pos":[49.7028539,-1.4050615],"d":7}
+   plage OpenStreetMap la plus proche de sambiere : {"kind":"plage","name":"Plage de la Sambière","pos":[49.6655395,-1.2553307],"d":5}
+   plage OpenStreetMap la plus proche de hougue : {"kind":"plage","name":"","pos":[49.5789534,-1.2706426],"d":83}
+   plage OpenStreetMap la plus proche de sciotot : {"kind":"plage","name":"Plage de l'Anse de Sciotot","pos":[49.5087439,-1.8509097],"d":28}
+   plage OpenStreetMap la plus proche de rozel : {"kind":"plage","name":"Plage de l'Anse de Sciotot","pos":[49.4791405,-1.8444651],"d":18}
+   plage OpenStreetMap la plus proche de potiniere : {"kind":"plage","name":"Plage Potinière","pos":[49.3722078,-1.7946823],"d":51}
+
+# Essayer la vibration
+OK  le téléphone vibre ["      12-27 21:03:55.553 |   effect |             finished | duration:  7116ms | start: 21:03:55.566 | end: 21:04:02.670 | scale:     NONE (adaptive=1.00) | flags:    0 | usage: ALARM | io.github.sephirockdev.spotschasse (uid=10216, deviceId=0) | reason: null | played: [Step=0ms(amplitude=0.00),Step=900ms(amplitude=1.00),Step=250ms(amplitude=0.00),Step=900ms(amplitude=1.00),Step=250ms(amplitude=0.00),Step=900ms(amplitude=1.00),Step=700ms(amplitude=0.00),Step=900ms(amplitude=1.00),Step=250ms(amplitude=0.00),Step=900ms(amplitude=1.00),Step=250ms(amplitude=0.00),Step=900ms(amplitude=1.00)] | original: [Step=0ms(amplitude=0.00),Step=900ms(amplitude=-1.00),Step=250ms(amplitude=0.00),Step=900ms(amplitude=-1.00),Step=250ms(amplitude=0.00),Step=900ms(amplitude=-1.00),Step=700ms(amplitude=0.00),Step=900ms(amplitude=-1.00),Step=250ms(amplitude=0.00),Step=900ms(amplitude=-1.00),Step=250ms(amplitude=0.00),Step=900ms(amplitude=-1.00)]"]
+
+# Écran éteint, veille profonde, mode silencieux
+sonnerie avant : Ringer mode: - mode (internal) = NORMAL - mode (external) = NORMAL
+
+OK  téléphone en silencieux Ringer mode: - mode (internal) = SILENT - mode (external) = SILENT
+programmée : {"at":1798405521463,"fini":0,"exacte":true,"vibreur":true}
+OK  alarme de type réveil enregistrée par Android ["      tag=*walarm*:io.github.sephirockdev.spotschasse.RETOUR","    tag=*walarm*:io.github.sephirockdev.spotschasse.RETOUR"]
+Unable to go deep idle; stopped at INACTIVE | veille : INACTIVE | écran : mWakefulness=Asleep
+OK  signal à l'heure ["12-27 21:05:21.466  2232  2232 I Retour  : signal 0, retard 3 ms"]
+OK  vibration malgré le mode silencieux ["      12-27 21:05:21.467 |   effect |             finished | duration:  7101ms | start: 21:05:21.467 | end: 21:05:28.568 | scale:     NONE (adaptive=1.00) | flags:    0 | usage: ALARM | io.github.sephirockdev.spotschasse (uid=10216, deviceId=0) | reason: null | played: [Step=0ms(amplitude=0.00),Step=900ms(amplitude=1.00),Step=250ms(amplitude=0.00),Step=900ms(amplitude=1.00),Step=250ms(amplitude=0.00),Step=900ms(amplitude=1.00),Step=700ms(amplitude=0.00),Step=900ms(amplitude=1.00),Step=250ms(amplitude=0.00),Step=900ms(amplitude=1.00),Step=250ms(amplitude=0.00),Step=900ms(amplitude=1.00)] | original: [Step=0ms(amplitude=0.00),Step=900ms(amplitude=-1.00),Step=250ms(amplitude=0.00),Step=900ms(amplitude=-1.00),Step=250ms(amplitude=0.00),Step=900ms(amplitude=-1.00),Step=700ms(amplitude=0.00),Step=900ms(amplitude=-1.00),Step=250ms(amplitude=0.00),Step=900ms(amplitude=-1.00),Step=250ms(amplitude=0.00),Step=900ms(amplitude=-1.00)]"]
+OK  notification affichée 
+OK  un rappel ["12-27 21:05:21.466  2232  2232 I Retour  : signal 0, retard 3 ms","12-27 21:06:21.466  2232  2232 I Retour  : signal 1, retard 3 ms"]
+OK  texte du rappel 
+OK  pas de troisième signal 2
+
+# Réponse depuis la notification
+OK  bouton « On est remontés » 
+<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<map>
+    <long name="fini" value="1798405693214" />
+</map>
+OK  plus d'alarme ni de notification []
+OK  pas de rappel après la réponse 1
+OK  l'appli a compris la réponse {"at":0,"fini":0,"exacte":true,"vibreur":true}
+
+# Redémarrage du téléphone
+OK  alarme remise en place sans ouvrir l'appli ["      tag=*walarm*:io.github.sephirockdev.spotschasse.RETOUR","    tag=*walarm*:io.github.sephirockdev.spotschasse.RETOUR"]
+
+TOUT EST BON
