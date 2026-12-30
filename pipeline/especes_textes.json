@@ -158,6 +158,28 @@
    "spots": null
   },
   {
+   "id": "amande",
+   "nom": "Amande de mer",
+   "latin": "Glycymeris glycymeris",
+   "groupe": "coquillage",
+   "sante": "filtreur",
+   "reconnaitre": [
+    "Coquille presque ronde, épaisse et lourde, jusqu'à 6,5 cm.",
+    "Crème, tachée de brun ou de rouge, souvent en zigzag ; presque lisse au toucher.",
+    "Vivante, une bande brune et veloutée borde la coquille ; vide, on voit une rangée de petites dents sous la charnière."
+   ],
+   "confusions": "Praire : ronde et épaisse aussi, mais couverte de grosses stries en relief ; 4,3 cm au moins, fermée de mai à août. Coque : bombée, à grosses côtes.",
+   "habitat": "Sable grossier, gravier et débris de coquilles.",
+   "profondeur": "Tout en bas de la plage, sous 5 à 10 cm de gravier, puis jusqu'à 100 m de fond.",
+   "moment": "Toute l'année, mais seulement aux grandes marées (coefficient 95 et plus), dans l'heure avant la basse mer.",
+   "technique": "Aucun trou ne la trahit : gratter le gravier à la griffe, sur une dizaine de centimètres. Quand on en trouve une, chercher autour, puis reboucher.",
+   "conseil": "Elle grandit très lentement : laisser les petites et en prendre peu. Pour enlever le sable, la laisser quelques heures dans de l'eau de mer propre. Sa chair est ferme : on la sert souvent farcie, au four.",
+   "ou": "À Gouville-sur-Mer et Blainville-sur-Mer, au sud de la carte : les professionnels y en pêchent, et la zone est classée B pour les coquillages du sable. On y descend par les cales de Gouville, de Blainville et de Gonneville. Il y a beaucoup de parcs à huîtres : rester à plus de 3 m. Signalée aussi autour de Pirou, mais la zone n'y est pas classée pour ces coquillages : à relâcher.",
+   "mode": "pied",
+   "verifie": "2026-12-30",
+   "spots": null
+  },
+  {
    "id": "couteau",
    "nom": "Couteau",
    "latin": "Ensis (plusieurs espèces), Solen marginatus",
