@@ -55,6 +55,7 @@ SPECIES = {
     # pêche à pied
     'coque': ['Cerastoderma edule'],
     'palourde': ['Ruditapes decussatus', 'Ruditapes philippinarum'],
+    'amande': ['Glycymeris glycymeris'],
     'couteau': ['Ensis magnus', 'Ensis siliqua', 'Ensis leei', 'Solen marginatus'],
     'moule': ['Mytilus edulis'],
     'huitre': ['Magallana gigas', 'Crassostrea gigas', 'Ostrea edulis'],
