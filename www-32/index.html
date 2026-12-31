@@ -1,0 +1,331 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Spots chasse</title>
+<meta name="description" content="Spots de chasse sous-marine et de Saint-Jacques du Cotentin, de Saint-Germain-sur-Ay à la baie des Veys, carnet de prises, sorties et conseil météo-marée.">
+<meta name="theme-color" content="#0b3954">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header id="top">
+  <h1>Spots chasse</h1>
+  <span id="net" class="pill hidden">Hors ligne</span>
+  <button id="btn-install" class="pill hidden" type="button">Installer</button>
+  <button id="btn-settings" class="icon-btn" type="button" aria-label="Réglages">
+    <svg viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" fill-rule="evenodd" d="M9.78 4.73L10.2 2.27L13.8 2.27L14.22 4.73A7.6 7.6 0 0 1 15.57 5.29L17.61 3.84L20.16 6.39L18.71 8.43A7.6 7.6 0 0 1 19.27 9.78L21.73 10.2L21.73 13.8L19.27 14.22A7.6 7.6 0 0 1 18.71 15.57L20.16 17.61L17.61 20.16L15.57 18.71A7.6 7.6 0 0 1 14.22 19.27L13.8 21.73L10.2 21.73L9.78 19.27A7.6 7.6 0 0 1 8.43 18.71L6.39 20.16L3.84 17.61L5.29 15.57A7.6 7.6 0 0 1 4.73 14.22L2.27 13.8L2.27 10.2L4.73 9.78A7.6 7.6 0 0 1 5.29 8.43L3.84 6.39L6.39 3.84L8.43 5.29A7.6 7.6 0 0 1 9.78 4.73ZM15.1 12A3.1 3.1 0 1 0 8.9 12A3.1 3.1 0 1 0 15.1 12Z"/></svg>
+  </button>
+</header>
+<div id="depart-banner" class="banner hidden" role="status"></div>
+<main>
+  <!-- CARTE -->
+  <section id="v-carte" class="view active">
+    <div id="map"></div>
+    <div id="mapbar">
+      <section id="tbar" aria-label="Jour et heure affichés sur la carte">
+        <div class="tb-row">
+          <button id="tb-day" type="button" aria-expanded="false" aria-controls="tb-panel"><i class="vdot"></i><span>Aujourd'hui</span></button>
+          <div class="tb-t"><b id="tb-time">–</b><span id="tb-sub"></span></div>
+          <button id="tb-now" type="button" class="hidden">Maintenant</button>
+        </div>
+        <div id="tb-panel" class="hidden">
+          <div class="tb-days" id="tb-days"></div>
+          <div class="small muted" id="tb-days-note"></div>
+        </div>
+        <canvas id="tb-tide" role="slider" tabindex="0" aria-label="Heure affichée : glissez sur la courbe de marée" aria-valuetext=""></canvas>
+        <div id="tb-quick" class="tb-quick hidden"></div>
+      </section>
+      <div id="fbar">
+        <div class="chips" id="f-type"></div>
+        <button id="btn-filters" class="fbtn" type="button" aria-label="Filtres et étiquettes">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg>
+          <span id="f-badge" class="badge hidden"></span>
+        </button>
+      </div>
+    </div>
+    <div id="legend-count" class="count"></div>
+    <div class="fabs">
+      <button id="m-catch" class="catch-btn hidden" type="button">+ Prise</button>
+      <button id="btn-layers" class="fab" type="button" aria-label="Couches">
+        <svg viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="m12 3 10 5-10 5L2 8l10-5Zm-7.8 8.9L12 15.8l7.8-3.9L22 13l-10 5-10-5 2.2-1.1Zm0 4L12 19.8l7.8-3.9L22 17l-10 5-10-5 2.2-1.1Z"/></svg>
+      </button>
+      <button id="btn-loc" class="fab" type="button" aria-label="Ma position">
+        <svg viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Zm9 3h-2.1A7 7 0 0 0 13 5.1V3h-2v2.1A7 7 0 0 0 5.1 11H3v2h2.1a7 7 0 0 0 5.9 5.9V21h2v-2.1a7 7 0 0 0 5.9-5.9H21v-2Zm-9 6a5 5 0 1 1 0-10 5 5 0 0 1 0 10Z"/></svg>
+      </button>
+    </div>
+    <div id="route-panel" class="routep hidden">
+      <div class="row between"><b>Trajet</b>
+        <select id="rt-when" aria-label="Profondeur à quel moment">
+          <option value="now">Profondeur à l'heure affichée</option>
+          <option value="bm">À la prochaine basse mer</option>
+          <option value="pm">À la prochaine pleine mer</option>
+        </select></div>
+      <div id="rt-info" class="small"></div>
+      <canvas id="rt-canvas" class="tide prof" aria-label="Profil du fond le long du trajet"></canvas>
+      <div class="actions"><button id="rt-undo" class="btn" type="button">Annuler le point</button><button id="rt-close" class="btn primary" type="button">Terminer</button></div>
+    </div>
+    <div id="sheet" class="sheet hidden" role="dialog" aria-modal="false">
+      <button class="sheet-close" type="button" aria-label="Fermer">×</button>
+      <div class="sheet-body"></div>
+    </div>
+  </section>
+
+  <!-- CONSEIL -->
+  <section id="v-conseil" class="view">
+    <div class="pad">
+      <div class="row between c-head"><h2>Où aller ?</h2><button id="c-fam" class="btn fam-btn" type="button">Pêche à pied ›</button></div>
+      <div id="c-pied"></div>
+      <div class="row wrap">
+        <label class="field">Jour
+          <select id="c-day"></select>
+        </label>
+        <label class="field">Créneau
+          <select id="c-slot">
+            <option value="jour">Toute la journée</option>
+            <option value="matin">Matin</option>
+            <option value="aprem">Après-midi</option>
+          </select>
+        </label>
+        <label class="field">Cible
+          <select id="c-type">
+            <option value="sj">Saint-Jacques</option>
+            <option value="homard">Homards / crustacés</option>
+            <option value="poisson">Poissons</option>
+          </select>
+        </label>
+        <label class="field">Niveau
+          <select id="c-level">
+            <option value="debutant">Débutant</option>
+            <option value="intermediaire">Intermédiaire</option>
+            <option value="confirme">Confirmé</option>
+          </select>
+        </label>
+      </div>
+      <div class="row wrap c-go-row">
+        <label class="field">Distance de chez moi
+          <select id="c-dist">
+            <option value="">Toutes</option>
+            <option value="10">Moins de 10 km</option>
+            <option value="20">Moins de 20 km</option>
+            <option value="30">Moins de 30 km</option>
+            <option value="45">Moins de 45 km</option>
+          </select>
+        </label>
+        <button id="c-go" class="btn primary" type="button">Calculer</button>
+      </div>
+      <p id="c-home-note" class="small muted"></p>
+      <p id="c-status" class="muted"></p>
+      <div id="c-strip" class="card hidden"></div>
+      <div id="c-weekend" class="card hidden"></div>
+      <div id="c-tide" class="card hidden"></div>
+      <div id="c-sectors" class="sectors"></div>
+      <ol id="c-results" class="results"></ol>
+      <div id="c-season" class="card hidden"></div>
+      <p class="muted small">Le score combine la profondeur réelle au créneau (sonde + marée), le vent et la houle selon l'exposition du spot, le courant à l'heure dite (atlas Shom), la visibilité estimée et vos prises passées. Il ne remplace ni l'avis d'un moniteur ni l'observation sur place.</p>
+    </div>
+  </section>
+
+  <!-- PÊCHE À PIED : avec de jeunes enfants, ou Saint-Jacques et huîtres entre adultes ; ouvert depuis le Conseil -->
+  <section id="v-famille" class="view">
+    <div class="pad">
+      <button id="fa-back" class="btn link fa-back" type="button">‹ Conseil</button>
+      <h2>Pêche à pied</h2>
+      <div id="fa-tabs" class="seg3" role="group" aria-label="Avec qui, et quoi">
+        <button type="button" class="chip" data-tab="fam" aria-pressed="true">En famille</button>
+        <button type="button" class="chip" data-tab="gm" aria-pressed="false">Saint-Jacques, huîtres</button>
+      </div>
+      <div id="fa-alert"></div>
+      <details id="fa-coef" class="card"></details>
+      <div id="fa-fam">
+      <details id="fa-gouts" class="card"></details>
+      <h3>Prochaines sorties</h3>
+      <div id="fa-jours" class="chipset" role="group" aria-label="Jours à afficher">
+        <button type="button" class="chip" data-jours="tous" aria-pressed="true">Tous les jours</button>
+        <button type="button" class="chip" data-jours="semaine" aria-pressed="false">Mercredi et week-end</button>
+      </div>
+      <p class="small muted">On arrive une heure avant la basse mer, on remonte à la basse mer. Note sur 100 : ce qu'il y a à ramasser, puis la météo.</p>
+      <p id="fa-home" class="small muted"></p>
+      <div id="fa-dates"></div>
+      <button id="fa-more" class="btn" type="button">Plus de dates</button>
+      <p id="fa-status" class="small muted"></p>
+      <h3>Les plages</h3>
+      <div id="fa-beaches"></div>
+      <p class="small"><b>À éviter avec des petits :</b> Barneville-plage, Portbail, Saint-Germain-sur-Ay, la pointe de Saire et le passage de Tatihou. La mer y entoure vite des bancs de sable et des rochers.</p>
+      </div>
+      <div id="fa-gm" class="hidden">
+        <p class="small"><b>Entre adultes</b>, aux grandes marées, de jour. On va loin, avec de l'eau jusqu'aux cuisses : ce n'est pas une sortie pour les petits.</p>
+        <div id="gm-alerte"></div>
+        <h3>Prochains jours</h3>
+        <p class="small muted">Arrivée → heure où l'on remonte. Touchez une ligne pour les détails.</p>
+        <div id="gm-dates"></div>
+        <button id="gm-more" class="btn" type="button">Plus de dates</button>
+        <p id="gm-status" class="small muted"></p>
+        <h3>Saint-Jacques : ouvert ou fermé</h3>
+        <div id="gm-etat"></div>
+        <h3>Ce qu'on peut garder</h3>
+        <div id="gm-regles"></div>
+      </div>
+      <p class="small muted">Zones calculées sur le relief laser de 2016-2018 (Litto3D, Shom). Le sable bouge : regardez toujours sur place. Marées estimées, à vérifier avec l'annuaire du Shom.</p>
+    </div>
+  </section>
+
+  <!-- CARNET -->
+  <section id="v-carnet" class="view">
+    <div class="pad">
+      <div class="row between">
+        <h2>Carnet de prises</h2>
+        <button id="k-add" class="btn primary" type="button">+ Prise</button>
+      </div>
+      <div id="k-backup"></div>
+      <div id="k-today" class="card"></div>
+      <div id="k-stats" class="card"></div>
+      <div id="k-analyse" class="card hidden"></div>
+      <ul id="k-list" class="list"></ul>
+    </div>
+  </section>
+
+  <!-- SORTIES -->
+  <section id="v-especes" class="view">
+    <div class="pad">
+    <h2>Espèces</h2>
+    <input id="e-q" type="search" placeholder="Chercher une espèce" autocomplete="off">
+    <div id="e-mode" class="seg3" role="group" aria-label="Façon de pêcher">
+      <button type="button" class="chip" data-mode="tout" aria-pressed="true">Toutes</button>
+      <button type="button" class="chip" data-mode="apnee" aria-pressed="false">En apnée</button>
+      <button type="button" class="chip" data-mode="pied" aria-pressed="false">À pied</button>
+    </div>
+    <details id="e-coef" class="card"></details>
+    <details id="e-rules" class="card"></details>
+    <details id="e-rules-pied" class="card"></details>
+    <div id="e-list"></div>
+    <p class="small muted">Photos : Wikimedia Commons, licences libres (auteur et licence sur chaque fiche).</p>
+    </div>
+  </section>
+  <section id="v-sorties" class="view">
+    <div class="pad">
+      <h2>Sorties</h2>
+      <div id="o-backup"></div>
+      <div id="o-current" class="card"></div>
+      <button id="o-catch" class="btn catch-btn hidden" type="button">+ Ajouter une prise</button>
+      <ul id="o-catches" class="list hidden"></ul>
+      <div class="row wrap">
+        <button id="o-depart" class="btn primary" type="button">Je pars : prévenir un proche</button>
+        <button id="o-start" class="btn" type="button">Démarrer une sortie</button>
+        <label class="btn" for="o-gpx">Importer un GPX</label>
+        <input id="o-gpx" type="file" accept=".gpx,application/gpx+xml,application/xml,text/xml" hidden>
+      </div>
+      <button id="o-offline" class="btn" type="button">Préparer hors ligne la zone affichée sur la carte</button>
+      <p id="o-gps-note" class="muted small">Le suivi GPS du téléphone ne fonctionne qu'écran allumé, app ouverte. Pour la trace complète, enregistrez la sortie en « nage en eau libre » sur la montre, exportez le GPX depuis Garmin Connect et importez-le ici.</p>
+      <ul id="o-list" class="list"></ul>
+    </div>
+  </section>
+
+  <!-- RÉGLAGES -->
+  <section id="v-reglages" class="view">
+    <div class="pad">
+      <h2>Réglages</h2>
+      <p id="s-version" class="small"></p>
+      <label class="field">Mon niveau
+        <select id="s-level">
+          <option value="debutant">Débutant</option>
+          <option value="intermediaire">Intermédiaire</option>
+          <option value="confirme">Confirmé</option>
+        </select>
+      </label>
+      <h3>Domicile</h3>
+      <p class="muted small">Sert au filtre « Distance de chez moi » du Conseil (distance à vol d'oiseau). L'adresse reste dans ce téléphone.</p>
+      <div class="row between"><p id="s-home" class="small"></p><button id="s-home-set" class="btn" type="button">Modifier</button></div>
+      <h3>Sauvegarde</h3>
+      <p class="muted small">Vos prises, sorties, spots et observations restent dans ce téléphone. « Sauvegarder » ouvre le menu de partage : choisissez Drive (ou votre messagerie) pour garder une copie hors du téléphone.</p>
+      <p id="s-backup-status" class="small"></p>
+      <div class="row wrap">
+        <button id="s-backup" class="btn primary" type="button">Sauvegarder (Drive, e-mail…)</button>
+        <button id="s-export" class="btn" type="button">Exporter (JSON)</button>
+        <button id="s-csv" class="btn" type="button">Exporter les prises (CSV)</button>
+        <label class="btn" for="s-import">Importer une sauvegarde</label>
+        <input id="s-import" type="file" accept="application/json,.json,text/plain,.txt" hidden>
+      </div>
+      <div id="s-rel" class="hidden">
+        <h3>Trace GPS écran éteint</h3>
+        <p class="muted small">Le téléphone reste dans son boîtier sur la bouée : ces réglages d'Android peuvent couper la trace ou retarder les alertes. L'appli les vérifie aussi au début de chaque sortie, et reprend la trace si elle a été fermée pendant la sortie.</p>
+        <div id="s-rel-list"></div>
+        <p id="s-rel-samsung" class="muted small hidden">Sur Samsung, vérifiez aussi dans Paramètres › Batterie › Limites utilisation arrière-plan que Spots chasse n'est ni dans les applications en veille, ni en veille profonde, et ajoutez-la aux applications jamais en veille.</p>
+      </div>
+      <h3>Alerte du week-end</h3>
+      <p class="muted small">Le jeudi soir, une notification donne les meilleurs créneaux du week-end sur vos spots favoris (ou, sans favoris, sur les spots de votre niveau).</p>
+      <label class="check"><input type="checkbox" id="s-alert"> Activer l'alerte</label>
+      <label class="field">Spots à suivre
+        <select id="s-alert-type">
+          <option value="fav">Mes favoris</option>
+          <option value="sj">Saint-Jacques</option>
+          <option value="homard">Homards / crustacés</option>
+          <option value="poisson">Poissons</option>
+        </select>
+      </label>
+      <p id="s-alert-status" class="small"></p>
+      <button id="s-alert-test" class="btn" type="button">Voir le résumé maintenant</button>
+      <h3>Alerte « ça passe au vert »</h3>
+      <p class="muted small">Dès qu'un créneau favorable (score de 50 ou plus) apparaît sur un de vos favoris dans les 4 prochains jours, quel que soit le jour, une notification le signale (une seule fois par spot et par jour). Sans favori, l'alerte suit les spots choisis ci-dessus.</p>
+      <label class="check"><input type="checkbox" id="s-green"> Activer l'alerte</label>
+      <p id="s-green-status" class="small"></p>
+      <button id="s-green-test" class="btn" type="button">Tester maintenant</button>
+      <h3>Alerte «&nbsp;Saint-Jacques et huîtres à pied&nbsp;»</h3>
+      <p class="muted small">Trois jours avant chaque grande marée, puis la veille du meilleur jour, à 18h. Ces alertes sont calculées d'avance : elles partent même sans réseau, appli fermée.</p>
+      <label class="check"><input type="checkbox" id="s-pied"> Activer l'alerte</label>
+      <label class="field">Pour
+        <select id="s-pied-type">
+          <option value="tout">Saint-Jacques et huîtres</option>
+          <option value="sj">Saint-Jacques seulement</option>
+        </select>
+      </label>
+      <p id="s-pied-status" class="small"></p>
+      <button id="s-pied-test" class="btn" type="button">Voir la prochaine alerte</button>
+      <h3>Hors ligne</h3>
+      <p class="muted small">Les marées, courants, profondeurs et spots marchent sans réseau. Pour la photo aérienne, la météo et les accès, préparez la zone avant de partir (bouton dans la fiche d'un spot ou dans Sorties).</p>
+      <p id="s-offline" class="small"></p>
+      <button id="s-offline-clear" class="btn" type="button">Supprimer les zones téléchargées</button>
+      <h3>Règles de pêche</h3>
+      <p class="muted small">Tailles minimales, quotas et périodes utilisés par le carnet. Vérifiez-les chaque saison auprès de la DDTM de la Manche et corrigez-les ici si besoin.</p>
+      <textarea id="s-rules" rows="12" spellcheck="false"></textarea>
+      <div class="row wrap">
+        <button id="s-rules-save" class="btn" type="button">Enregistrer les règles</button>
+        <button id="s-rules-reset" class="btn" type="button">Revenir aux valeurs par défaut</button>
+      </div>
+      <h3>Sources et limites</h3>
+      <div id="s-about" class="small"></div>
+      <h3>Données</h3>
+      <button id="s-wipe" class="btn danger" type="button">Effacer toutes mes données</button>
+    </div>
+  </section>
+</main>
+
+<nav id="tabs">
+  <button data-view="v-carte" class="active" type="button">
+    <svg viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="m15 5-6-2-6 2v16l6-2 6 2 6-2V3l-6 2Zm0 13.9-6-2V5.1l6 2v11.8Z"/></svg>Carte</button>
+  <button data-view="v-conseil" type="button">
+    <svg viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="M3 14c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 3 2v2c-.5 0-1.2-.5-3-.5-2 0-2.5 2-5 2s-2.5-2-5-2-2.5 2-5 2v-2Zm0 4c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 3 2v2c-.5 0-1.2-.5-3-.5-2 0-2.5 2-5 2s-2.5-2-5-2-2.5 2-5 2v-2ZM12 2l1.5 4.5L18 8l-4.5 1.5L12 14l-1.5-4.5L6 8l4.5-1.5L12 2Z"/></svg>Conseil</button>
+  <button data-view="v-carnet" type="button">
+    <svg viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" fill-rule="evenodd" d="M21.5 12c-2.1 3.5-5.3 5.5-8.6 5.5-2.5 0-4.6-.9-6.4-2.5L3 17.6l1.6-5.6L3 6.4l3.5 2.6c1.8-1.6 3.9-2.5 6.4-2.5 3.3 0 6.5 2 8.6 5.5ZM17.4 10.9a1.15 1.15 0 1 0 0 2.3 1.15 1.15 0 0 0 0-2.3Z"/></svg>Carnet</button>
+  <button data-view="v-sorties" type="button">
+    <svg viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="M12 2a7 7 0 0 1 7 7c0 5-7 13-7 13S5 14 5 9a7 7 0 0 1 7-7Zm0 4.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5Z"/></svg>Sorties</button>
+  <button data-view="v-especes" type="button">
+    <svg viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="M5 3h11a3 3 0 0 1 3 3v15H7a2 2 0 0 1-2-2V3Zm2 15v1h10v-1H7Zm3.5-8.5c1.7-1.6 4-1.9 6 .5-2 2.4-4.3 2.1-6 .5L9 12V8l1.5 1.5Z"/></svg>Espèces</button>
+</nav>
+
+<div id="modal" class="modal hidden" role="dialog" aria-modal="true">
+  <div class="modal-box"></div>
+</div>
+<div id="toast" class="toast hidden" role="status"></div>
+
+<script src="vendor/leaflet/leaflet.js"></script>
+<script src="version.js"></script>
+<script src="core.js"></script>
+<script src="native.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

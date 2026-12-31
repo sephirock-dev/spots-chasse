@@ -1,0 +1,13 @@
+{
+  "note": "Webcams publiques de la côte nord-Cotentin (liens externes, à vérifier de temps en temps). Position = endroit filmé, approximatif.",
+  "webcams": [
+    { "name": "Goury – cap de la Hague", "lat": 49.7148, "lon": -1.9466, "url": "https://www.windy.com/webcams/1278944249", "note": "Windy" },
+    { "name": "Webcams de la Hague (port, phare, sémaphore…)", "lat": 49.7200, "lon": -1.9400, "url": "https://www.windfinder.com/webcams/la_hague", "note": "plusieurs vues, Windfinder" },
+    { "name": "Siouville-Hague – plage", "lat": 49.5610, "lon": -1.8450, "url": "https://www.windfinder.com/webcams/siouville", "note": "Windfinder" },
+    { "name": "Diélette – port", "lat": 49.5530, "lon": -1.8610, "url": "https://www.windy.com/webcams/1604501954", "note": "Windy" },
+    { "name": "Cherbourg – jetée Chantereyne, Cité de la Mer", "lat": 49.6460, "lon": -1.6170, "url": "https://www.windy.com/webcams/1334228846", "note": "Windy" },
+    { "name": "Tourlaville – plage de Collignon", "lat": 49.6600, "lon": -1.5650, "url": "https://www.windfinder.com/webcams/le_becquet", "note": "Windfinder" },
+    { "name": "Fermanville – cap Lévi et plage", "lat": 49.6700, "lon": -1.4900, "url": "https://www.windfinder.com/webcams/cherbourg", "note": "plusieurs vues, Windfinder" },
+    { "name": "Saint-Vaast-la-Hougue – plage de la Hougue", "lat": 49.5800, "lon": -1.2650, "url": "https://www.guide-tourisme-france.com/BAIGNADE/baignade-la-hougue-saint-vaast-hougue-2897.htm", "note": "webcam en bas de page" }
+  ]
+}
