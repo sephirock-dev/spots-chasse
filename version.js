@@ -1,7 +1,9 @@
 /* Numéro de version de l'appli : affiché dans les Réglages (avec ce qui a changé), repris dans les infos Android (android/app/build.gradle)
  * et dans le cache du site (sw.js). À chaque livraison : augmenter n, mettre la date, ajouter une ligne en tête de l'historique. */
-self.APP_VERSION = { n: 31, date: '2026-12-31' };
+self.APP_VERSION = { n: 32, date: '2026-12-31' };
 self.APP_HISTORIQUE = [
+  [32, '2026-12-31', ['En famille : plus de limite de distance. La zone verte va partout où le retour vers la plage est direct ; ce que la mer entoure reste en rouge.', 'La Potinière : le bas de plage à couteaux est sur la carte, avec les minutes de marche.',
+    'Seule la Sambière garde une limite, 150 m : la mer y isole vite des rochers.']],
   [31, '2026-12-31', ['En famille : une sortie est proposée seulement s\'il y a quelque chose que vous cherchez à ramasser et à garder. La liste « Vous cherchez » se change en haut de la page.', 'Chaque sortie a une note sur 100 : ce qu\'il y a à ramasser, puis la météo.',
     'La zone conseillée va jusqu\'à 300 m du haut de plage au lieu de 150, sauf à la Sambière et à la Potinière : les couteaux de Querqueville sont maintenant à portée aux grandes marées.']],
   [30, '2026-12-31', ['Pêche à pied : le coefficient de marée nécessaire à chaque espèce, avec la prochaine date possible.', 'Chaque sortie dit ce qu\'on peut trouver ce jour-là, et ce qui demande une plus grande marée.',
