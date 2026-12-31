@@ -116,6 +116,7 @@
     // pêche à pied
     { id: 'coque', nom: 'Coque', taille_min_cm: 2.7, quota_jour: 500, pied: true, outils: 'couteau, griffe à dents, pelle triangulaire, piquot, râteau', note: 'Baie des Veys : seulement quand le gisement est ouvert.' },
     { id: 'palourde', nom: 'Palourde', taille_min_cm: 4, quota_jour: 100, pied: true, outils: 'couteau, griffe à dents, pelle triangulaire, piquot, râteau', note: 'Palourdes européennes et japonaises comptées ensemble.' },
+    { id: 'amande', nom: 'Amande de mer', taille_min_cm: null, quota_jour: 100, pied: true, outils: 'couteau, griffe à dents, pelle triangulaire, piquot', note: 'Le râteau n\'est pas permis pour elle.' },
     { id: 'couteau', nom: 'Couteau', taille_min_cm: 10, quota_jour: null, pied: true, outils: 'fourche, pelle triangulaire, piquot', note: 'Consommation familiale.' },
     { id: 'moule', nom: 'Moule', taille_min_cm: 4, quota_jour: null, quota_txt: '5 litres', pied: true, outils: 'couteau', note: 'Moulière de Barfleur fermée.' },
     { id: 'huitre', nom: 'Huître creuse', taille_min_cm: 5, quota_jour: 72, ouverture: '09-01', fermeture: '04-30', pied: true, outils: 'couteau, croc, détroqueur', note: 'Huître plate : 6 cm, 40 par jour, mêmes dates.' },
@@ -962,7 +963,7 @@
     ormeau: [3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3], dorade_royale: [0, 0, 0, 0, 1, 1, 2, 3, 3, 2, 1, 0], congre: [2, 2, 2, 2, 2, 3, 3, 3, 3, 2, 2, 2],
     plie: [1, 1, 2, 2, 3, 3, 3, 3, 2, 2, 1, 1], sole: [1, 1, 1, 2, 2, 3, 3, 3, 2, 2, 1, 1], turbot: [0, 0, 0, 1, 2, 3, 3, 3, 2, 1, 0, 0],
     rouget: [0, 0, 0, 0, 1, 2, 3, 3, 3, 2, 1, 0],
-    coque: [3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3], palourde: [3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3], couteau: [3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3],
+    coque: [3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3], palourde: [3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3], amande: [3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3], couteau: [3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3],
     moule: [3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3], huitre: [3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3], bigorneau: [3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3], patelle: [3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3],
     bouquet: [1, 0, 0, 1, 2, 2, 3, 3, 3, 3, 2, 1], crevette_grise: [0, 0, 1, 2, 3, 3, 3, 3, 3, 2, 1, 0], crabe_vert: [1, 1, 1, 2, 3, 3, 3, 3, 3, 3, 2, 1],
   };
