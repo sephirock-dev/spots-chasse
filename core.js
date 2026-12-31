@@ -116,6 +116,11 @@
       }
       return bd < 9 * 60 ? best : null;
     },
+    coefLow(ms) { // coefficient d'une basse mer : celui de la pleine mer de Brest qui la précède (8,6 à 12,2 h plus tôt selon le port), celui qui explique le mieux sa hauteur
+      const target = (ms - 6 * H - this.c0) / 60000; let lo = 0, hi = this.coef.length - 1;
+      while (lo < hi) { const m = (lo + hi + 1) >> 1; if (this.coef[m][0] <= target) lo = m; else hi = m - 1; }
+      const d = target - this.coef[lo][0]; return d >= 0 && d < 9 * 60 ? this.coef[lo][1] : null;
+    },
     nextLow(port, ms) {
       const ex = this.extremes(port, ms, ms + 26 * H).filter(e => e.type === 'BM');
       return ex[0] || null;
@@ -254,14 +259,19 @@
         if (!arrs.length) return [];
         return arrs[0].map((v, i) => { for (const a of arrs) if (a[i] != null) return a[i]; return null; });
       };
+      const vent = h => { // vent, direction et rafales pris dans le même modèle : mélangés, ils se contredisent (6 km/h de vent avec 50 de rafales)
+        const K = ['wind_speed_10m', 'wind_direction_10m', 'wind_gusts_10m'], one = K.map(k => pick(h, k)), ms = WX_MODELS.map(m => K.map(k => h?.[k + '_' + m])).filter(a => a.every(Boolean));
+        if (ms.length > 1) one[0].forEach((_, i) => { const a = ms.find(a => a.every(v => v[i] != null)); if (a) a.forEach((v, j) => { one[j][i] = v[i]; }); });
+        return one;
+      };
       try {
         const [fr, mr] = await Promise.all([getJSON(fu), getJSON(mu)]);
         const fa = Array.isArray(fr) ? fr : [fr], ma = Array.isArray(mr) ? mr : [mr];
         const data = {};
         SECTORS.forEach((s, i) => {
-          const f = fa[i] || {}, m = ma[i] || {}, fh = f.hourly, fd = f.daily;
+          const f = fa[i] || {}, m = ma[i] || {}, fh = f.hourly, fd = f.daily, [ws, wd, wg] = vent(fh);
           data[s.id] = {
-            t: (fh?.time || []).map(x => x * 1000), ws: pick(fh, 'wind_speed_10m'), wd: pick(fh, 'wind_direction_10m'), wg: pick(fh, 'wind_gusts_10m'),
+            t: (fh?.time || []).map(x => x * 1000), ws, wd, wg,
             pr: pick(fh, 'precipitation'), t2: pick(fh, 'temperature_2m'), wc: pick(fh, 'weather_code'),
             rise: pick(fd, 'sunrise').map(x => x * 1000), set: pick(fd, 'sunset').map(x => x * 1000),
             mt: (m.hourly?.time || []).map(x => x * 1000), hs: m.hourly?.wave_height || [], hd: m.hourly?.wave_direction || [], tp: m.hourly?.wave_period || [], sst: m.hourly?.sea_surface_temperature || [],
@@ -635,7 +645,32 @@
   // ------------------------------------------------------------------ pêche à pied en famille (jeunes enfants)
   // Consigne des Sauveteurs en mer : l'heure de la basse mer est le signal pour remonter. On arrive donc une heure avant et on repart à la basse mer.
   // Tous les jours, de jour ; « semaine » : mercredis et week-ends seulement, au choix. Plages et zones : data/famille.json (pipeline/famille.py).
-  const FAM = { stay: 60, min: 20, from: 9, to: 18.5, semaine: [3, 6, 0], larg: 50, step: 0.5, horizon: 200, grande: 90, tot: 90 }; // grande : coefficient d'une grande marée ; tot : minutes d'avance acceptées sur la basse mer
+  const FAM = { stay: 60, min: 20, from: 9, to: 18.5, semaine: [3, 6, 0], larg: 50, step: 0.5, horizon: 200, grande: 90, tot: 90 }; // grande : coefficient qui découvre le bas de plage à l'heure où l'on remonte ; tot : minutes d'avance acceptées sur la basse mer
+  // Coefficient de marée à partir duquel une espèce se ramasse à pied : [possible, mieux]. 0 : à toutes les basses mers.
+  // Ce sont des repères : guides la-peche-a-pied.fr et monestran.fr, recoupés avec les hauteurs d'eau d'ici. Seul celui de l'ormeau (100) est fixé par arrêté.
+  const COEF = { bigorneau: [0], patelle: [0], crabe_vert: [0], crevette_grise: [0, 70], moule: [50, 70], coque: [70], bouquet: [70, 90], palourde: [75, 90], huitre: [85, 95], etrille: [80, 90],
+    couteau: [90, 95], sj: [95, 105], amande: [95], araignee: [95], ormeau: [100], tourteau: [100], homard: [105] };
+  const coefFit = new Map();
+  function coefLine(port) { // lien entre hauteur de basse mer et coefficient dans ce port : droite ajustée sur 60 jours (écart habituel : 2 à 5 points)
+    const k = port + Tides.t0; let f = coefFit.get(k);
+    if (!f) {
+      const e = Tides.extremes(port, Tides.t0 + 24 * H, Tides.t0 + 61 * 24 * H).filter(x => x.type === 'BM').map(x => [x.h, Tides.coefLow(x.t)]).filter(x => x[1] != null), n = e.length || 1;
+      const mh = e.reduce((s, x) => s + x[0], 0) / n, mc = e.reduce((s, x) => s + x[1], 0) / n, v = e.reduce((s, x) => s + (x[0] - mh) ** 2, 0);
+      f = { b: v ? e.reduce((s, x) => s + (x[0] - mh) * (x[1] - mc), 0) / v : 0, mh, mc }; coefFit.set(k, f);
+    }
+    return f;
+  }
+  function coefSea(port, h) { const f = coefLine(port); return clamp(Math.round(f.mc + f.b * (h - f.mh)), 0, 120); }   // coefficient dont la basse mer descend à la hauteur h
+  function seaCoef(port, c) { const f = coefLine(port); return f.b ? Math.max(0, f.mh + (c - f.mc) / f.b) : null; }   // hauteur de la basse mer à ce coefficient
+  function coefNext(min, now, ok = () => true) { // prochaine basse mer de jour qui atteint ce coefficient (heure de Cherbourg), à une date où la pêche est permise
+    const noon = midnight(ymd(now)) + 12 * H, mn = 60000;
+    for (let k = 0; k < PIED.horizon; k++) {
+      const day = ymd(noon + k * 24 * H); if (midnight(day) + 24 * H > Tides.end) break;
+      const sun = sunTimes(49.65, -1.62, midnight(day) + 12 * H);
+      for (const e of famLows('cherbourg', day)) { const c = Tides.coefLow(e.t); if (c >= min && e.t > now && e.t >= sun.rise + 30 * mn && e.t <= sun.set - PIED.nuit * mn && ok(e.t)) return { day, t: e.t, h: e.h, coef: c }; }
+    }
+    return null;
+  }
   const M5 = 5 * 60000;
   const hourOf = ms => { const d = local(ms); return d.getUTCHours() + d.getUTCMinutes() / 60; };
   function feels(t, ws) { // température ressentie : refroidissement éolien, à partir de 10 °C et moins et 4,8 km/h de vent
@@ -691,8 +726,8 @@
       if (tot > FAM.tot || hourOf(arr) < FAM.from || ret - now < FAM.min * mn || (sun && arr < sun.rise + 15 * mn)) continue;
       const sea = famSea(b, tot ? Tides.height(b.port, ret) : e.h), small = sea != null && sea < FAM.larg;
       if (tot > 10 && small) continue;
-      const wx = famWx(b, Math.max(arr, now), ret), coef = Tides.coefAt(e.t);
-      return { b, day, t: e.t, h: e.h, arr, ret, coef, sea, small, wx, v: famVerdict(wx), ...(tot > 10 ? { tot, [nuit < soir ? 'nuit' : 'soir']: true } : {}), grande: coef >= FAM.grande && tot <= 20 };
+      const wx = famWx(b, Math.max(arr, now), ret), coef = Tides.coefLow(e.t), eq = tot > 10 ? Math.min(coef ?? 120, coefSea(b.port, Tides.height(b.port, ret))) : coef;   // eq : à l'heure où l'on remonte, la mer est aussi basse qu'avec ce coefficient
+      return { b, day, t: e.t, h: e.h, arr, ret, coef, eq, sea, small, wx, v: famVerdict(wx), ...(tot > 10 ? { tot, [nuit < soir ? 'nuit' : 'soir']: true } : {}), grande: eq >= FAM.grande };
     }
     return null;
   }
@@ -746,7 +781,7 @@
       if (!esp.length) continue;
       const walk = Math.round((l.dist ? (l.dist[0] + l.dist[1]) / 2 : 400) / 50 / 5) * 5;   // descente à pied, environ 3 km/h
       const arr = Math.max(Math.ceil(tot / M5) * M5, ret - (u + walk) * mn), x = l.especes[esp[0]], wx = famWx(l, Math.max(arr, now), ret);
-      out.push({ l, b: l, day, t: e.t, h: e.h, coef: Tides.coefAt(e.t), arr, ret, esp, doute, belle: e.h <= x.belle, nuit: ret < e.t - 20 * mn, wx, v: piedVerdict(wx) });
+      out.push({ l, b: l, day, t: e.t, h: e.h, coef: Tides.coefLow(e.t), arr, ret, esp, doute, belle: e.h <= x.belle, nuit: ret < e.t - 20 * mn, wx, v: piedVerdict(wx) });
     }
     return out;
   }
@@ -794,5 +829,5 @@
   G.Core = { getJSON, clamp, TZ, H, fr1, tzOffset, ymd, midnight, mmdd, fmtTime, haversine, DIRS16, DIRS8, dirName, LEVEL, LV_ORDER, TYPE_LABEL,
     Tides, Cur, SECTORS, sectorOf, Wx, openness, exposureText, currentText, VIS_CAT, visCat, visToIdx, ageText, nearbyObs, visiAt, LV, scoreAt,
     dayBest, weekendDays, weekendSummary, summaryText, visiModel, Sat, idxToVis, visTxt, edgeAt, GREEN, ORANGE, verdict, daysStrip, greenSlots, greenText, dayLabel, weekday, WX_DAYS, WX_LOAD, notifWeekend, notifGreen, notifData, sunTimes,
-    FAM, feels, famSea, famWx, famVerdict, famDay, famSlot, famDates, famNext, Gis, PIED, PIED_ESP, piedOpen, piedSlots, piedVerdict, piedDays, piedGroups, piedPlan, piedTxt };
+    COEF, coefSea, seaCoef, coefNext, FAM, feels, famSea, famWx, famVerdict, famDay, famSlot, famDates, famNext, Gis, PIED, PIED_ESP, piedOpen, piedSlots, piedVerdict, piedDays, piedGroups, piedPlan, piedTxt };
 })();

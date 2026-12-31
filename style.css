@@ -313,6 +313,17 @@ th.cal-sep { text-align: left; padding-top: 10px; color: var(--muted); }
 .fam-key .z { background: #40c057; } .fam-key .p { background: #e03131; } .fam-key .c { background: #ffd43b; }
 .fam-fiche .warn-card ul { margin: 6px 0 0; padding-left: 18px; }
 .fam-fiche ul.small { padding-left: 18px; margin: 6px 0; }
+.fam-vie, .coef-l { list-style: none; margin: 8px 0; padding: 0; }
+.fam-vie li, .coef-l li { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; border-top: 1px solid var(--line); }
+.fam-vie li > i { flex: none; width: 22px; height: 22px; border-radius: 50%; font-style: normal; font-size: 13px; font-weight: 700; line-height: 22px; text-align: center; color: #fff; background: #868e96; }
+.fam-vie li.ok > i { background: #2b8a3e; } .fam-vie li.rare > i { background: #e8a33d; color: #3b2600; }
+.fam-vie .grow, .coef-l .grow { flex: 1; min-width: 0; }
+.coef-l li > .small { flex: none; text-align: right; line-height: 1.5; }
+.fam-vie .coef { float: right; font-size: 14px; } .fam-vie p { margin: 2px 0 0; }
+.lk { border: 0; background: none; padding: 8px 0; font: inherit; color: var(--sea); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; } .fam-cout { margin: 8px 2px 4px; }
+.fam-next { display: inline-block; padding: 6px 0; }
+.coef { font-weight: 700; } .tag.coef { background: #dbeafe; color: #0b4a8a; } .coef-l .tag { flex: none; min-width: 58px; text-align: center; margin: 0; }
+.fam-bref a, .fam-vie b a { color: inherit; text-decoration: underline; text-decoration-color: #9db4c0; text-underline-offset: 3px; }
 .fam-fiche ul.small li { margin: 6px 0; }
 
 /* Saint-Jacques et huîtres à pied */

@@ -1,7 +1,9 @@
 /* Numéro de version de l'appli : affiché dans les Réglages (avec ce qui a changé), repris dans les infos Android (android/app/build.gradle)
  * et dans le cache du site (sw.js). À chaque livraison : augmenter n, mettre la date, ajouter une ligne en tête de l'historique. */
-self.APP_VERSION = { n: 29, date: '2026-12-31' };
+self.APP_VERSION = { n: 30, date: '2026-12-31' };
 self.APP_HISTORIQUE = [
+  [30, '2026-12-31', ['Pêche à pied : le coefficient de marée nécessaire à chaque espèce, avec la prochaine date possible.', 'Chaque sortie dit ce qu\'on peut trouver ce jour-là, et ce qui demande une plus grande marée.',
+    'Météo : les rafales s\'affichent quand elles sont fortes.']],
   [29, '2026-12-31', ['Nouvelle fiche : l\'amande de mer, à ramasser aux grandes marées.']],
   [28, '2026-12-27', ['L\'appli se met à jour toute seule : les nouvelles versions arrivent quand vous l\'ouvrez avec du réseau, sans rien installer.', 'Si une version change la partie Android, un bouton télécharge et installe l\'APK.', 'Une version qui ne démarre pas est abandonnée, et vous pouvez revenir à la précédente.']],
   [27, '2026-12-27', ['Pêche à pied en famille : plus de jours. Quand la nuit tombe avant la basse mer, on vient plus tôt, pendant que la mer descend.', 'La liste dit pourquoi certains jours n\'ont pas de créneau.']],
