@@ -1,0 +1,48 @@
+--------- beginning of main
+12-31 09:54:56.916  1034  1034 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-31 09:55:27.923  2188  2753 I Maj     : version 33 prête, 126577 octets téléchargés
+12-31 09:55:30.125  2188  2452 I Maj     : version 33 en service
+12-31 09:55:32.141  2188  2753 I Maj     : version 33 confirmée
+12-31 09:55:37.958  2416  2416 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-31 09:55:56.534  3437  3644 W Maj     : version 33 écartée (choix), retour à celle de l'APK
+12-31 09:56:05.747  3437  3849 I Maj     : version 33 prête, 126577 octets téléchargés
+12-31 09:56:05.773  3437  3644 I Maj     : version 33 en service
+12-31 09:56:07.214  3437  3849 I Maj     : version 33 confirmée
+12-31 09:56:10.643  3437  3849 I Maj     : version 34 prête, 126628 octets téléchargés
+12-31 09:56:10.967  3437  3644 I Maj     : version 34 en service
+12-31 09:56:25.988  3437  3437 W Maj     : version 34 écartée (demarrage), retour à la version 33
+12-31 09:56:35.076  3437  3849 I Maj     : version 34 prête, 126628 octets téléchargés
+12-31 09:56:35.128  3585  3585 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-31 09:56:37.398  4793  4793 I Maj     : version 34 en service
+12-31 09:56:38.657  4826  4826 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-31 09:56:44.042  4993  4993 W Maj     : version 34 écartée (demarrage), retour à la version 33
+12-31 09:56:50.646  4993  5086 I Maj     : version 35 prête, 126577 octets téléchargés
+12-31 09:56:51.145  5018  5018 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-31 09:56:59.153  5143  5143 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-31 09:57:01.087  5252  5252 I Maj     : version 35 en service
+12-31 09:57:04.305  5252  5351 I Maj     : version 35 confirmée
+12-31 09:57:11.360  5284  5284 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-31 09:57:39.083  5896  5896 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-31 09:57:39.091  5896  5896 I AndroidRuntime: Using default boot image
+12-31 09:57:39.091  5896  5896 I AndroidRuntime: Leaving lock profiling enabled
+12-31 09:57:39.241  5896  5896 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-31 09:57:40.331  5896  5896 D AndroidRuntime: Shutting down VM
+12-31 09:57:44.737  5951  5951 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-31 09:57:44.743  5951  5951 I AndroidRuntime: Using default boot image
+12-31 09:57:44.743  5951  5951 I AndroidRuntime: Leaving lock profiling enabled
+12-31 09:57:44.934  5951  5951 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-31 09:57:46.195  5951  5951 D AndroidRuntime: Shutting down VM
+12-31 09:57:48.654  5987  5987 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-31 09:57:48.659  5987  5987 I AndroidRuntime: Using default boot image
+12-31 09:57:48.660  5987  5987 I AndroidRuntime: Leaving lock profiling enabled
+12-31 09:57:48.941  5987  5987 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-31 09:57:50.637  5987  5987 D AndroidRuntime: Shutting down VM
+12-31 09:57:56.415  6107  6107 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-31 09:57:56.417  6107  6107 I AndroidRuntime: Using default boot image
+12-31 09:57:56.417  6107  6107 I AndroidRuntime: Leaving lock profiling enabled
+12-31 09:57:56.487  6107  6107 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-31 09:57:57.518  6107  6107 D AndroidRuntime: Shutting down VM
+12-31 09:58:22.446  6357  6473 I Maj     : version 32 prête, 126523 octets téléchargés
+12-31 09:58:24.295  6399  6399 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-31 09:58:26.523  6511  6511 I Maj     : version 32 en service
+12-31 09:58:29.819  6511  6607 I Maj     : version 32 confirmée

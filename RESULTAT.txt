@@ -1,0 +1,78 @@
+Android 16 API 36 · version de départ 32
+Performing Streamed Install
+Success
+
+# Départ : version 32, celle de l'APK (09:55:11)
+ouverture : 9555 ms
+OK  fichiers de l'APK {"apk":32,"actif":0,"avant":0,"pret":0,"refus":0,"cause":""}
+OK  rien en ligne : pas de message 
+OK  alertes : code de la version 32 au départ {"body":"32"}
+
+# Version 33, légère (09:55:27)
+OK  téléchargée et prête {"apk":32,"actif":0,"avant":0,"pret":33,"refus":0,"cause":""}
+4 demandes en 1550 ms : ["/maj.json","/www-33/runners/alertes.js","/www-33/runners/weekend.js","/www-33/version.js"]
+OK  seulement les fichiers changés 
+OK  bandeau Version 33 prête Utiliser ✕
+OK  en service, confirmée {"apk":32,"actif":33,"avant":32,"pret":0,"refus":0,"cause":""}
+OK  l'APK n'a pas bougé 32
+OK  nouveautés annoncées Version 33 installée Nouveautés ✕
+OK  données gardées après la mise à jour légère {"prise":"à garder","local":"1"}
+OK  alertes : code de la version 33 après la mise à jour légère {"body":"33"}
+dossiers : 33
+
+# Fermeture et réouverture (09:55:38)
+ouverture depuis le dossier reçu : 8886 ms
+OK  toujours là {"apk":32,"actif":33,"avant":32,"pret":0,"refus":0,"cause":""}
+OK  réglages : à jour Version 33 du 31 décembre 2026 · ce qui a changé · à jour L'appli se met à jour toute seule quand vous l'ouvrez avec du réseau.
+
+# Retour à la version précédente, puis reprise (09:55:57)
+OK  version 32, sans reprise automatique {"apk":32,"actif":0,"avant":0,"pret":0,"refus":33,"cause":"choix"}
+OK  alertes : code de la version 32 après le retour {"body":"32"}
+OK  reprise à la demande {"apk":32,"actif":33,"avant":32,"pret":0,"refus":0,"cause":""}
+OK  données gardées après le retour et la reprise {"prise":"à garder","local":"1"}
+
+# Version 34, qui ne démarre pas : appli ouverte (09:56:10)
+OK  prête {"apk":32,"actif":33,"avant":32,"pret":34,"refus":0,"cause":""}
+retour après 16 s
+OK  expliqué La version 34 n'a pas démarré : l'appli est revenue à la version 33.
+OK  revenue seule à la version 33 {"apk":32,"actif":33,"avant":32,"pret":0,"refus":34,"cause":"demarrage"}
+OK  pas retéléchargée 
+OK  données gardées après la version cassée {"prise":"à garder","local":"1"}
+OK  alertes : code de la version 33 après la version cassée {"body":"33"}
+
+# Version 34 : appli fermée aussitôt, deux fois (09:56:35)
+OK  de nouveau prête 
+lancement 1 : version 34 sans démarrage
+lancement 2 : version 34 sans démarrage
+OK  troisième lancement : version 33 {"apk":32,"actif":33,"avant":32,"pret":0,"refus":34,"cause":"demarrage"}
+
+# Version 35, légère, après une version cassée ; sortie en cours (09:56:50)
+OK  prête {"apk":32,"actif":33,"avant":32,"pret":35,"refus":34,"cause":"demarrage"}
+OK  pas de changement pendant une sortie {"apk":32,"actif":33,"avant":32,"pret":35,"refus":34,"cause":"demarrage"}
+OK  au lancement suivant {"apk":32,"actif":35,"avant":33,"pret":0,"refus":0,"cause":""}
+dossiers : 33 35
+OK  données gardées au lancement suivant {"prise":"à garder","local":"1"}
+OK  alertes : code de la version 35 au lancement suivant {"body":"35"}
+
+# Sans réseau (09:57:08)
+OK  démarre, sans message 
+
+# Version 36, complète : autorisation, téléchargement, installation (09:57:32)
+OK  annoncée, rien de téléchargé Version 36 à installer Voir ✕
+OK  autorisation demandée par Android Allow from this source
+OK  Android demande confirmation Update
+OK  APK installé 36
+bouton d'ouverture : Open
+OK  fichiers du nouvel APK {"apk":36,"actif":0,"avant":0,"pret":0,"refus":0,"cause":""}
+dossiers : ls: no_backup/maj: No such file or directory
+OK  données gardées après le nouvel APK {"prise":"à garder","local":"1"}
+OK  alertes : code de la version 36 après le nouvel APK {"body":"36"}
+
+# Vraie adresse : version publiée, sans rien toucher (09:58:11)
+Performing Streamed Install
+Success
+OK  version 32 téléchargée toute seule {"apk":31,"actif":0,"avant":0,"pret":32,"refus":0,"cause":""}
+OK  version 32 au lancement suivant {"apk":31,"actif":32,"avant":31,"pret":0,"refus":0,"cause":""}
+OK  alertes : code de la version 32 venu de la vraie adresse {"body":"32"}
+
+TOUT EST BON
