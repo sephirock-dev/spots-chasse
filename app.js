@@ -1889,7 +1889,7 @@
 
   // ------------------------------------------------------------------ pêche à pied (bouton du Conseil) : en famille, ou Saint-Jacques et huîtres entre adultes
   // En famille : outil des parents. Où aller, quel jour, quelles heures, puis une vibration quand il est temps de remonter. Calculs : Core.fam*, plages : data/famille.json.
-  const Fam = { data: null, n: 6, open: new Set(), osm: null, mini: null, rang: null, tab: 'fam' };
+  const Fam = { data: null, n: 6, open: new Set(), vus: new Set(), osm: null, mini: null, rang: null, tab: 'fam' };
   const famJours = () => S.settings.famJours === 'semaine' ? Core.FAM.semaine : null;   // tous les jours, ou mercredis et week-ends
   const FAM_LIENS = {
     interdits: 'https://www.normandie.ars.sante.fr/les-interdictions-de-peche-pied',
@@ -1914,43 +1914,77 @@
     return [w.tf != null ? `ressenti ${Math.round(w.tf)}\u00a0°C` : '', `vent ${Math.round(w.ws)}\u00a0km/h ${dirName(w.wd)}${w.shelter ? ' (abrité)' : ''}${w.wg >= 40 ? `, rafales ${Math.round(w.wg)}` : ''}`,
       w.pr == null ? '' : w.pr >= 1 ? 'pluie' : w.pr >= 0.2 ? 'un peu de pluie' : 'sec', w.hs != null && w.hs >= 0.5 ? `vagues ≈ ${fr1(w.hs)} m` : ''].filter(Boolean).join(' · ');
   }
-  const famRow = s => `<button class="fam-row" type="button" data-fam="${esc(s.b.id)}" data-t="${s.ret}">${s.v.lv != null ? `<i class="vdot" style="background:${s.v.color}"></i>` : ''}
-      <b>${fmtTime(s.arr)} → ${fmtTime(s.ret)}</b><span class="grow">${esc(s.b.nom)}${s.small ? ' <span class="small muted">(peu de plage)</span>' : ''}</span><span class="small muted">${famKm(s.b)}</span></button>`;
+  const famTag = i => `<span class="fn" style="background:${i.ok ? verdict(i.note).color : '#868e96'}">${i.ok ? i.note : '–'}</span>`;   // note sur 100
+  const famRow = s => `<button class="fam-row gm-row" type="button" data-fam="${esc(s.b.id)}" data-t="${s.ret}">${famTag(s.i)}
+      <span class="grow"><b>${esc(s.b.nom)}</b>${s.small ? ' <span class="small muted">(peu de plage)</span>' : ''}<br><span class="small">${fmtTime(s.arr)} → ${fmtTime(s.ret)} · ${s.i.ok ? esc(s.i.esp.map(x => x.n.toLowerCase()).join(', ')) : '<span class="muted">rien de ce que vous cherchez</span>'}</span></span><span class="small muted">${famKm(s.b)}</span></button>`;
   function famWxWait(t) { // pas de prévision pour cette date : jour où elle arrive
     const d = t - (Core.WX_LOAD - 1) * 24 * H;
     return d > Date.now() ? `Pas encore de météo : elle arrive ${ymd(d) === ymd(Date.now()) ? 'aujourd\'hui' : `le ${fmtDay(d)}`}.` : 'Météo indisponible pour l\'instant.';
   }
   const lendemain = d => ymd(midnight(d) + 36 * H);
-  function famTrou(l) { // jours sans créneau, entre deux dates de la liste
+  function famTrou(l, rien) { // jours absents, entre deux dates de la liste : pas de créneau, ou rien d'intéressant à ramasser (rien : jour -> créneaux)
     if (!l.length) return '';
     const auj = ymd(Date.now()), n = l.length, a = l.map(d => ({ j: Core.dayLabel(midnight(d) + 12 * H), m: MOIS[+d.slice(5, 7) - 1] })), un = a.every(x => x.m === a[0].m), z = a[n - 1];
-    if (l[0] === auj && Fam.data.plages.some(b => Core.famSlot(b, auj))) return `<p class="small muted fam-trou">Aujourd'hui : les créneaux sont passés.</p>` + famTrou(l.slice(1));
+    if (l[0] === auj && Fam.data.plages.some(b => Core.famSlot(b, auj))) return `<p class="small muted fam-trou">Aujourd'hui : les créneaux sont passés.</p>` + famTrou(l.slice(1), rien);
     const mo = x => un ? '' : ` ${x.m}`, suite = n > 2 && l.every((d, i) => !i || lendemain(l[i - 1]) === d);
     const nom = n === 1 ? `${z.j} ${z.m}` : suite ? `du ${a[0].j}${mo(a[0])} au ${z.j} ${z.m}` : `${a.slice(0, -1).map(x => x.j + mo(x)).join(', ')} et ${z.j} ${z.m}`;
-    return `<p class="small muted fam-trou"><b>${esc(cap(nom))}</b>\u00a0: pas de créneau, la mer est basse trop tôt le matin et trop tard le soir.</p>`;
+    const cs = l.reduce((x, d) => x.concat((rien.get(d) || []).map(s => s.coef)), []).filter(x => x != null), lo = Math.min(...cs), hi = Math.max(...cs);
+    if (!cs.length) return `<p class="small muted fam-trou"><b>${esc(cap(nom))}</b>\u00a0: pas de créneau, la mer est basse trop tôt le matin et trop tard le soir.</p>`;
+    const k = l.find(d => rien.has(d));
+    return `<p class="small muted fam-trou"><b>${esc(cap(nom))}</b>\u00a0: rien de ce que vous cherchez (coef.\u00a0${lo === hi ? lo : `${lo} à ${hi}`}). ${Fam.vus.has(k) ? '' : `<button class="lk" type="button" data-vus="${k}">Voir quand même</button>`}</p>`;
   }
-  function famCouteaux(d) { // grande marée : les plages où des couteaux sont signalés, près du bord, et bons à garder
-    const l = d.items.filter(s => s.grande && s.b.couteaux && s.b.bas && !s.b.relacher).map(s => `<button class="lk" type="button" data-fam="${esc(s.b.id)}" data-t="${s.ret}">${esc(s.b.nom)}</button>`);
-    return l.length ? `<p class="small fam-cout"><b>Couteaux possibles</b>\u00a0: ${l.join(', ')}</p>` : '';
+  // ---- ce que la famille cherche : seules ces espèces comptent dans la note et décident si une sortie est proposée
+  const FAM_GOUTS = ['couteau', 'palourde', 'coque', 'bouquet', 'crevette_grise', 'bigorneau'], FAM_SEUIL = 30;   // au départ : ce que la famille mange ; seuil : prise possible à partir de laquelle une sortie est proposée
+  const FAM_POIDS = { bigorneau: 0.6, patelle: 0.6, crabe_vert: 0.6 };   // à toutes les marées et partout : une sortie pour eux seuls reste moyenne
+  const famGouts = () => new Set(Array.isArray(S.settings.famGouts) ? S.settings.famGouts : FAM_GOUTS);
+  const famTout = () => ['couteau', 'palourde', 'coque', 'bouquet', 'crevette_grise', 'bigorneau', 'crabe_vert', 'patelle'].map(id => [...FAM_VIE.sable, ...FAM_VIE.rochers].find(x => x.id === id));
+  const famOffre = () => famTout().filter(x => Fam.data.plages.some(b => famLa(b, x)));   // celles qu'on peut garder sur au moins une plage
+  const famLa = (b, x) => (FAM_VIE.rochers.includes(x) ? !!b.rochers : !x.si || !!b[x.si]) && !(b.relacher && x.si);   // l'espèce peut être ramassée et gardée sur cette plage
+  function famInteret(b, s, g) { // esp : espèces cherchées, à portée et bonnes à garder, la plus prometteuse d'abord ; prise et note sur 100 (note : prise, puis météo)
+    const mo = +ymd(s.ret).slice(5, 7) - 1, l = []; let reste = 1;
+    for (const e of famEtat(b, s, s.ret)) {
+      if (e.et !== 'ok' || e.rel || !g.has(e.x.id)) continue;
+      const [a, z] = e.c, q = z ? clamp(0.6 + 0.4 * (s.eq - a) / (z - a), 0.6, 1) : a ? clamp(0.7 + 0.02 * (s.eq - a), 0.7, 1) : 1;   // coefficient juste suffisant, ou large
+      const v = q * [0, 0.4, 0.75, 1][CAL[e.x.id]?.[mo] ?? 3] * (e.x.si ? 0.8 : 1) * (FAM_POIDS[e.x.id] || 1);   // saison ; espèce seulement signalée dans le secteur ; espèce courante
+      reste *= 1 - 0.75 * v; l.push([v, e.x]);
+    }
+    const prise = Math.round(100 * (1 - reste)), w = s.v.lv === 2 ? 0.35 : s.v.lv === 1 ? (s.v.why.length > 1 ? 0.75 : 0.85) : 1;
+    return { esp: l.sort((x, y) => y[0] - x[0] || Core.COEF[y[1].id][0] - Core.COEF[x[1].id][0]).map(x => x[1]), prise, note: Math.round(prise * w), ok: prise >= FAM_SEUIL };
+  }
+  function famGoutsUi() {
+    const g = famGouts(), L = famOffre();
+    $('#fa-gouts').innerHTML = `<summary><b>Vous cherchez</b>\u00a0: ${esc(L.filter(x => g.has(x.id)).map(x => x.n.toLowerCase()).join(', ').replace('crevettes roses, crevettes grises', 'crevettes roses et grises')) || 'rien pour l\'instant'}</summary>
+      <div class="chipset">${L.map(x => `<button type="button" class="chip" data-gout="${x.id}" aria-pressed="${g.has(x.id)}">${esc(x.n)}</button>`).join('')}</div>
+      <p class="small muted">Touchez pour ajouter ou retirer. Une sortie est proposée s'il y a au moins une de ces espèces à ramasser et à garder ce jour-là.</p>`;
+  }
+  function famGout(id) { // ajoute ou retire une espèce cherchée
+    const g = famGouts(); if (!g.delete(id)) g.add(id);
+    S.settings.famGouts = [...g]; kvSet('settings', S.settings); Fam.n = 6; Fam.vus.clear(); famDraw();
+  }
+  function famCarte(day, items, gm) { // une date : météo, plages, et les Saint-Jacques si c'est une grande marée
+    const s = items[0], auj = ymd(Date.now()), all = Fam.open.has(day), N = 3, rest = items.length - N;
+    return `<div class="card fam-day"><div><b>${esc(famDayName(s.ret))}</b>${day === auj ? ' <span class="small muted">aujourd\'hui</span>' : day === lendemain(auj) ? ' <span class="small muted">demain</span>' : ''}${s.coef ? ` <span class="small muted">· coef.\u00a0${s.coef}</span>` : ''}${s.coef >= 95 ? ' <span class="tag warn">grande marée</span>' : ''}</div>
+        ${s.v.lv != null ? `<div class="small"><b>${esc(cap(s.v.label))}</b> · ${esc(famWxText(s.wx))}</div>` : Wx.data ? `<div class="small muted">${famWxWait(s.ret)}</div>` : ''}
+        ${(all ? items : items.slice(0, N)).map(famRow).join('')}
+        ${!all && rest > 0 ? `<button class="btn link small" type="button" data-open="${day}">${rest > 1 ? `Voir les ${rest} autres plages` : 'Voir l\'autre plage'}</button>` : ''}
+        ${gm.has(day) ? `<button class="pied-lien" type="button" data-jour="${day}">${esc(Core.piedTxt(gm.get(day)))} à pied ce jour-là, entre adultes ›</button>` : ''}</div>`;
   }
   function famDraw() {
     if (!Fam.data) return;
-    let cur = ymd(Date.now()); const auj = cur;
-    const D = Core.famDates(Fam.data.plages, Date.now(), Fam.n, homeKm, famJours()), N = 3, gm = new Map((Pied.data ? piedDays(20) : []).map(d => [d.day, d]));
+    const g = famGouts(), D = Core.famDates(Fam.data.plages, Date.now(), Fam.n, homeKm, famJours(), s => famInteret(s.b, s, g)), gm = new Map((Pied.data ? piedDays(20) : []).map(d => [d.day, d]));
+    let cur = ymd(Date.now());
     $$('#fa-jours .chip').forEach(c => c.setAttribute('aria-pressed', String((c.dataset.jours === 'semaine') === !!famJours())));
+    famGoutsUi();
     $('#fa-dates').innerHTML = D.map(d => {
-      const s = d.items[0], all = Fam.open.has(d.day), rest = d.items.length - N, vide = [];
+      const vide = [], rien = new Map(d.avant.map(x => [x.day, x.items]));
       for (; cur < d.day; cur = lendemain(cur)) if (Core.famDay(cur, famJours())) vide.push(cur);
       cur = lendemain(d.day);
-      return `${famTrou(vide)}<div class="card fam-day"><div><b>${esc(famDayName(s.ret))}</b>${d.day === auj ? ' <span class="small muted">aujourd\'hui</span>' : d.day === lendemain(auj) ? ' <span class="small muted">demain</span>' : ''}${s.coef ? ` <span class="small muted">· coef.\u00a0${s.coef}</span>` : ''}${s.coef >= 95 ? ' <span class="tag warn">grande marée</span>' : ''}</div>
-        ${s.v.lv != null ? `<div class="small"><b>${esc(cap(s.v.label))}</b> · ${esc(famWxText(s.wx))}</div>` : Wx.data ? `<div class="small muted">${famWxWait(s.ret)}</div>` : ''}
-        ${(all ? d.items : d.items.slice(0, N)).map(famRow).join('')}
-        ${!all && rest > 0 ? `<button class="btn link small" type="button" data-open="${d.day}">${rest > 1 ? `Voir les ${rest} autres plages` : 'Voir l\'autre plage'}</button>` : ''}
-        ${famCouteaux(d)}${gm.has(d.day) ? `<button class="pied-lien" type="button" data-jour="${d.day}">${esc(Core.piedTxt(gm.get(d.day)))} à pied ce jour-là, entre adultes ›</button>` : ''}</div>`;
-    }).join('') || '<p>Aucune date trouvée.</p>';
+      return famTrou(vide, rien) + (Fam.vus.has(d.avant[0]?.day) ? d.avant.map(x => famCarte(x.day, x.items, gm)).join('') : '') + famCarte(d.day, d.items, gm);
+    }).join('') || '<p>Aucune date dans les prochains mois pour ce que vous cherchez. Ajoutez des espèces ci-dessus.</p>';
+    $('#fa-more').classList.toggle('hidden', D.length < Fam.n);
     const bs = [...Fam.data.plages].sort((x, y) => (homeKm(x) ?? 0) - (homeKm(y) ?? 0));
     $('#fa-beaches').innerHTML = bs.map(b => `<button class="fam-row fam-b" type="button" data-fam="${esc(b.id)}"><span class="grow"><b>${esc(b.nom)}</b>${b.commune !== b.nom ? ` <span class="small muted">${esc(b.commune)}</span>` : ''}<br>
-      <span class="small">${esc(cap(b.sol))}${famOsmShort(b)}</span></span><span class="small muted">${famKm(b)}</span></button>`).join('');
+      <span class="small">${esc(cap(famTout().filter(x => g.has(x.id) && famLa(b, x)).map(x => x.n.toLowerCase()).join(', '))) || 'Rien de ce que vous cherchez'}</span><br><span class="small muted">${esc(cap(b.sol))}${famOsmShort(b)}</span></span><span class="small muted">${famKm(b)}</span></button>`).join('');
     $('#fa-home').innerHTML = S.settings.home ? '' : '<a href="#" data-act="home">Indiquez votre domicile</a> pour classer les plages par distance.';
   }
   async function renderFamille() {
@@ -2001,7 +2035,7 @@
     await kvSet('fam-osm', { at: Date.now(), v });
     return (Fam.osm = v);
   }
-  const famM = d => d < 20 ? 'au bord de la plage' : `à ${d} m`;
+  const famM = d => d < 20 ? 'au bord de la plage' : `à ${d}\u00a0m`;
   function famOsmShort(b) { const o = famAmen(b); return `${o.p ? ` · parking ${famM(o.p.d)}` : ''}${o.wc ? ' · toilettes' : ''}`; }
   function famOsmLong(b) {
     const o = famAmen(b);
@@ -2012,7 +2046,7 @@
   // ---- fiche d'une plage : créneau, carte des zones, conseils
   function famPack(s, b) { // à emporter, selon la météo du créneau ou, à défaut, la saison
     const mo = +ymd(s ? s.ret : Date.now()).slice(5, 7), w = s?.wx, cold = w?.tf != null ? w.tf < 9 : mo >= 11 || mo <= 3, sunny = mo >= 4 && mo <= 9;
-    return [mo >= 6 && mo <= 9 ? 'chaussures fermées qui vont à l\'eau' : 'bottes', 'seau et petite épuisette', ...(b?.couteaux && b.bas && s?.grande ? ['gros sel pour les couteaux'] : []), 'rechange complet et serviette',
+    return [mo >= 6 && mo <= 9 ? 'chaussures fermées qui vont à l\'eau' : 'bottes', 'seau et petite épuisette', ...(b?.couteaux && b.bas && s?.grande && famGouts().has('couteau') ? ['gros sel pour les couteaux'] : []), 'rechange complet et serviette',
       cold ? 'bonnet, gants et veste imperméable' : 'coupe-vent', ...(w?.pr >= 0.2 && !cold ? ['cirés'] : []), ...(sunny ? ['casquette et crème solaire'] : []),
       cold ? 'goûter et boisson chaude' : 'goûter et eau', 'téléphone chargé'];
   }
@@ -2024,7 +2058,7 @@
       { id: 'bouquet', n: 'Crevettes roses', ou: 'dans les mares, en bas des rochers', a: 5, b: 11, note: { 5: FAM_BOUQUET, 6: FAM_BOUQUET, 7: 'en juillet, relâchez les femelles qui portent des œufs' } }],
     sable: [{ id: 'crevette_grise', n: 'Crevettes grises', ou: 'au bord de l\'eau, à l\'épuisette', a: 4, b: 10 }, { id: 'coque', n: 'Coques', ou: 'sous quelques centimètres de sable', si: 'coques', sig: 'signalées' },
       { id: 'palourde', n: 'Palourdes', ou: 'dans le sable vaseux et le gravier', si: 'palourdes', sig: 'signalées' }, { id: 'couteau', n: 'Couteaux', ou: 'tout en bas de la plage', si: 'couteaux', sig: 'signalés' }],
-    voir: [{ n: 'anémones', r: 1 }, { n: 'petits poissons', r: 1, a: 4, b: 11 }, { n: 'coquillages vides' }, { n: 'tortillons de vers' }],
+    voir: [{ n: 'anémones', r: 1 }, { n: 'petits poissons', r: 1, a: 4, b: 11 }, { n: 'tortillons de vers' }],
   };
   const espLien = (id, txt) => id ? `<a href="#" data-esp="${id}">${txt}</a>` : txt;   // nom d'espèce qui ouvre sa fiche
   // ---- coefficient de marée nécessaire à chaque espèce (Core.COEF)
@@ -2050,58 +2084,70 @@
     if (!el.firstChild) { el.innerHTML = '<summary><b>Quel coefficient pour quoi\u00a0?</b></summary><div></div>'; el.addEventListener('toggle', () => { if (el.open) el.lastChild.innerHTML = coefTable(); }); }
     if (el.open) el.lastChild.innerHTML = coefTable();
   }
-  // état d'une espèce pour un créneau : ok (à portée), non (mer pas assez basse, ou trop loin du bord), rare (pas la saison)
-  // b.bas = bas de plage en sable à moins de 150 m du haut, découvert aux grandes marées
-  function famListe(b, s, now) {
-    const eq = s ? s.eq ?? 0 : 120, la = (x, t) => { const m = +ymd(t).slice(5, 7); return !x.a || (m >= x.a && m <= x.b); }, t0 = s ? s.ret : now, mo = +ymd(t0).slice(5, 7);
+  // état d'une espèce pour un créneau (t0 : date) : ok (à portée), non (mer pas assez basse, ou hors de la zone), rare (pas la saison) ; rel : à relâcher
+  // b.maxd : limite de la zone conseillée (m depuis le haut de plage) ; b.bas : bas de plage en sable dans cette limite, découvert aux grandes marées
+  const famMois = (x, t) => { const m = +ymd(t).slice(5, 7); return !x.a || (m >= x.a && m <= x.b); };
+  function famEtat(b, s, t0) {
+    const eq = s ? s.eq ?? 0 : 120;
     return [...(b.rochers ? FAM_VIE.rochers : []), ...FAM_VIE.sable.filter(x => !x.si || b[x.si])].map(x => {
       const c = Core.COEF[x.id], cou = x.id === 'couteau', bas = eq >= c[0];
-      const m = cou ? Core.famSea(b, bas ? s.h : b.bmve) : x.si ? Core.famSea(b, Core.seaCoef(b.port, c[0])) : 0, loin = cou ? !b.bas : m > 200;   // m : distance (m) du haut de plage au niveau où vit l'espèce
-      const et = !la(x, t0) ? 'rare' : bas && !loin ? 'ok' : 'non', rel = (b.relacher && !!x.si) || !!seasonState(ruleOf(x.id), t0), d = [x.ou], ici = [];
+      const m = cou ? Core.famSea(b, bas && s ? s.h : b.bmve) : x.si ? Core.famSea(b, Core.seaCoef(b.port, c[0])) : 0, loin = cou ? !b.bas : m > b.maxd + 50;   // m : distance (m) du haut de plage au niveau où vit l'espèce
+      return { x, c, bas, m, loin, et: !famMois(x, t0) ? 'rare' : bas && !loin ? 'ok' : 'non', rel: (b.relacher && !!x.si) || !!seasonState(ruleOf(x.id), t0) };
+    });
+  }
+  function famListe(b, s, now, g = famGouts()) { // les mêmes, avec les textes de la fiche et la prochaine date suffisante
+    const eq = s ? s.eq ?? 0 : 120, t0 = s ? s.ret : now, mo = +ymd(t0).slice(5, 7);
+    return famEtat(b, s, t0).map(({ x, c, bas, m, loin, et, rel }) => {
+      const d = [x.ou], ici = [];
       if (x.si) d.push(`${x.sig} ${b[x.si]}`);
       if (x.note?.[mo]) d.push(x.note[mo]);
       if (et === 'ok' && c[1] && eq < c[1]) d.push(`mieux à partir de ${c[1]}`);
-      if (loin) ici.push(`Ici, à environ ${m} m du haut de plage : trop loin avec des petits.`);
-      else if (cou && et === 'ok') ici.push(`Dans le sable mouillé, entre ${b.bas[0]} et ${b.bas[1]} m du haut de plage (en jaune sur la carte), cherchez un trou en forme de 8. Une pincée de gros sel dessus et le couteau sort. Attrapez-le vous-même : la coquille coupe.`);
+      if (loin) ici.push(`Ici, à environ ${m} m du haut de plage, au-delà de la zone verte.`);
+      else if (x.id === 'couteau' && et === 'ok') ici.push(`Dans le sable mouillé, entre ${b.bas[0]} et ${b.bas[1]} m du haut de plage (en jaune sur la carte), cherchez un trou en forme de 8. Une pincée de gros sel dessus et le couteau sort. Attrapez-le vous-même : la coquille coupe.`);
       if (b.relacher && x.si) ici.push('À relâcher : ici, rien à manger.');
-      const n = et === 'non' && !loin ? Core.famNext(b, now, 1, v => v.eq >= c[0] && la(x, v.ret))[0] : null;
-      return { ...x, c, et, bas, rel, d: d.join(' · '), ici: ici.join(' '), next: n || null };
+      const n = et === 'non' && !loin && !rel && g.has(x.id) ? Core.famNext(b, now, 1, v => v.eq >= c[0] && famMois(x, v.ret))[0] : null;
+      return { ...x, c, et, bas, rel, veut: g.has(x.id), d: d.join(' · '), ici: ici.join(' '), next: n || null };
     });
   }
   const famVoir = (b, mo) => FAM_VIE.voir.filter(x => (!x.r || b.rochers) && (!x.a || (mo >= x.a && mo <= x.b))).map(x => x.n);
-  function famBref(L, s) { // l'essentiel, sous les heures : à portée, signalé dans le secteur sans certitude, et ce qui demande une plus grande marée
-    const nom = x => espLien(x.id, x.n.toLowerCase()) + (x.rel ? ' (à relâcher)' : ''), ok = L.filter(x => x.et === 'ok'), sur = ok.filter(x => !x.si).map(nom), pe = ok.filter(x => x.si).map(nom);
-    const non = L.filter(x => x.et === 'non' && !x.bas).sort((x, y) => x.c[0] - y.c[0]).map((x, i) => `${espLien(x.id, x.n.toLowerCase())} (${i ? '' : 'il faut '}${x.c[0]})`);
-    return `<p class="small fam-bref"><b>À trouver</b>\u00a0: ${[...sur, 'coquillages vides'].join(', ')}.${pe.length ? `<br><b>Peut-être</b>\u00a0: ${pe.join(', ')}.` : ''}
-      ${non.length ? `<br><b>${s.eq < s.coef - 2 ? `Mer pas assez basse à ${fmtTime(s.ret)}</b> (comme avec un coef.\u00a0${s.eq})` : 'Coef. trop faible</b>'}\u00a0: ${non.join(', ')}.` : ''}</p>`;
+  function famBref(b, L, s, next) { // l'essentiel, sous les heures : ce qu'on peut garder, et ce qui demande une plus grande marée
+    const nom = x => espLien(x.id, x.n.toLowerCase()), ok = L.filter(x => x.veut && x.et === 'ok' && !x.rel).sort((x, y) => y.c[0] - x.c[0]), sur = ok.filter(x => !x.si).map(nom), pe = ok.filter(x => x.si).map(nom);
+    const non = L.filter(x => x.veut && x.et === 'non' && !x.bas && !x.rel).sort((x, y) => x.c[0] - y.c[0]).map((x, i) => `${nom(x)} (${i ? '' : 'il faut '}${x.c[0]})`), n = next.find(x => x.ret !== s.ret), t = [];
+    if (sur.length) t.push(`<b>À ramasser</b>\u00a0: ${sur.join(', ')}.`);
+    if (pe.length) t.push(`<b>${sur.length ? 'Peut-être' : 'À ramasser, peut-être'}</b>\u00a0: ${pe.join(', ')}.`);
+    if (!ok.length) t.push(`<b>Rien de ce que vous cherchez</b> ce jour-là.${n ? ` Ici, plutôt <a href="#" data-fam="${esc(b.id)}" data-t="${n.ret}">${esc(fmtDay(n.ret))}</a>.` : ''}`);
+    if (non.length) t.push(`<b>${s.eq < s.coef - 2 ? `Mer pas assez basse à ${fmtTime(s.ret)}</b> (comme avec un coef.\u00a0${s.eq})` : 'Coef. trop faible</b>'}\u00a0: ${non.join(', ')}.`);
+    return `<p class="small fam-bref">${t.join('<br>')}</p>`;
   }
   function famVie(b, L, s, now) {
-    const mo = +ymd(s ? s.ret : now).slice(5, 7), m = MOIS[mo - 1], ou = a => a.join(', ').replace(/, ([^,]*)$/, ' et $1');
+    const mo = +ymd(s ? s.ret : now).slice(5, 7), m = MOIS[mo - 1], ou = a => a.join(', ').replace(/, ([^,]*)$/, ' et $1'), noms = l => ou(l.map((x, i) => espLien(x.id, i ? x.n.toLowerCase() : x.n)));
     const li = x => `<li class="${x.et}"><i role="img" aria-label="${x.et === 'ok' ? 'À portée' : 'Pas à portée'}">${x.et === 'ok' ? '✓' : '✕'}</i><div class="grow"><b>${espLien(x.id, x.n)}</b><span class="coef">${coefTxt(x.c)}</span>
         <p class="small">${esc(nb(cap(x.d)))}.${x.ici ? ` ${esc(nb(x.ici))}` : ''}${x.next ? ` <a class="fam-next" href="#" data-fam="${esc(b.id)}" data-t="${x.next.ret}">Prochaine date : ${jourCourt(x.next.ret)} (${x.next.coef})\u00a0›</a>` : ''}</p></div></li>`;
-    const rares = L.filter(x => x.et === 'rare'), manque = ['couteaux', 'coques', 'palourdes'].filter(k => !b[k]);
+    const V = L.filter(x => x.veut), rares = V.filter(x => x.et === 'rare'), aussi = L.filter(x => !x.veut && x.et === 'ok'), voir = famVoir(b, mo);
+    const manque = famOffre().filter(x => x.si && !b[x.si] && famGouts().has(x.id)).map(x => x.n.toLowerCase());
     return `<h3>Ce qu'on peut trouver ${s ? 'ce jour-là' : `en ${m}`}</h3>
       ${s ? `<p class="small">Coefficient ${s.coef ?? '–'}, en ${m}.${s.eq != null && s.eq < s.coef - 2 ? ` On remonte avant la basse mer : la mer n'est alors pas plus basse qu'avec un coefficient ${s.eq}.` : ''}${b.rochers ? ` Les rochers sont ${esc(nb(b.rochers))}.` : ''}</p>` : ''}
-      <ul class="fam-vie">${['ok', 'non'].map(e => L.filter(x => x.et === e).sort((x, y) => x.c[0] - y.c[0]).map(li).join('')).join('')}
-        ${rares.length ? `<li class="rare"><i role="img" aria-label="Pas la saison">–</i><div class="grow"><b>Rares en ${m}</b><p class="small">${ou(rares.map((x, i) => espLien(x.id, i ? x.n.toLowerCase() : x.n)))}${mo <= 3 || mo >= 11 ? ' : plus au large l\'hiver' : ''}.</p></div></li>` : ''}</ul>
-      <p class="small">À regarder aussi : ${ou(famVoir(b, mo))}.${manque.length ? ` Pas signalés ici : ${ou(manque)}.` : ''}</p>
+      <ul class="fam-vie">${['ok', 'non'].map(e => V.filter(x => x.et === e).sort((x, y) => x.c[0] - y.c[0]).map(li).join('')).join('')}
+        ${rares.length ? `<li class="rare"><i role="img" aria-label="Pas la saison">–</i><div class="grow"><b>Rares en ${m}</b><p class="small">${noms(rares)}${mo <= 3 || mo >= 11 ? ' : plus au large l\'hiver' : ''}.</p></div></li>` : ''}</ul>
+      <p class="small">${aussi.length ? `Aussi sur place, sans compter dans la note : ${noms(aussi.map(x => ({ ...x, n: x.n.toLowerCase() })))}. ` : ''}${manque.length ? `Pas signalés ici : ${ou(manque)}. ` : ''}${voir.length ? `À regarder : ${ou(voir)}. ` : ''}<button class="lk" type="button" data-act="gouts">Changer ce que vous cherchez</button></p>
       <p class="small muted">D'après le type de sol, la saison et les espèces signalées par secteur, pas un relevé sur place. Les coefficients sont des repères.</p>`;
   }
   function famDialog(id, t) {
     const b = famBeach(id); if (!b) return;
-    const now = Date.now(), next = Core.famNext(b, now, 5, undefined, famJours());
-    const s = (t && (next.find(x => x.ret === t) || Core.famSlot(b, ymd(t), now))) || next[0] || null;
-    const mo = +ymd(s ? s.ret : now).slice(5, 7), vie = famListe(b, s, now), others = next.filter(x => !s || x.ret !== s.ret).slice(0, 4), o = famAmen(b);
+    const now = Date.now(), g = famGouts(), next = Core.famNext(b, now, 5, x => (x.i = famInteret(b, x, g)).ok, famJours());   // dates où il y a quelque chose à garder
+    const s = (t && (next.find(x => x.ret === t) || Core.famSlot(b, ymd(t), now))) || next[0] || Core.famNext(b, now, 1, undefined, famJours())[0] || null;
+    if (s && !s.i) s.i = famInteret(b, s, g);
+    const mo = +ymd(s ? s.ret : now).slice(5, 7), vie = famListe(b, s, now, g), others = next.filter(x => !s || x.ret !== s.ret).slice(0, 4), o = famAmen(b);
     const dest = o.p ? [o.p.lat, o.p.lon] : [b.lat, b.lon];
     openModal(`<div class="fam-fiche" data-id="${esc(b.id)}" data-t="${s ? s.ret : ''}"><h2>${esc(b.nom)}</h2><p class="small muted">${[b.commune !== b.nom ? esc(b.commune) : '', famKm(b) ? `${famKm(b)} de chez vous` : ''].filter(Boolean).join(' · ')}</p>
-      ${s ? `<div class="card attime"><b>${esc(famDayName(s.ret))}</b>
+      ${s ? `<div class="card attime"><div class="fam-titre"><b>${esc(famDayName(s.ret))}</b>${s.i.ok ? `<span class="small muted">note</span>${famTag(s.i)}` : ''}</div>
         <div class="fam-h"><div><span>On arrive</span><b>${fmtTime(s.arr)}</b></div><div><span>On remonte</span><b>${fmtTime(s.ret)}</b></div></div>
         <p class="small">Mer au plus bas vers ${fmtTime(s.t)} (${fr1(s.h)}\u00a0m, coef.\u00a0${s.coef ?? '–'})${s.tot ? `. ${s.nuit ? 'La nuit tombe avant' : 'C\'est trop tard pour les petits'} : on vient plus tôt, pendant que la mer descend${s.sea != null ? `. À ${fmtTime(s.ret)}, elle est à environ ${s.sea} m du haut de plage` : ''}.` : `${s.sea != null ? `, à environ ${s.sea} m du haut de plage` : ''}. Ensuite elle revient.`}${s.arr < now ? ` <b>Il reste ${fmtDur(s.ret - now)}.</b>` : ''}</p>
-        ${famBref(vie, s)}
+        ${famBref(b, vie, s, next)}
         <p class="small">${s.v.lv != null ? `<i class="vdot" style="background:${s.v.color}"></i> <b>${esc(cap(s.v.label))}</b> · ${esc(famWxText(s.wx))}` : `<span class="muted">${famWxWait(s.ret)}</span>`}</p>
         <div id="fam-arm"></div></div>` : '<p>Pas de créneau dans les prochains mois.</p>'}
       <div class="fam-map" aria-label="Carte de la plage : zone conseillée en vert, zones encerclées par la mer en rouge"></div>
-      <p class="small fam-key"><i class="z"></i> où rester, à moins de 150 m du haut de plage${s?.grande && b.baszone ? '<br><i class="c"></i> bas de plage découvert ce jour-là, retour direct : couteaux' : ''}${b.pieges.length ? '<br><i class="p"></i> la mer entoure ces endroits avant de les couvrir : n\'y allez pas' : ''}</p>
+      <p class="small fam-key"><i class="z"></i> où rester, à moins de ${b.maxd}\u00a0m du haut de plage${s?.grande && b.baszone ? '<br><i class="c"></i> bas de plage découvert ce jour-là, retour direct : couteaux' : ''}${b.pieges.length ? '<br><i class="p"></i> la mer entoure ces endroits avant de les couvrir : n\'y allez pas' : ''}</p>
       <p>${esc(b.resume)}</p>
       ${famVie(b, vie, s, now)}
       ${b.attention.length || (mo >= 5 && mo <= 10) ? `<div class="card warn-card"><b>Attention</b><ul>${b.attention.map(x => `<li>${esc(x)}</li>`).join('')}${mo >= 5 && mo <= 10 ? '<li>Des vives peuvent être enfouies dans le sable : jamais pieds nus. <a href="#" data-esp="vive">En cas de piqûre</a></li>' : ''}</ul></div>` : ''}
@@ -2113,13 +2159,14 @@
         <li>Tailles minimales : coque 2,7 cm, palourde 4 cm, couteau 10 cm, bouquet (crevette rose) 5 cm, étrille 6,5 cm. <a href="${FAM_LIENS.regles}" target="_blank" rel="noopener">Quantités et périodes</a></li>
         <li>Coquillages : ramassage toujours interdit dans les ports, les havres, la rade de Cherbourg et à l'embouchure de la Saire et de la Sinope.</li>
         <li>Avant d'en manger, regardez la zone sur l'<a href="${FAM_LIENS.atlas}" target="_blank" rel="noopener">atlas sanitaire</a> (A ou B : permis ; C : interdit ; non classée : on relâche), la <a href="${FAM_LIENS.gisements}" target="_blank" rel="noopener">qualité des gisements</a> et les <a href="${FAM_LIENS.interdits}" target="_blank" rel="noopener">interdictions du moment</a>. Toujours bien cuits pour les enfants.</li></ul>
-      ${others.length ? `<h3>Autres dates ici</h3>${others.map(x => `<button class="fam-row" type="button" data-fam="${esc(b.id)}" data-t="${x.ret}"><i class="vdot" style="background:${x.v.color}"></i><b>${esc(cap(Core.dayLabel(x.ret)))} ${MOIS[+ymd(x.ret).slice(5, 7) - 1]}</b><span class="grow">${fmtTime(x.arr)} → ${fmtTime(x.ret)}</span></button>`).join('')}` : ''}
+      ${others.length ? `<h3>Autres dates ici</h3>${others.map(x => `<button class="fam-row" type="button" data-fam="${esc(b.id)}" data-t="${x.ret}">${famTag(x.i)}<b>${esc(cap(Core.dayLabel(x.ret)))} ${MOIS[+ymd(x.ret).slice(5, 7) - 1]}</b><span class="grow">${fmtTime(x.arr)} → ${fmtTime(x.ret)}</span></button>`).join('')}` : ''}
       <p class="small muted">Urgence en mer : 196 (gratuit).</p>
       <div class="actions"><button class="btn" data-close type="button">Fermer</button></div></div>`, box => {
       if (s) famArmUi($('#fam-arm', box), b, s);
       famMini($('.fam-map', box), b, !!s?.grande);
       box.addEventListener('click', e => {
         const r = e.target.closest('[data-fam]'); if (r) { e.preventDefault(); return famDialog(r.dataset.fam, +r.dataset.t); }
+        if (e.target.closest('[data-act=gouts]')) { closeModal(); Fam.tab = 'fam'; showView('v-famille'); const d = $('#fa-gouts'); d.open = true; d.scrollIntoView({ block: 'center' }); }
       });
     }, () => { if (Fam.mini) { Fam.mini.remove(); Fam.mini = null; } });
   }
@@ -2216,6 +2263,8 @@
     $('#fa-more').onclick = () => { Fam.n += 6; famDraw(); };
     $('#v-famille').addEventListener('click', async e => {
       const o = e.target.closest('[data-open]'); if (o) { Fam.open.add(o.dataset.open); return famDraw(); }
+      const vu = e.target.closest('[data-vus]'); if (vu) { Fam.vus.add(vu.dataset.vus); return famDraw(); }
+      const go = e.target.closest('[data-gout]'); if (go) return famGout(go.dataset.gout);
       if (e.target.closest('[data-act=home]')) { e.preventDefault(); return homeDialog(famDraw); }
       const a = e.target.closest('[data-a]')?.dataset.a;
       if (a === 'test') return famTest();
@@ -2523,7 +2572,7 @@
       <p><b>Visibilité estimée</b> : la base est la profondeur de Secchi mesurée par satellite (Copernicus Marine, couleur de l'eau, maille 1 km, sinon 4 km ; image de la veille, souvent masquée par les nuages), relevée pour chaque spot trois fois par jour par une tâche GitHub. Entre deux images, l'app la fait évoluer avec la houle des 72 h passées sur le spot (selon son exposition, sa profondeur et son fond), la pluie des 48 h, le coefficient et la saison du plancton. Un plongeur voit en général moins loin à l'horizontale que la profondeur de Secchi : l'app en compte ${fr1(Sat.k)} fois la valeur${Sat.kN ? `, d'après ${Sat.kN} de vos relevés` : ' par défaut, puis cale ce rapport sur vos relevés'}. Vos observations récentes (même spot ou spots voisins, sur 4 jours) corrigent ensuite l'estimation. Les mètres affichés restent une estimation. La couche « Transparence de l'eau (satellite) » montre l'image : jaune = eau claire, violet = eau trouble.</p>
       <p><b>Bande des 300 m</b> : la bande littorale se compte depuis le bord de l'eau ; les bateaux y sont limités à 5 nœuds. L'app calcule pour chaque spot la distance au bord de l'eau selon la hauteur de marée (trait de côte Shom et estran Litto3D) et la signale dans la fiche et le Conseil. Chenaux : balisage latéral et zones portuaires du Shom. Vérifiez les arrêtés du préfet maritime et les règlements de port.</p>
       <p><b>Quoi chasser</b> : tendances générales de présence près des côtes du Cotentin, croisées avec vos règles (tailles, périodes) et vos prises passées.</p>
-      <p><b>En famille</b> : 12 plages choisies pour leur pente douce et leur retour facile. La zone verte est la bande de moins de 150 m du haut de plage, découverte à une basse mer moyenne, d'où le chemin vers la terre ne descend jamais ; en rouge, les rochers et bancs de sable que la mer entoure avant de les couvrir (relief Litto3D, 2016-2018, maille 5 m : le sable a pu bouger). L'heure de remonter est celle de la basse mer, comme le recommandent les Sauveteurs en mer (SNSM). Météo : vert au-dessus de 8 °C ressentis, par vent faible et sans pluie ; ces seuils sont un choix de l'appli. « Ce qu'on peut trouver » est déduit du type de sol (relief, carte des fonds, photo aérienne), de la saison et du coefficient, sans inventaire plage par plage. Couteaux, coques et palourdes : signalés par secteur (CPIE du Cotentin, Attitude Manche, Cotentin Tourisme) ; le bas de plage en sable vient du relief. Quantités, périodes et outils : arrêté n° 116/2026 du 30 juin 2026, texte signé. Tailles : arrêté du 26 octobre 2012, modifié le 6 janvier 2026. Classement sanitaire : arrêté du 4 novembre 2026 (atlas-sanitaire-coquillages.fr). Parkings, toilettes et jeux : © contributeurs OpenStreetMap. Interdictions permanentes de ramassage : ARS Normandie.</p>
+      <p><b>En famille</b> : 12 plages choisies pour leur pente douce et leur retour facile. La zone verte est la bande de moins de 300 m du haut de plage (150 à la Sambière et 200 à la Potinière, où la mer isole vite des rochers et des bancs de sable), découverte à une basse mer moyenne, d'où le chemin vers la terre ne descend jamais ; en rouge, les rochers et bancs de sable que la mer entoure avant de les couvrir (relief Litto3D, 2016-2018, maille 5 m : le sable a pu bouger). L'heure de remonter est celle de la basse mer, comme le recommandent les Sauveteurs en mer (SNSM). Note sur 100 : ce qu'on peut ramasser et garder parmi les espèces que vous cherchez (coefficient juste suffisant ou large, saison, espèce seulement signalée dans le secteur ; les espèces de toutes les marées, comme le bigorneau, comptent moins), puis la météo, qui retire 15 à 25 % si elle est moyenne et 65 % si la sortie est à reporter. Sans aucune de ces espèces, la sortie n'est pas proposée. Météo : vert au-dessus de 8 °C ressentis, par vent faible et sans pluie. Ces seuils sont un choix de l'appli. « Ce qu'on peut trouver » est déduit du type de sol (relief, carte des fonds, photo aérienne), de la saison et du coefficient, sans inventaire plage par plage. Couteaux, coques et palourdes : signalés par secteur (CPIE du Cotentin, Attitude Manche, Cotentin Tourisme) ; le bas de plage en sable vient du relief. Quantités, périodes et outils : arrêté n° 116/2026 du 30 juin 2026, texte signé. Tailles : arrêté du 26 octobre 2012, modifié le 6 janvier 2026. Classement sanitaire : arrêté du 4 novembre 2026 (atlas-sanitaire-coquillages.fr). Parkings, toilettes et jeux : © contributeurs OpenStreetMap. Interdictions permanentes de ramassage : ARS Normandie.</p>
       <p><b>Coefficient affiché</b> : celui de la pleine mer de Brest qui précède la basse mer, car c'est lui qui explique le mieux la hauteur de cette basse mer sur nos côtes. Une même journée a donc deux coefficients, un par marée.</p>
       <p><b>Coefficient par espèce</b> : repères des guides la-peche-a-pied.fr et monestran.fr, qui varient de 10 à 15 points de l'un à l'autre, recoupés avec les hauteurs d'eau d'ici ; seul celui de l'ormeau (100) est fixé par l'arrêté. Quand on remonte avant la basse mer, l'appli compte le coefficient qui correspond à la hauteur d'eau à cette heure-là. À corriger d'après vos propres sorties.</p>
       <p><b>Webcams</b> : liens vers des webcams publiques (Windy, Windfinder et autres sites), qui peuvent changer ou disparaître.</p>
@@ -3400,7 +3449,7 @@
   else if ('serviceWorker' in navigator && (location.protocol === 'https:' || /^(localhost|127\.0\.0\.1)$/.test(location.hostname))) navigator.serviceWorker.register('sw.js').catch(() => { });
 
   // exposé pour les tests
-  window.__app = { S, Tides, Wx, Cur, Sat, Depth, Route, Access, scoreAt, visiAt, sectorOf, seasonState, catchWarnings, runConseil, openSpot, showView, depthPopup, conditionsAt, placeCatches, positionAt, quickCatch, backupNow, Fam, famDialog, famListe, famOsm, famSync, departBanner, Pied, piedDialog, piedSync, piedNotif, showNotif, refreshGis, renderPied, Maj, majCheck, majUse, majDialog,
+  window.__app = { S, Tides, Wx, Cur, Sat, Depth, Route, Access, scoreAt, visiAt, sectorOf, seasonState, catchWarnings, runConseil, openSpot, showView, depthPopup, conditionsAt, placeCatches, positionAt, quickCatch, backupNow, Fam, famDialog, famListe, famInteret, famGouts, famOsm, famSync, departBanner, Pied, piedDialog, piedSync, piedNotif, showNotif, refreshGis, renderPied, Maj, majCheck, majUse, majDialog,
     get map() { return map; }, especeDialog, renderEspeces, Esp, loadRules, RULES_CHECKED, reliabilityIssues, resumeOuting, live, setMapTime, mapT, filtersDialog, renderLabels, TB, computeStrip, weekendNow: () => weekendCompute(), greenNow: () => greenCompute(), loadClarte, updateSatPairs, reportDialog, spotTimes, calendarDialog, seasonHtml, edgeAt, CurAnim, applyLayers };
   boot().catch(e => { console.error(e); toast('Erreur au démarrage : ' + e.message, 8000); });
 })();

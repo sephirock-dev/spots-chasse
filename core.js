@@ -732,15 +732,19 @@
     return null;
   }
   const famDay = (day, days) => !days || days.includes(new Date(midnight(day) + 12 * H).getUTCDay());
-  function famDates(bs, now, n, km = () => 0, days = null) { // les n prochaines dates, chacune avec ses plages : la météo d'abord, puis la plage découverte, puis la distance
-    const out = [], noon = midnight(ymd(now)) + 12 * H;
+  function famDates(bs, now, n, km = () => 0, days = null, juge = null) { // les n prochaines dates, chacune avec ses plages : la météo d'abord, puis la plage découverte, puis la distance
+    // juge(s) -> { ok, note } : seules les plages où il y a quelque chose à ramasser sont gardées, la meilleure note d'abord (2 km comptent pour un point) ; avant : jours écartés juste avant cette date
+    const out = [], noon = midnight(ymd(now)) + 12 * H; let avant = [];
     for (let k = 0; k < FAM.horizon && out.length < n; k++) {
       const day = ymd(noon + k * 24 * H);
       if (!famDay(day, days) || midnight(day) + 24 * H > Tides.end) continue;
       const it = bs.map(b => famSlot(b, day, now)).filter(Boolean);
       if (!it.length) continue;
-      const cost = s => (s.v.lv || 0) * 1000 + s.v.why.length * 100 + (s.small ? 300 : 0) + (km(s.b) || 0);
-      out.push({ day, items: it.sort((x, y) => cost(x) - cost(y)) });
+      const cost = s => (s.v.lv || 0) * 1000 + s.v.why.length * 100 + (s.small ? 300 : 0) + (km(s.b) || 0), tri = l => l.sort((x, y) => cost(x) - cost(y));
+      if (!juge) { out.push({ day, items: tri(it) }); continue; }
+      for (const s of it) s.i = juge(s);
+      const bons = it.filter(s => s.i.ok), rang = s => (km(s.b) || 0) / 2 - s.i.note;
+      if (bons.length) { out.push({ day, items: bons.sort((x, y) => rang(x) - rang(y)), avant }); avant = []; } else avant.push({ day, items: tri(it) });
     }
     return out;
   }

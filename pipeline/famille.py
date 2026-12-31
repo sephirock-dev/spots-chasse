@@ -1,11 +1,11 @@
 """Plages du mode « En famille » (pêche à pied avec de jeunes enfants) -> data/famille.json
 
 Pour chaque plage retenue (liste PLAGES, choisie et décrite à la main), le relief Litto3D (MNT 5 m, 2016-2018) donne :
-- zone     : bande de moins de 150 m depuis le haut de plage, découverte à une basse mer moyenne, d'où le retour vers la terre
+- zone     : bande de moins de 300 m depuis le haut de plage (ou la limite « max » de la plage), découverte à une basse mer moyenne, d'où le retour vers la terre
              ne passe jamais par un point plus bas (la mer ne peut pas passer derrière) ;
 - pieges   : bancs de sable et rochers que la mer entoure avant de les recouvrir (le chemin vers la terre passe par un point
              plus bas d'au moins 30 cm), avec une marge ;
-- bas      : bas de plage en sable, découvert seulement aux grandes marées (coef. 90 à 100, là où se cachent les couteaux), à moins de 150 m
+- bas      : bas de plage en sable, découvert seulement aux grandes marées (coef. 90 à 100, là où se cachent les couteaux), dans la même limite
              du haut et d'où le retour est direct : distances (m) au haut de plage, ou rien s'il y en a trop peu ;
 - baszone  : contour de ce bas de plage, là où des couteaux sont signalés ;
 - larg     : distance de la mer au haut de plage (m, médiane le long de la plage) selon la hauteur d'eau ;
@@ -29,7 +29,7 @@ warnings.filterwarnings('ignore')
 D = os.environ.get('SPOTS_DATA', '/home/claude/data/'); E = D + 'ext/'
 OUT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'data', 'famille.json')
 RES, HALF = 5, 1500
-MAXD = 150            # m : largeur maximale de la zone conseillée depuis le haut de plage
+MAXD = 300            # m : largeur maximale de la zone conseillée depuis le haut de plage (environ 10 min de marche au pas d'un enfant de 3 ans)
 TRAP = 0.30           # m : dénivelé à partir duquel un point est dit « encerclé »
 T_LOW, T_HIGH = 0.0236, 0.1421      # seuils de rugosité du premier passage (spots.py)
 LEVELS = [round(0.5 * k, 1) for k in range(0, 13)]        # hauteurs d'eau (m) de la table des largeurs
@@ -107,7 +107,7 @@ def fetch16(x, y, maxd=30000):
 def main():
     res = []
     for p in PLAGES:
-        x, y = to93(p['lon'], p['lat']); R = p['r']
+        x, y = to93(p['lon'], p['lat']); R = p['r']; lim = p.get('max', MAXD)   # max : là où la mer isole vite des rochers ou des bancs de sable
         z, land, nd, tr, x0, y1 = window(x, y, HALF)
         site = min(SITES, key=lambda s: (s[1] - x) ** 2 + (s[2] - y) ** 2); rm = site[3]
         elev = z - rm['zh_ref']
@@ -133,7 +133,7 @@ def main():
             keep = np.zeros(nt + 1, bool); keep[1:] = sz >= 300; trap = keep[lt]
         near_trap = ndi.binary_dilation(trap, iterations=2)
         dry = big | (sea & (e >= hmid) & (bott >= hmid))
-        zone = sea & dry & (dl <= MAXD) & ~near_trap & (dc <= R)
+        zone = sea & dry & (dl <= lim) & ~near_trap & (dc <= R)
         zone = ndi.binary_opening(zone, iterations=1)
         lz, nz = ndi.label(zone | big, structure=np.ones((3, 3)))              # d'un seul tenant avec la terre
         zone &= lz == lz[big][0]
@@ -147,7 +147,7 @@ def main():
             wet = sea & ~(e >= h); lw, nw = ndi.label(wet)
             wet = lw == 1 + np.argmax(ndi.sum(wet, lw, np.arange(1, nw + 1)))  # la mer, pas une cuvette
             larg.append(int(round(np.median(ndi.distance_transform_edt(~wet)[edge]) * RES / 10) * 10))
-        low = sea & seg & ~rocky & (e >= rm['bmve'] - 0.45) & (e < hmid) & (e - bott <= TRAP) & (dl <= MAXD) & ~near_trap
+        low = sea & seg & ~rocky & (e >= rm['bmve'] - 0.45) & (e < hmid) & (e - bott <= TRAP) & (dl <= lim) & ~near_trap
         low = ndi.binary_opening(low, iterations=1)
         bas = [int(round(v / 10) * 10) for v in np.percentile(dl[low], [10, 90])] if low.sum() * RES * RES >= 5000 else None
         rz = rocky & zone; ra = rz.sum() * RES * RES
@@ -163,8 +163,8 @@ def main():
         t150 = bool((trap & (dl <= 150) & seg).sum() * RES * RES >= 300); t400 = int((trap & (dl <= 400) & seg).sum() * RES * RES)
         zm = unary_union([shp_tr(to93, Polygon(q[0])) for q in zp])
         osm = {k: dict(v, d=int(round(zm.distance(Point(to93(v['lon'], v['lat']))) / 10) * 10)) for k, v in OSM.get(p['id'], {}).items()}
-        o = {k: v for k, v in p.items() if k not in ('r', 'clip', 'src')}
-        o['osm'] = osm
+        o = {k: v for k, v in p.items() if k not in ('r', 'clip', 'src', 'max')}
+        o['osm'] = osm; o['maxd'] = lim
         o.update(port=p['port'], bmve=rm['bmve'], bmme=rm['bmme'], larg=larg, roche=int(round(100 * rz.sum() / max(1, zone.sum()))), roche_h=rh,
                  fetch=fetch16(fx, fy), bas=bas, zone=zp, pieges=tp)
         if bas and p.get('couteaux'): o['baszone'] = polys(low, tr, 600, 4)

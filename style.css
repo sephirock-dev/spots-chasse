@@ -320,7 +320,9 @@ th.cal-sep { text-align: left; padding-top: 10px; color: var(--muted); }
 .fam-vie .grow, .coef-l .grow { flex: 1; min-width: 0; }
 .coef-l li > .small { flex: none; text-align: right; line-height: 1.5; }
 .fam-vie .coef { float: right; font-size: 14px; } .fam-vie p { margin: 2px 0 0; }
-.lk { border: 0; background: none; padding: 8px 0; font: inherit; color: var(--sea); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; } .fam-cout { margin: 8px 2px 4px; }
+.lk { border: 0; background: none; padding: 8px 0; font: inherit; color: var(--sea); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; } .fn { flex: none; min-width: 36px; border-radius: 8px; padding: 3px 0; color: #fff; font-weight: 800; font-size: 15px; text-align: center; }
+.fam-titre { display: flex; align-items: center; gap: 8px; } .fam-titre b { flex: 1; }
+#fa-gouts .chipset { margin: 10px 0 6px; } #fa-gouts summary { cursor: pointer; }
 .fam-next { display: inline-block; padding: 6px 0; }
 .coef { font-weight: 700; } .tag.coef { background: #dbeafe; color: #0b4a8a; } .coef-l .tag { flex: none; min-width: 58px; text-align: center; margin: 0; }
 .fam-bref a, .fam-vie b a { color: inherit; text-decoration: underline; text-decoration-color: #9db4c0; text-underline-offset: 3px; }
